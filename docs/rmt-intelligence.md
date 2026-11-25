@@ -22,13 +22,21 @@ Source review run [45706918089](https://github.com/LandoCrissian/RMT/actions/run
 
 ## Production verification
 
-The free API credential was issued and stored through native Sites secret storage as `RMT_OPENSEA_READ_TOKEN` (environment revision 23). Its provider expiry is December 2, 2026 at 22:12 UTC. Renewal is required before expiry; no paid upgrade is enabled. This is a data-only integration: the application makes only authenticated GET requests to OpenSea and never uses wallet sessions or signers.
+The free API credential was issued and stored through native Sites secret storage as `RMT_OPENSEA_READ_TOKEN` (environment revision 23). Its provider expiry is December 2, 2026 at 22:12 UTC. No paid upgrade is enabled. All market data reads use authenticated GET requests. Credential renewal uses the documented free issuance endpoint and does not use wallet sessions or signers.
 
 [Production market run 45712169656](https://github.com/LandoCrissian/RMT/actions/runs/45712169656) succeeded at 22:19 UTC on November 25: 24 tracked, 24 covered, two eligible, no failures. `/api/discovery/market` served the same real aggregates with its 90-minute expiry. TMO Initiates: 59 versus 23 sales; Suited Apes: 17 versus 12 sales across contiguous 24-hour windows. These are filtered marketplace observations, not investment recommendations or guaranteed liquidity.
 
 Production originally rejected `redirect: 'error'` before network I/O; Workers supports `manual`, with explicit 3xx rejection to avoid forwarding credentials. The cache now retains a collector/coverage identity so code or pin changes do not reuse an unrelated attempt. A recent failed or stale attempt cannot report healthy coverage to the workflow. No provider response bodies, credentials or wallet sessions are logged.
 
 The final regression checks include exact liquidity and wallet-concentration boundaries, redirects, partial coverage, stale snapshots, request throttling, GitHub workflow audience separation, event moderation and the existing membership, language and LAMMB tests. The application’s homepage, carousel, customization and translation components were not edited by this activation.
+
+## Automatic OpenSea key replacement
+
+Provision a dedicated 256-bit random hex key as the server-only Sites secret `RMT_OPENSEA_ROTATION_KEY`. Keep `RMT_OPENSEA_READ_TOKEN` configured as the initial credential and as a fallback. Only the existing authorized market route and owner refresh actions can run the collector. The first authenticated refresh attempts to initialize the encrypted store. Subsequently it requests replacement only within 48 hours of expiry.
+
+A write conditioned on the private R2 object's version claims each attempt before issuance. The collector promotes a new key only after it has fetched the complete tracked-collection set with that key. It uses AES-GCM to encrypt the key with expiry metadata authenticated as associated data. The response and workflow report allowlisted status and timestamps, never key material. Failures preserve the previous credential and set a persisted retry deadline, with a minimum six-hour delay and provider retry headers honored. Read-rate limiting never triggers credential rotation or an immediate retry on a different key.
+
+No Cloudflare account token, secret-write API or new scheduled service is required. Disabling the deployment secret stops the rotation and restores the bootstrap-only path, so verify the bootstrap credential is valid before doing that. A data-only restore of R2 does not restore the Sites encryption secret. To recover if it is lost, set the original secret through Sites or remove only the old encrypted credential object under a separately approved recovery operation and provision a fresh independent key.
 
 ## Event review behavior
 

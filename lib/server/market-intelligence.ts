@@ -1,23 +1,11 @@
+import {boundedBody} from './bounded-market-body';
+import {collectWithOpenSeaRotation} from './opensea-rotation';
 import {approvedMarkets,evaluateMarket,marketSource,safeObject,windowSeconds,type MarketPin,type MarketSnapshot,type MarketTrend} from '../market-intelligence';
 
 const snapshotKey='intelligence/nft-market-v1.json';
 const refreshInterval=30*60_000;
 export const maxMarketSnapshotAge=90*60_000;
-const limitBytes=2_000_000;
 class MarketSourceError extends Error{}
-
-export async function boundedBody(response:Response,max=limitBytes){
-  if(!response.ok||!response.body)throw new Error('Source unavailable');
-  const r=response.body.getReader(),parts:Uint8Array[]=[];let size=0;
-  try{
-    for(;;){const next=await r.read();if(next.done)break;
-      size+=next.value.byteLength;if(size>max)throw new Error('Source exceeds size limit');parts.push(next.value);
-    }
-  }finally{await r.cancel().catch(()=>{});}
-  const out=new Uint8Array(size);let offset=0;
-  for(const part of parts){out.set(part,offset);offset+=part.length;}
-  return new TextDecoder('utf-8',{fatal:true}).decode(out);
-}
 export async function collectionEvents(pin:MarketPin,cut:number,key:string,read:typeof fetch=fetch){
   const all:unknown[]=[];const cursors=new Set<string>();let cursor='';
   for(let i=0;i<4;i++){
@@ -56,7 +44,7 @@ export async function collectMarket(key:string,now:number,read:typeof fetch=fetc
 }
 const coverageKey='manual-v2:'+approvedMarkets.map(p=>p.slug+':'+p.contract).join(',');
 type Cache={attempt:number;coverageKey?:string;snapshot?:MarketSnapshot};
-export async function refreshMarket(bucket:R2Bucket|undefined,key:string|undefined,now=Date.now()){
+export async function refreshMarket(bucket:R2Bucket|undefined,key:string|undefined,now=Date.now(),rotationKey?:string){
   if(!bucket||!key||!/^[A-Za-z0-9_-]{12,256}$/.test(key))return {status:'not-configured' as const};
   const current=await bucket.get(snapshotKey),previous=current?await current.json<Cache>():{attempt:0};
   if(previous.coverageKey===coverageKey&&now-previous.attempt<refreshInterval){
@@ -65,9 +53,12 @@ export async function refreshMarket(bucket:R2Bucket|undefined,key:string|undefin
   }
   const lock=await bucket.put(snapshotKey,JSON.stringify({attempt:now,coverageKey,snapshot:previous.snapshot}),{onlyIf:current?{etagMatches:current.etag}:{etagDoesNotMatch:'*'}});
   if(!lock)return {status:'recent' as const};
-  const snapshot=await collectMarket(key,now);
-  await bucket.put(snapshotKey,JSON.stringify({attempt:now,coverageKey,snapshot}),{onlyIf:{etagMatches:lock.etag}});
-  return {status:snapshot.covered===snapshot.tracked?'observed' as const:'incomplete' as const,covered:snapshot.covered,tracked:snapshot.tracked,eligible:snapshot.trends.length,failures:snapshot.failures};
+  const {snapshot,rotation}=await collectWithOpenSeaRotation(bucket,key,rotationKey,now,token=>collectMarket(token,now));
+  const saved=await bucket.put(snapshotKey,JSON.stringify({attempt:now,coverageKey,snapshot}),{onlyIf:{etagMatches:lock.etag}});
+  if(saved&&rotation?.status==='rotated'){
+    console.info('RMT OpenSea credential replacement verified',{expiresAt:rotation.expiresAt,covered:snapshot.covered,tracked:snapshot.tracked});
+  }
+  return {status:snapshot.covered===snapshot.tracked?'observed' as const:'incomplete' as const,covered:snapshot.covered,tracked:snapshot.tracked,eligible:snapshot.trends.length,failures:snapshot.failures,...(rotation?{rotation}:{})};
 }
 export async function readMarket(bucket:R2Bucket|undefined,now=Date.now()){
   const object=await bucket?.get(snapshotKey);
