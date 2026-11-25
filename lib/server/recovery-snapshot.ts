@@ -1,10 +1,10 @@
-import {recoveryTables} from './recovery-capacity';
+import {recoveryMigrationLedgers,recoveryTables} from './recovery-capacity';
 
 export const snapshotMaxRows = 10_000;
 export const snapshotMaxWireBytes = 8 * 1024 * 1024;
 const snapshotMaxRowBytes = 1024 * 1024;
 const snapshotMaxSchemaBytes = 256 * 1024;
-const allowedTables = new Set<string>([...recoveryTables, 'd1_migrations', '__drizzle_migrations', 'sqlite_sequence']);
+const allowedTables = new Set<string>([...recoveryTables, ...recoveryMigrationLedgers, 'sqlite_sequence']);
 const platformNames = ['_cf_METADATA', '_cf_KV', 'sqlite_stat1', 'sqlite_stat2', 'sqlite_stat3', 'sqlite_stat4'];
 const ignored = platformNames.map(name => "'" + name + "'").join(',');
 const schemaQuery = `SELECT type, name, tbl_name, sql FROM sqlite_schema WHERE sql IS NOT NULL AND name COLLATE NOCASE NOT IN (${ignored}) AND tbl_name COLLATE NOCASE NOT IN (${ignored}) ORDER BY type,name`;
