@@ -69,7 +69,7 @@ export function LammbBraiinsConnection(){
     <input id="lm-braiins-token" ref={field} type="password" autoComplete="off" autoCapitalize="none" spellCheck={false}
      autoCorrect="off" data-1p-ignore data-lpignore="true" maxLength={512} required disabled={busy||reading} aria-describedby="lm-braiins-help"/>
    </label>
-   <p id="lm-braiins-help">In Braiins, create a separate <strong>Read-only</strong> access profile and enable <strong>Allow access to web APIs</strong>. Don’t use a mobile pairing code. A replacement is saved only after Braiins verifies the configured account.</p>
+   <p id="lm-braiins-help">Use a <strong>Read-only</strong> Braiins Access Profile with <strong>Allow access to web APIs</strong> enabled. A mobile pairing code won’t work.</p>
    <button className="lm-button lm-primary" type="submit" disabled={busy||reading}>{busy?'Verifying with Braiins…':connection?.state==='ready'?'Verify and connect':'Verify and replace token'}</button>
   </form>}
   {problem&&<p className="lm-note" role="alert">{problem}</p>}

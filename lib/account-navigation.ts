@@ -1,3 +1,5 @@
+export const miningOwnerPath = '/lammb-vault/market/owner';
+
 export type AccountContinuation = {href: string; label: string; context: string};
 
 /** Only application destinations are permitted; never echo an arbitrary redirect URL. */
@@ -18,6 +20,7 @@ export function accountContinuation(value: unknown): AccountContinuation | null 
   if (/^\/(?:\?studio=(?:projects|claims))?#studio$/.test(value)) {
     return {href: value, label: 'Continue to Builder Studio', context: value.includes('studio=projects') ? 'Your project management workspace is ready after sign-in.' : value.includes('studio=claims') ? 'Return to your ownership claims after sign-in.' : 'Continue your project application in Builder Studio after sign-in.'};
   }
+  if(value===miningOwnerPath)return {href:value,label:'Return to Mining Desk owner access',context:'Sign in with the existing RMT owner account to manage the Braiins connection.'};
   if(value==='/lammb-vault/market#operator')return {href:value,label:'Return to the Bitcoin Mining Desk',context:'Sign in with the RMT owner account to unlock private mining tools.'};
   if (value === '/#library') return {href: value, label: 'Continue to your library', context: 'Return to your saved projects after sign-in.'};
   if (value === '/#profile') return {href: value, label: 'Continue to your profile', context: 'Choose what to share on your RMT profile after sign-in.'};

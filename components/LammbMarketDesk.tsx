@@ -1,11 +1,12 @@
 'use client';
 import {useEffect,useId,useState} from 'react';
-import {Activity,ArrowDown,ArrowLeft,ArrowRight,ArrowUpRight,Bitcoin,Download,Landmark,LockKeyhole,RefreshCw,ShieldCheck,Wallet} from 'lucide-react';
+import {Activity,ArrowRight,ArrowUpRight,Bitcoin,Download,Landmark,LockKeyhole,RefreshCw,ShieldCheck,Wallet} from 'lucide-react';
 import {PAPER_START,PAPER_HOURS,PAPER_HOUR,PAPER_CYCLES,type MarketSample,type replayPaper} from '@/lib/lammb-paper';
-import {signInHref} from '@/lib/account-navigation';
+import {miningOwnerPath} from '@/lib/account-navigation';
 import type {marketPublicOverview} from '@/lib/server/lammb-market';
 import {Amounts} from './LammbVault';
-import {PhaseThreeEvidence,PhaseThreeOwner} from './LammbPhaseThree';
+import {PhaseThreeEvidence} from './LammbPhaseThree';
+import {LammbMiningNav} from './LammbMiningNav';
 import {LammbWalletPanel,useLammbWallet} from './LammbWalletAccess';
 import './lammb-vault.css';
 import './lammb-market.css';
@@ -18,7 +19,6 @@ const sats=(n:number)=>n.toLocaleString('en-US')+' sats';
 const number=(n:number)=>n.toLocaleString('en-US');
 const clock=(n:number)=>new Date(n).toISOString().slice(0,16).replace('T',' ')+' UTC';
 const day=(n:number)=>new Intl.DateTimeFormat('en-US',{month:'short',day:'numeric',timeZone:'UTC'}).format(n);
-const ownerHref=signInHref('/lammb-vault/market#operator');
 function MarketChart({points}:{points:Point[]}){
   const id=useId(),w=720,h=228,l=16,r=16,top=24,bottom=20;
   if(!points.length)return <div className="lm-chart-empty"><Activity size={24}/><strong>Waiting for a verified snapshot</strong><span>The chart only plots observations received from the monitoring feed.</span></div>;
@@ -45,21 +45,18 @@ function MarketChart({points}:{points:Point[]}){
     <p className="lm-chart-note">{points.length} recorded {points.length===1?'hour':'hours'} · sats per PH/s-day · missing hours are not interpolated</p>
   </figure>;
 }
-function MiningMark(){
-  return <div className="lm-brand-mark" aria-hidden="true"><svg viewBox="0 0 310 220" fill="none">
-    <defs><pattern id="lm-grid" width="19" height="19" patternUnits="userSpaceOnUse"><path d="M19 0H0v19" stroke="#92a87d" strokeOpacity=".16"/></pattern><radialGradient id="lm-glow"><stop stopColor="#b5e664" stopOpacity=".23"/><stop offset="1" stopColor="#b5e664" stopOpacity="0"/></radialGradient><linearGradient id="lm-case" x1="78" y1="50" x2="233" y2="182" gradientUnits="userSpaceOnUse"><stop stopColor="#354533"/><stop offset="1" stopColor="#121b17"/></linearGradient></defs>
-    <path fill="url(#lm-grid)" d="M0 0h310v220H0z"/><ellipse cx="155" cy="110" rx="153" ry="110" fill="url(#lm-glow)"/>
-    <path d="m25 137 53 30 78-42 81 40 49-26M26 156l50 29 83-46 77 45 50-29" stroke="#98af80" strokeOpacity=".45" strokeDasharray="4 6"/>
-    <path d="m72 89 82-44 83 43v75l-83 44-82-44z" fill="url(#lm-case)" stroke="#adc68f"/><path d="m72 89 82 45 83-46m-83 46v73" stroke="#adc68f"/>
-    <path d="m101 94 53-31 53 28-53 30z" fill="#dafa82" fillOpacity=".13" stroke="#dafa82"/>
-    <path d="m98 125 27 15m-27-3 27 15m-27-3 27 15m61-31 24-13m-24 25 24-13m-24 25 24-13" stroke="#829c74" strokeWidth="2"/>
-    <circle cx="154" cy="93" r="18" fill="#202e20" stroke="#dafa82"/><path d="M152 83v18m5-18v18m-9-15h9a3 3 0 0 1 0 6h-9m0 0h10a3 3 0 0 1 0 6h-10" stroke="#dafa82" strokeWidth="1.3" strokeLinecap="round"/>
-    <path d="M43 77h19m-10-9v18m196 29h20m-10-10v20" stroke="#dafa82" strokeOpacity=".7"/>
-  </svg><span>FIG. 01 / HASHPOWER LAB</span></div>;
-}
-
 export default function LammbMarketDesk({initial}:{initial:Overview|null}){
   const wallet=useLammbWallet();
+  useEffect(()=>{
+    const reveal=()=>{
+      const id=window.location.hash.slice(1);
+      if(id!=='holder-access'&&id!=='weekly-evidence'&&id!=='lm-evidence-title'&&id!=='lm-infrastructure')return;
+      const section=document.getElementById(id),group=section?.closest('details');
+      if(group&&!group.open){group.open=true;section?.scrollIntoView();}
+    };
+    reveal();window.addEventListener('hashchange',reveal);
+    return()=>window.removeEventListener('hashchange',reveal);
+  },[]);
   const [overview,setOverview]=useState<Overview|null>(initial),[publicError,setPublicError]=useState(false),[refreshing,setRefreshing]=useState(false);
   const [desk,setDesk]=useState<Desk|null>(null),[role,setRole]=useState<'holder'|'owner'|null>(null),[privateError,setPrivateError]=useState(false);
   const holder=wallet.member?.eligible===true&&wallet.member.balance>=10;
@@ -113,50 +110,35 @@ export default function LammbMarketDesk({initial}:{initial:Overview|null}){
     setTimeout(()=>URL.revokeObjectURL(url),200);
   }
   return <main className="lm-shell">
-    <nav className="lm-nav" aria-label="Mining desk navigation"><a className="lm-rmt" href="/" aria-label="RMT home">RMT<span>.</span></a><span className="lm-nav-sep" aria-hidden="true"/><span className="lm-nav-id">LAMMB VAULT</span><a className="lm-back" href="/lammb-vault"><ArrowLeft size={16}/> Back to Vault</a></nav>
-    <header className="lm-hero">
-      <div className="lm-herocopy"><div className="lm-kicker"><span className="lm-dot lime"/> LAMMB GENESIS / RESEARCH</div>
-        <h1>Bitcoin<br className="lm-mobile-break"/> mining <em>desk.</em></h1>
-        <p>What does it cost to mine a sat? Follow real Braiins quotes, compare them with Bitcoin’s network economics, and see what we’d skip.</p>
-        <div className="lm-actions"><a className="lm-button lm-primary" href="#markets">Explore the numbers <ArrowDown size={16}/></a><a className="lm-button" href="#operator"><Wallet size={16}/> Holder &amp; owner access</a></div>
-      </div><MiningMark/>
+    <LammbMiningNav/>
+    <header className="lm-hero" id="operator">
+      <div className="lm-herocopy"><div className="lm-kicker"><Bitcoin size={16}/> LAMMB GENESIS</div>
+        <h1>Bitcoin Mining Desk</h1>
+        <p>Track what it costs to mine Bitcoin against simply holding it.</p>
+        <div className="lm-actions"><a className="lm-button lm-primary" href={miningOwnerPath} target="_top"><ShieldCheck size={16}/> Owner access <ArrowRight size={15}/></a><a className="lm-button" href="#holder-access"><Wallet size={16}/> Holder tools</a></div>
+      </div>
     </header>
-    <div className="lm-strip"><span><Bitcoin size={17}/> <strong>Paper mining</strong></span><span>No funds deployed by the desk</span><span><i className={'lm-dot '+(!sample||stale?'amber':'lime')}/> {sample&&!stale?'Market snapshot verified':sample?'Last snapshot is stale':'Monitoring feed'}</span></div>
+    <div className="lm-strip"><span><span className="lm-dot lime"/> <strong>Paper mining only</strong></span><span><i className={'lm-dot '+(!sample||stale?'amber':'lime')}/> {sample&&!stale?'Market snapshot verified':sample?'Last snapshot is stale':'Waiting for market data'}</span></div>
 
     <section className="lm-section" id="markets" aria-labelledby="lm-market-title">
-      <div className="lm-section-head"><div><div className="lm-kicker">01 / MARKET WATCH</div><h2 id="lm-market-title">Cost vs. reward</h2></div>
+      <div className="lm-section-head"><div><h2 id="lm-market-title">Mining overview</h2></div>
         <button className="lm-button lm-refresh" disabled={refreshing} onClick={()=>void loadOverview()} type="button"><RefreshCw size={16}/> {refreshing?'Checking…':'Refresh data'}</button></div>
-      <div className="lm-market-grid"><article className="lm-card lm-chart-card"><div className="lm-card-head"><strong>Hashpower economics</strong><span>7-DAY WINDOW</span></div>
-        <MarketChart points={overview?.history??[]}/>
-        <p className="lm-source">Hourly Braiins quotes and Bitcoin network difficulty + fees. The gross benchmark is not a pool payout.</p></article>
-        <article className="lm-card lm-signal"><div className="lm-card-head"><strong>6-hour paper signal</strong><span className={sample&&!stale&&v?.reason==='pass'?'lm-good':'lm-amber'}>{signal}</span></div>
+      <div className="lm-market-grid"><article className="lm-card lm-signal"><div className="lm-card-head"><strong>6-hour paper signal</strong><span className={sample&&!stale&&v?.reason==='pass'?'lm-good':'lm-amber'}>{signal}</span></div>
           {sample&&v?<><div className="lm-number">{(v.margin/100).toFixed(2)}<small>%</small></div><p>{stale?'Last modeled margin · not a current signal':v.reason==='pass'?'Modeled margin after assumed fees':'Modeled margin after assumed fees · '+v.reason}</p>
             <dl><div><dt>Rental quote</dt><dd>{number(sample.ask)} sats</dd></div><div><dt>Gross network benchmark</dt><dd>{number(sample.hashvalue)} sats</dd></div><div><dt>Break-even quote</dt><dd>{v.breakEvenAsk===null?'Below minimum':sats(v.breakEvenAsk)}</dd></div></dl>
             <p className="lm-source">Quotes in sats per PH/s-day · {displayDate}</p></>:<p>We won’t show a signal before an observation has been verified.</p>}
         </article>
+        <details className="lm-disclosure lm-market-history"><summary>7-day market chart</summary><article className="lm-card lm-chart-card"><div className="lm-card-head"><strong>Hashpower economics</strong><span>7-DAY WINDOW</span></div>
+        <MarketChart points={overview?.history??[]}/>
+        <p className="lm-source">Hourly Braiins quotes and Bitcoin network difficulty + fees. The gross benchmark is not a pool payout.</p></article></details>
       </div>
       {publicError&&<p className="lm-note" role="status">The feed couldn’t be refreshed. {sample?'Showing the last response, with no current signal.':'Try Refresh data in a moment.'}</p>}
       {overview&&!overview.marketAvailable&&!publicError&&<p className="lm-note" role="status">Market observations are temporarily unavailable. Treasury data loads independently.</p>}
     </section>
 
-    <section className="lm-section" aria-labelledby="lm-evidence-title"><div className="lm-kicker">02 / PROOF OF WORK</div><h2 id="lm-evidence-title">Paper vs. actual</h2><div className="lm-evidence">
-      <article className="lm-card"><Activity size={21}/><div className="lm-kicker">SIMULATED ONLY</div><h3>Mine or keep the sats?</h3>
-        {v?<><dl><div><dt>Same budget kept in BTC</dt><dd>{sats(v.btcBenchmark)}</dd></div><div><dt>Modeled mining payout</dt><dd>{sats(v.returned)}</dd></div></dl><p>{stale?'Last observation only. ':''}{v.advantage===0?'Matches the benchmark.':sats(Math.abs(v.advantage))+(v.advantage<0?' less than':' more than')+' the direct BTC benchmark.'}</p></>:<p>Waiting for enough data to compare the same budget.</p>}
-        <p className="lm-source">Model includes estimated fees and an exit reserve. No trade or BTC purchase.</p></article>
-      <article className="lm-card"><Landmark size={21}/><div className="lm-kicker">VERIFIED ON-CHAIN RECEIPTS</div><h3>LAMMB royalties</h3>
-        {overview?.treasury?<><Amounts totals={overview.treasury.totals} empty="No verified royalty receipts logged."/><p>{overview.treasury.count} verified {overview.treasury.count===1?'receipt':'receipts'}. These are royalties, not mined BTC or a wallet balance.</p></>:<p>{refreshing?'Checking the royalty ledger…':'Verified royalty totals are unavailable right now.'}</p>}
-        <a href="/lammb-vault#treasury">Treasury details <ArrowUpRight size={15}/></a></article>
-      <article className="lm-card"><Bitcoin size={21}/><div className="lm-kicker">ACTUAL MINING</div><h3>BTC paid out</h3><p>No verified BTC mining payout is published in this desk. Simulated sats and royalty receipts are never counted as mining income.</p><a href="/lammb-vault#wallet-access">5+ holder mining activity <ArrowUpRight size={15}/></a></article>
-    </div></section>
-
-    {overview&&<PhaseThreeEvidence week={overview.sevenDay} archive={overview.closedWeeks} sample={sample??null} stale={stale}/>}
-    <section id="operator" className="lm-section" aria-labelledby="lm-operator-title"><div className="lm-kicker">03 / PRIVATE WORKSPACE</div><h2 id="lm-operator-title">Operator access</h2><p className="lm-leadin">The dashboard is public. Wallet verification unlocks private tools and asks for a message signature only. No transaction or token approval.</p>
-      <div className="lm-access-grid">
-        <div className="lm-card lm-access"><h3><Wallet size={19}/> Verify a Genesis wallet</h3><LammbWalletPanel access={wallet} id="market-provider" market/></div>
-        <div className="lm-card lm-access"><h3><ShieldCheck size={19}/> RMT owner</h3><p>{role==='owner'?'Owner session verified. Your private tools are available below.':'Sign in with your RMT owner account, then return directly to the Mining Desk.'}</p>
-          {role==='owner'?<a className="lm-button" href="/lammb-vault/manage">Open owner console <ArrowRight size={16}/></a>:<a className="lm-button" href={ownerHref} target="_top">Owner sign-in <ArrowRight size={16}/></a>}
-        </div>
-      </div>
+    <details id="holder-access" className="lm-disclosure"><summary>Holder tools &amp; access levels</summary>
+      <p className="lm-leadin">Verify a Genesis wallet with a message signature. No transaction or token approval is requested.</p>
+      <div className="lm-card lm-access"><h3><Wallet size={19}/> Verify a Genesis wallet</h3><LammbWalletPanel access={wallet} id="market-provider" market/></div>
       <ul className="lm-tiers" aria-label="Vault access levels"><li><strong>5+</strong><span>Vault ledger &amp; pool activity</span></li><li><strong>10+</strong><span>Private paper replay &amp; evidence coverage</span></li><li><strong>25+</strong><span>Time-stamped decision log &amp; export</span></li></ul>
       {privateError&&<p className="lm-note" role="status">Private data couldn’t be rechecked. The public dashboard is still available.</p>}
       {p&&<div className="lm-card lm-private"><div className="lm-card-head"><h3><LockKeyhole size={18}/> Private paper replay</h3><span>{role==='owner'?'OWNER':'VERIFIED HOLDER'}</span></div>
@@ -167,12 +149,27 @@ export default function LammbMarketDesk({initial}:{initial:Overview|null}){
           <ul>{desk.decisions.slice(-16).reverse().map((item,i)=><li key={item.hour+'-'+i}><time dateTime={new Date(item.hour).toISOString()}>{clock(item.hour)}</time><span>{item.decision}</span><strong>{item.profit===undefined?'—':sats(item.profit)}</strong></li>)}</ul>
           {desk.decisions.length===0&&<p>Waiting for observations.</p>}</details>}
       </div>}
-      {role==='owner'&&<PhaseThreeOwner week={overview?.sevenDay} sample={sample} stale={stale}/>}
-    </section>
+    </details>
+    <details className="lm-disclosure"><summary>Paper results &amp; royalties</summary>
+    <section className="lm-section" aria-labelledby="lm-evidence-title"><div className="lm-kicker">02 / PROOF OF WORK</div><h2 id="lm-evidence-title">Paper vs. actual</h2><div className="lm-evidence">
+      <article className="lm-card"><Activity size={21}/><div className="lm-kicker">SIMULATED ONLY</div><h3>Mine or keep the sats?</h3>
+        {v?<><dl><div><dt>Same budget kept in BTC</dt><dd>{sats(v.btcBenchmark)}</dd></div><div><dt>Modeled mining payout</dt><dd>{sats(v.returned)}</dd></div></dl><p>{stale?'Last observation only. ':''}{v.advantage===0?'Matches the benchmark.':sats(Math.abs(v.advantage))+(v.advantage<0?' less than':' more than')+' the direct BTC benchmark.'}</p></>:<p>Waiting for enough data to compare the same budget.</p>}
+        <p className="lm-source">Model includes estimated fees and an exit reserve. No trade or BTC purchase.</p></article>
+      <article className="lm-card"><Landmark size={21}/><div className="lm-kicker">VERIFIED ON-CHAIN RECEIPTS</div><h3>LAMMB royalties</h3>
+        {overview?.treasury?<><Amounts totals={overview.treasury.totals} empty="No verified royalty receipts logged."/><p>{overview.treasury.count} verified {overview.treasury.count===1?'receipt':'receipts'}. These are royalties, not mined BTC or a wallet balance.</p></>:<p>{refreshing?'Checking the royalty ledger…':'Verified royalty totals are unavailable right now.'}</p>}
+        <a href="/lammb-vault#treasury">Treasury details <ArrowUpRight size={15}/></a></article>
+      <article className="lm-card"><Bitcoin size={21}/><div className="lm-kicker">ACTUAL MINING</div><h3>BTC paid out</h3><p>No verified BTC mining payout is published in this desk. Simulated sats and royalty receipts are never counted as mining income.</p><a href="/lammb-vault#wallet-access">5+ holder mining activity <ArrowUpRight size={15}/></a></article>
+    </div></section>
+
+    </details>
+    {overview&&<details className="lm-disclosure"><summary>Profitability report &amp; calculator</summary><PhaseThreeEvidence week={overview.sevenDay} archive={overview.closedWeeks} sample={sample??null} stale={stale}/></details>}
+    <details className="lm-disclosure"><summary>Mining infrastructure research</summary>
     <section className="lm-section" aria-labelledby="lm-infrastructure"><div className="lm-kicker">04 / INFRASTRUCTURE</div><h2 id="lm-infrastructure">Rental, equipment, and contracted capacity</h2>
       <div className="lm-evidence"><article className="lm-card"><h3>Rent hashpower</h3><p>Short-term test of delivery and fees. No hardware or resale value.</p><a href="https://hashpower.braiins.com/" target="_blank" rel="noreferrer">Braiins market reference <ArrowUpRight size={15}/></a></article>
       <article className="lm-card"><h3>Own a hosted ASIC</h3><p>Hardware ownership depends on the contract. Compare purchase cost, power, repairs, uptime and removal rights.</p><a href="https://www.simplemining.io/documents/Hosting_Agreement.pdf" target="_blank" rel="noreferrer">Example hosting agreement <ArrowUpRight size={15}/></a></article>
-      <article className="lm-card"><h3>Third-party vault units</h3><p>Operator-managed exposure, not titled hardware. Check custody, fees, vesting and exit liquidity.</p><a href="https://www.bankerlabs.io/vault-paper/latest.pdf" target="_blank" rel="noreferrer">Example vault structure <ArrowUpRight size={15}/></a></article></div>
+      <article className="lm-card"><h3>Third-party vault units</h3><p>Operator-managed exposure, not titled hardware. Check custody, fees, vesting and exit liquidity.</p><a href="https://www.bankerlabs.io/vault-paper/latest.pdf" target="_blank" rel="noreferrer">Example vault structure <ArrowUpRight size={15}/></a></article>
+
+      </div>
       <details className="lm-card lm-phase-details"><summary>Incremental capacity research</summary>
         <ul><li><strong>GoMining</strong> markets digital units tied to computing capacity. Verify service terms, fees and resale liquidity. No title to a specific ASIC was established. <a href="https://docs.gomining.com/assets/product/miners/about" target="_blank" rel="noreferrer">Product documentation</a></li>
         <li><strong>Futura</strong> offers economic fractions but its terms deny individual possession or inspection to partial holders. No low-budget quote was verified. <a href="https://futura-mining.com/terms-conditions" target="_blank" rel="noreferrer">Fractional terms</a></li>
@@ -180,6 +177,7 @@ export default function LammbMarketDesk({initial}:{initial:Overview|null}){
         <p>No verified $20 path to owning an interest in a specifically titled, removable hosted ASIC. Renting capacity and buying operator units remain distinct from equipment ownership.</p>
       </details>
     </section>
+    </details>
     <footer className="lm-footer"><strong>RMT<span>.</span> / LAMMB VAULT</strong><a href="/lammb-vault">Back to the Vault <ArrowUpRight size={15}/></a></footer>
   </main>;
 }

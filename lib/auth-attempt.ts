@@ -1,4 +1,4 @@
-import {accountContinuation, continuationFromSearch, signInHref} from './account-navigation';
+import {accountContinuation, continuationFromSearch, miningOwnerPath, signInHref} from './account-navigation';
 
 // Only an allowlisted navigation target and short-lived UI state. Firebase
 // exclusively owns the OAuth state and credential storage.
@@ -28,7 +28,7 @@ export function readAttempt(): Attempt | null {
 }
 export function writeAttempt(phase: Attempt['phase']) {
   try {
-    const target = authContinuation(window.location.search)?.href ?? (phase === 'recovery' ? readAttempt()?.target : '') ?? '';
+    const target = authContinuation(window.location.search)?.href ?? (window.location.pathname === miningOwnerPath ? miningOwnerPath : phase === 'recovery' ? readAttempt()?.target : '') ?? '';
     if (phase !== 'recovery') {
       const previous = savedRoute();
       // Simultaneous attempts with different targets must pick in the new tab.
@@ -48,7 +48,8 @@ export function authContinuation(search: string) {
   return continuationFromSearch(search) ?? (handlerRecovery(search) ? accountContinuation(readAttempt()?.target || savedRoute()) : null);
 }
 export function externalAuthLink() {
-  return window.location.origin + signInHref(authContinuation(window.location.search)?.href);
+  const target=authContinuation(window.location.search)?.href;
+  return window.location.origin + (target===miningOwnerPath||window.location.pathname===miningOwnerPath ? miningOwnerPath : signInHref(target));
 }
 export function storageWritable(kind: 'sessionStorage' | 'localStorage') {
   try {

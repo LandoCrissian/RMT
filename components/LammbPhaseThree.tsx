@@ -5,7 +5,6 @@ import {comparePhase3,type CostInputs,type summarizeWeek} from '@/lib/lammb-phas
 import type {MarketSample} from '@/lib/lammb-paper';
 import type {MiningStatus} from '@/lib/lammb-vault';
 import {MiningActivity} from './LammbVault';
-import {LammbBraiinsConnection} from './LammbBraiinsConnection';
 type Week=ReturnType<typeof summarizeWeek>;
 const span=(n:number)=>new Intl.DateTimeFormat('en-US',{month:'short',day:'numeric',timeZone:'UTC'}).format(n);
 const sats=(n:number|null)=>n===null?'—':n.toLocaleString('en-US',{maximumFractionDigits:1})+' sats';
@@ -76,9 +75,8 @@ export function PhaseThreeOwner({week,sample,stale}:{week?:Week;sample?:MarketSa
    <article className="lm-card"><h3>Payout checkpoint</h3><p>On-chain pool minimum is 20,000 sats, with a 10,000-sat fee below 500,000 sats. Lightning has a separate payout path and is not part of this on-chain accounting.</p>
     <a href="https://academy.braiins.com/braiins-pool/rewards-and-payouts" target="_blank" rel="noreferrer">Braiins payout rules <ArrowUpRight size={14}/></a></article>
   </div>
-  <LammbBraiinsConnection/>
   <details className="lm-phase-details"><summary>Owner checklist for a future pilot</summary><ol>
-   <li>Designate a dedicated native Bitcoin mainnet address and a separate Braiins Pool financial account. Connect a read-only pool token in the owner panel above.</li>
+   <li>Designate a dedicated native Bitcoin mainnet address and a separate Braiins Pool financial account. Connect a read-only pool token from Owner access.</li>
    <li>Confirm the actual capped quote, deposit minimum, settlement charges and payout route. The full cost including conversion, funding and exit must fit $20. For a small payout, independently verify a Lightning receiving route or defer.</li>
    <li>Compare expected sats after costs against buying and retaining the same BTC. Stop if the report is stale, margins fail, or the payout cannot be verified within the cap.</li>
    <li>Owner approval is required before any order. Record the spend, pool statement and actual payout separately. An on-chain transaction proves movement, not its source or net mining profit.</li>

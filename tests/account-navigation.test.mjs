@@ -77,3 +77,10 @@ test('owner continuation returns only to the allowlisted Bitcoin Mining Desk acc
  for(const invalid of ['//example.net'+dest,'https://example.net'+dest,'/lammb-vault/market?next=//example.net#operator','/lammb-vault/manage'])
   assert.equal(accountContinuation(invalid),null);
 });
+
+test('dedicated Mining Desk owner sign-in can recover to the exact local owner path',()=>{
+ const path='/lammb-vault/market/owner';
+ assert.equal(continuationFromSearch(new URL(signInHref(path),'https://rmtlaunch.fun').search)?.href,path);
+ for(const invalid of [path+'?next=//bad.test',path+'#other','//bad.test'+path,path+'/',path+'/extra'])
+  assert.equal(accountContinuation(invalid),null);
+});
