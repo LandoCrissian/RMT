@@ -2,6 +2,7 @@ import {summarizeWeek,UTC_DAY} from '../lammb-phase3';
 import {royaltySummary} from "./lammb-royalties";
 import {PAPER_CYCLES,PAPER_HOUR,evaluatePaper,replayPaper,type MarketSample} from '../lammb-paper';
 import {phase4Replay,phase4Week,type Phase4Evidence} from '../lammb-phase4';
+import {PORTFOLIOS,WINDOWS,portfolioWindowStart,replayPortfolio} from '../lammb-phase41';
 import {limitedBody,object} from './bounded-data';
 
 const orderbook='https://hashpower.braiins.com/v1/spot/orderbook',stats='https://hashpower.braiins.com/v1/spot/stats';
@@ -64,6 +65,16 @@ async function spotReplay(db:D1Database,now:number){
     .bind(phase4Week(now),Math.floor(now/PAPER_HOUR)*PAPER_HOUR).all<Phase4Evidence>();
   return phase4Replay(results,now);
 }
+async function portfolioReports(db:D1Database,now:number,latestObserved:number|null){
+  const {results}=await db.prepare(`SELECT m.*,e.usd_cents,e.bid,e.bid_depth FROM lammb_spot_evidence e
+    JOIN lammb_market_observations m ON m.hour=e.hour AND m.observed=e.observed
+    WHERE e.hour BETWEEN ? AND ? AND m.ask>0 ORDER BY e.hour LIMIT 720`)
+    .bind(portfolioWindowStart(30,now),Math.floor(now/PAPER_HOUR)*PAPER_HOUR).all<Phase4Evidence>();
+  return WINDOWS.map(days=>({days,portfolios:PORTFOLIOS.map(profile=>{
+    const report=replayPortfolio(results,now,days,profile);
+    return report.checkedAt===latestObserved?report:{...report,stale:true,quote:null};
+  })}));
+}
 export async function persistClosedWeek(db:D1Database,now=Date.now()){
   const day=Math.floor(now/UTC_DAY)*UTC_DAY;
   if(await db.prepare('SELECT day FROM lammb_weekly_reports WHERE day=?').bind(day).first())return;
@@ -113,12 +124,12 @@ export async function marketReport(db:D1Database,config:MarketConfig,extended:bo
     .bind(Math.floor(now/PAPER_HOUR)*PAPER_HOUR-(PAPER_CYCLES-1)*PAPER_HOUR).all<MarketSample>();
   const last=results.at(-1)??null;
   const {decisions,...paper}=replayPaper(results);
-  const simulation=await spotReplay(db,now).catch(()=>null);
+  const [simulation,portfolios]=await Promise.all([spotReplay(db,now).catch(()=>null),portfolioReports(db,now,last?.observed??null).catch(()=>null)]);
   const phase4=simulation?{start:simulation.start,funding:simulation.funding,cash:simulation.cash,
     reserved:simulation.position?.reserved??0,blocked:simulation.blocked,pnl:simulation.pnl,spent:simulation.spent,received:simulation.received,
     settled:simulation.settled,losses:simulation.losses,qualified:simulation.qualified,review:simulation.review,
     ...(extended?{decisions:simulation.history}:{})}:null;
-  return {observation,phase4,sample:last,stale:!last||now-last.observed>PAPER_HOUR+5*60_000,
+  return {observation,phase4,portfolios,sample:last,stale:!last||now-last.observed>PAPER_HOUR+5*60_000,
     verdict:last?evaluatePaper(last):null,paper, ...(extended?{decisions}:{} )};
 }
 

@@ -4,6 +4,7 @@ import {Activity,ArrowRight,ArrowUpRight,Bitcoin,Download,Landmark,LockKeyhole,R
 import {PAPER_START,PAPER_HOURS,PAPER_HOUR,PAPER_CYCLES,type MarketSample,type replayPaper} from '@/lib/lammb-paper';
 import {miningOwnerPath} from '@/lib/account-navigation';
 import {LammbSpotReplay,LammbSpotSignal} from './LammbSpotPaper';
+import {LammbScalePortfolios} from './LammbScalePortfolios';
 import type {marketPublicOverview,marketReport} from '@/lib/server/lammb-market';
 import {Amounts} from './LammbVault';
 import {PhaseThreeEvidence} from './LammbPhaseThree';
@@ -13,7 +14,7 @@ import './lammb-vault.css';
 import './lammb-market.css';
 
 type Replay=ReturnType<typeof replayPaper>;
-type Desk={paper:Omit<Replay,'decisions'>;decisions?:Replay['decisions'];phase4?:Awaited<ReturnType<typeof marketReport>>['phase4']};
+type Desk={paper:Omit<Replay,'decisions'>;decisions?:Replay['decisions'];phase4?:Awaited<ReturnType<typeof marketReport>>['phase4'];portfolios?:Awaited<ReturnType<typeof marketReport>>['portfolios']};
 type Point=Pick<MarketSample,'hour'|'ask'|'hashvalue'>;
 type Overview=Awaited<ReturnType<typeof marketPublicOverview>>;
 const sats=(n:number)=>n.toLocaleString('en-US')+' sats';
@@ -144,6 +145,7 @@ export default function LammbMarketDesk({initial}:{initial:Overview|null}){
       <ul className="lm-tiers" aria-label="Vault access levels"><li><strong>5+</strong><span>Vault ledger &amp; pool activity</span></li><li><strong>10+</strong><span>Private paper replay &amp; evidence coverage</span></li><li><strong>25+</strong><span>Time-stamped decision log &amp; export</span></li></ul>
       {privateError&&<p className="lm-note" role="status">Private data couldn’t be rechecked. The public dashboard is still available.</p>}
       <LammbSpotReplay replay={desk?.phase4??null}/>
+      {desk&&<LammbScalePortfolios reports={desk.portfolios??null}/>}
       {p&&<div className="lm-card lm-private"><div className="lm-card-head"><h3><LockKeyhole size={18}/> Legacy paper replay</h3><span>{role==='owner'?'OWNER':'VERIFIED HOLDER'}</span></div>
         <p>{sats(PAPER_START)} fictional starting balance. An assumed fill settles only after {PAPER_HOURS} consecutive observations.</p>
         <dl><div><dt>Simulated cash</dt><dd>{sats(p.cash)}</dd></div><div><dt>Settled simulated P&amp;L</dt><dd>{sats(p.pnl)}</dd></div><div><dt>Evidence coverage</dt><dd>{p.samples} / {PAPER_CYCLES} hours</dd></div></dl>

@@ -42,3 +42,24 @@
 @media(max-width:520px){.lm-shell{width:calc(100% - 28px)}.lm-nav{min-height:55px}.lm-hero .lm-actions .lm-button{flex:0 1 auto;padding:8px 11px}.lm-hero p{font-size:.88rem}.lm-strip{gap:5px 10px}.lm-market-grid .lm-signal dl>div{padding:5px 0}}
 
 .lm-spot dl{margin:5px 0 12px}.lm-spot dd{overflow-wrap:anywhere}.lm-spot p{max-width:65ch}.lm-spot .lm-phase-archive li{grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;overflow-wrap:anywhere}
+
+.lm-shell .lm-scale {margin-block:12px;min-width:0}
+.lm-scale>summary,.lm-scale-cost>summary,.lm-scale-model>summary{min-height:44px;align-content:center;cursor:pointer;font-weight:700}
+.lm-scale>summary span{font-size:.79em;margin-inline-start:.5rem;color:#badc78;white-space:nowrap}
+.lm-scale-notice,.lm-scale-note{font-size:.86rem}
+.lm-scale-switch{display:flex;gap:.45rem;margin-block:.65rem}
+.lm-scale-switch .lm-button,.lm-scale-budget,.lm-scale-inputs input{min-height:44px}
+.lm-scale [aria-pressed="true"]{border-color:#badc78;background:#283422;color:#e5faad}
+.lm-scale-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.45rem;margin-block:.6rem}
+.lm-scale-budget{display:grid;gap:.28rem;text-align:left;align-content:start;padding:.55rem;color:inherit;border:1px solid #414a3f;border-radius:12px;background:#1a221e;font:inherit;line-height:1.24;cursor:pointer;overflow-wrap:anywhere}
+.lm-scale-budget span,.lm-scale-budget small{font-size:.72rem}
+.lm-scale-budget strong{font-variant-numeric:tabular-nums;font-size:.93rem}
+.lm-scale .lm-scale-facts{display:grid;grid-template-columns:1fr 1fr;column-gap:.7rem;margin:.6rem 0}
+.lm-scale .lm-scale-facts div{display:block;min-width:0;overflow-wrap:anywhere}
+.lm-scale .lm-scale-facts dd{margin-left:0}
+.lm-scale-cost{margin-top:.6rem}
+.lm-scale-inputs{display:grid;gap:.5rem;grid-template-columns:repeat(2,minmax(0,1fr))}
+.lm-scale-inputs label{display:grid;gap:.35rem;font-size:.85rem}
+.lm-scale-inputs input{width:100%;min-width:0;box-sizing:border-box;border:1px solid #586555;background:#141b18;border-radius:8px;color:#f1f7ee;padding:.55rem;font:inherit;font-size:1rem}
+.lm-scale :is(button,input,summary):focus-visible{outline:2px solid #dbfa82;outline-offset:2px}
+@media(max-width:480px){.lm-scale-inputs{grid-template-columns:1fr}}
