@@ -29,6 +29,10 @@ export function MiningActivity({mining}:{mining:MiningStatus}){
       <li><strong>{mining.workersOk}</strong> <span>healthy workers reported</span></li>
       <li><strong>{mining.cumulativePoolRewardBTC} BTC</strong> <span>lifetime pool reward</span></li>
     </ul>
+    {mining.worker&&<p>Worker {mining.worker.name}: {mining.worker.status}.
+      {mining.worker.hashrate1hTH!==undefined&&<> {hashrate.format(mining.worker.hashrate1hTH)} TH/s (1 hour), {hashrate.format(mining.worker.hashrate24hTH!)} TH/s (24 hours).</>}
+      {mining.worker.lastShare!==undefined&&<> Last accepted share: {mining.worker.lastShare?new Date(mining.worker.lastShare*1000).toISOString():'none reported'}.</>}
+    </p>}
     <p>{mining.provider} · Checked {new Date(mining.checkedAt).toISOString().slice(0,16).replace('T',' ')} UTC. Pool rewards are not verified wallet payouts or net profit.</p>
   </div>;
 }

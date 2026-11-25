@@ -322,6 +322,17 @@ test('invalid or unavailable pool data never becomes fake hashrate or earnings',
  assert.equal(rpc.poolCalls,1);
 });
 
+test('dedicated worker telemetry distinguishes missing, stopped and invalid evidence',()=>{
+ const name='RMTLammbs.lammb-pilot';
+ const wrap=w=>({btc:{workers:{[name]:w,other:{token:'must-not-escape'}}}});
+ const w={state:'off',hash_rate_unit:'Gh/s',hash_rate_60m:0,hash_rate_24h:1200,last_share:0,private:'hidden'};
+ assert.deepEqual(vault.interpretBraiinsWorker(wrap(w),name),{name,status:'off',hashrate1hTH:0,hashrate24hTH:1.2,lastShare:0});
+ assert.deepEqual(vault.interpretBraiinsWorker({btc:{workers:{}}},name),{name,status:'missing'});
+ for(const change of [{state:'unknown'},{hash_rate_unit:'constructor'},{hash_rate_60m:-1},{last_share:1.5}])
+  assert.deepEqual(vault.interpretBraiinsWorker(wrap({...w,...change}),name),{name,status:'unavailable'});
+ assert.deepEqual(vault.interpretBraiinsWorker(null,name),{name,status:'unavailable'});
+});
+
 test('the live balance gate remains 5 and the Operator and Founders Circle APIs are checked independently',async t=>{
  database(t);const rpc=fixture(t);rpc.balance=5;
  const started=await begin(),session=jar(await verify(started));

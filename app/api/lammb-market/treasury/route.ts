@@ -14,7 +14,7 @@ async function owner(request:Request){
 export const GET=(request:Request)=>handle(async()=>{
  const a=await owner(request),config=runtime(),db=database();
  const [ledger,pool]=await Promise.all([btcAccounting(db,config.RMT_LAMMB_BTC_TREASURY),miningStatus(config)]);
- return json({account:a.userId,...ledger,pool:pool.status,execution:'not-authorized'});
+ return json({account:a.userId,...ledger,pool:pool.status,mining:pool,execution:'not-authorized'});
 });
 export const POST=(request:Request)=>handle(async()=>{
  const body=await readMutation(request),a=await owner(request),db=database();

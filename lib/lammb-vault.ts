@@ -24,7 +24,8 @@ export type RoyaltyReceipt={
 };
 export type MiningStatus=
   |{status:'unconfigured'|'unavailable'}
-  |{status:'reported';provider:'Braiins Pool';hashrate1hTH:number;hashrate24hTH:number;workersOk:number;cumulativePoolRewardBTC:string;checkedAt:number};
+  |{status:'reported';provider:'Braiins Pool';hashrate1hTH:number;hashrate24hTH:number;workersOk:number;cumulativePoolRewardBTC:string;checkedAt:number;
+    worker?:{name:string;status:'ok'|'low'|'off'|'dis'|'missing'|'unavailable';hashrate1hTH?:number;hashrate24hTH?:number;lastShare?:number}};
 export type VaultMember={
   address:string;balance:number;eligible:boolean;checkedAt:number;block:number;
   member?:{receipts:RoyaltyReceipt[];treasuryReceipts:AssetTotals;count:number;mining:MiningStatus;tier?:string|null};

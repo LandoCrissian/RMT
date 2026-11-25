@@ -3,7 +3,7 @@ import type {MiningStatus} from '../lammb-vault';
 const endpoint='https://pool.braiins.com/accounts/profile/json/btc/';
 const interval=90_000;
 const conversions:Record<string,number>={'h/s':1e-12,'kh/s':1e-9,'mh/s':1e-6,'gh/s':1e-3,'th/s':1,'ph/s':1e3,'eh/s':1e6};
-type Config={RMT_LAMMB_BRAIINS_READ_TOKEN?:string;RMT_LAMMB_BRAIINS_ACCOUNT?:string};
+type Config={RMT_LAMMB_BRAIINS_READ_TOKEN?:string;RMT_LAMMB_BRAIINS_ACCOUNT?:string;RMT_LAMMB_BRAIINS_WORKER?:string};
 type NoData=Extract<MiningStatus,{status:'unconfigured'|'unavailable'}>;
 const unconfigured:NoData={status:'unconfigured'};
 const unavailable:NoData={status:'unavailable'};
@@ -51,13 +51,38 @@ export async function miningStatus(config:Config):Promise<MiningStatus>{
   if(!token&&!account)return unconfigured;
   if(!token||!account||!/^[A-Za-z0-9_@.-]{1,64}$/.test(account)||!/^[\x21-\x7e]{10,512}$/.test(token))return unavailable;
   try{
-    const configIdentity=await fingerprint(account,token);
+    const worker=config.RMT_LAMMB_BRAIINS_WORKER?.trim();
+    if(worker&&(!worker.startsWith(account+'.')||!/^[-A-Za-z0-9_@+:.]{1,160}$/.test(worker)))return unavailable;
+    const configIdentity=await fingerprint(account+'\n'+(worker??''),token);
     if(cached?.configIdentity===configIdentity&&cached.until>Date.now())return cached.result;
     // Manual means a redirect cannot forward the credential to an unexpected host.
     const response=await fetch(endpoint,{method:'GET',redirect:'manual',signal:AbortSignal.timeout(3500),
       headers:{'Accept':'application/json','Pool-Auth-Token':token}});
     const result=interpretBraiinsProfile(await readLimited(response),account,Date.now());
+    if(result.status==='reported'&&worker){
+      result.worker={name:worker,status:'unavailable'};
+      try{
+        // Braiins asks for at least five seconds between authenticated requests.
+        await new Promise(resolve=>setTimeout(resolve,5100));
+        const workersResponse=await fetch('https://pool.braiins.com/accounts/workers/json/btc',{
+          method:'GET',redirect:'manual',signal:AbortSignal.timeout(3500),
+          headers:{Accept:'application/json','Pool-Auth-Token':token}});
+        result.worker=interpretBraiinsWorker(await readLimited(workersResponse),worker);
+      }catch{/* Keep profile evidence while explicitly marking worker evidence unavailable. */}
+    }
     cached={configIdentity,result,until:Date.now()+(result.status==='reported'?interval:12_000)};
     return result;
   }catch{return unavailable;}
+}
+
+export function interpretBraiinsWorker(body:unknown,name:string):NonNullable<Extract<MiningStatus,{status:'reported'}>['worker']>{
+  const fallback={name,status:'unavailable' as const};
+  if(!object(body)||!object(body.btc)||!object(body.btc.workers))return fallback;
+  if(!Object.hasOwn(body.btc.workers,name))return {name,status:'missing'};
+  const w=body.btc.workers[name];if(!object(w))return fallback;
+  const multiplier=typeof w.hash_rate_unit==='string'?conversions[w.hash_rate_unit.toLowerCase()]:undefined;
+  const hour=nonnegative(w.hash_rate_60m,1e23),day=nonnegative(w.hash_rate_24h,1e23),lastShare=nonnegative(w.last_share,Date.now()/1000+7200);
+  if(typeof multiplier!=='number'||hour===null||day===null||lastShare===null||!Number.isInteger(lastShare)||
+    hour*multiplier>1e11||day*multiplier>1e11||!['ok','low','off','dis'].includes(String(w.state)))return fallback;
+  return {name,status:w.state as 'ok'|'low'|'off'|'dis',hashrate1hTH:hour*multiplier,hashrate24hTH:day*multiplier,lastShare};
 }

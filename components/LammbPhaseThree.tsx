@@ -3,6 +3,8 @@ import {useEffect,useState} from 'react';
 import {Activity,ArrowUpRight,BookOpen,ShieldCheck} from 'lucide-react';
 import {comparePhase3,type CostInputs,type summarizeWeek} from '@/lib/lammb-phase3';
 import type {MarketSample} from '@/lib/lammb-paper';
+import type {MiningStatus} from '@/lib/lammb-vault';
+import {MiningActivity} from './LammbVault';
 type Week=ReturnType<typeof summarizeWeek>;
 const span=(n:number)=>new Intl.DateTimeFormat('en-US',{month:'short',day:'numeric',timeZone:'UTC'}).format(n);
 const sats=(n:number|null)=>n===null?'—':n.toLocaleString('en-US',{maximumFractionDigits:1})+' sats';
@@ -42,7 +44,7 @@ export function PhaseThreeEvidence({week,archive,sample,stale}:{
   </details>
  </section>;
 }
-type Treasury={account:string;status:string;address:string|null;pool:string;execution:string;activity:null|{count:number;inSats:number;outSats:number;retained:number;includedFees:number;poolLabeled:number;entries:{txid:string;category:string;delta:number;fee:number;height:number}[]}};
+type Treasury={account:string;status:string;address:string|null;pool:string;mining?:MiningStatus;execution:string;activity:null|{count:number;inSats:number;outSats:number;retained:number;includedFees:number;poolLabeled:number;entries:{txid:string;category:string;delta:number;fee:number;height:number}[]}};
 export function PhaseThreeOwner({week,sample,stale}:{week?:Week;sample?:MarketSample|null;stale:boolean}){
  const [value,setValue]=useState<Treasury|null>(null),[txid,setTxid]=useState(''),[category,setCategory]=useState('unattributed');
  const [message,setMessage]=useState(''),[busy,setBusy]=useState(false);
@@ -69,7 +71,7 @@ export function PhaseThreeOwner({week,sample,stale}:{week?:Week;sample?:MarketSa
   <div className="lm-evidence">
    <article className="lm-card"><h3>Watch-only treasury</h3><p>{value?.status==='watch-only'?'Dedicated mainnet address configured.':value?.status==='invalid-address'?'Configured address did not pass mainnet format checks.':value?'Not configured. Owner must supply a dedicated Bitcoin mainnet receiving address.':'Checking configuration…'}</p>
     {value?.address&&<code className="lm-wrap">{value.address}</code>}</article>
-   <article className="lm-card"><h3>Pool telemetry</h3><p>{value?.pool==='reported'?'Read-only pool telemetry available. Not a wallet payout.':value?.pool==='unavailable'?'Pool account not verified or unavailable.':value?'No dedicated pool feed configured.':'Checking configuration…'}</p></article>
+   <article className="lm-card"><h3>Pool telemetry</h3>{value?.mining?<MiningActivity mining={value.mining}/>:<p>{value?'No dedicated pool feed configured.':'Checking configuration…'}</p>}</article>
    <article className="lm-card"><h3>Payout checkpoint</h3><p>On-chain pool minimum is 20,000 sats, with a 10,000-sat fee below 500,000 sats. Lightning has a separate payout path and is not part of this on-chain accounting.</p>
     <a href="https://academy.braiins.com/braiins-pool/rewards-and-payouts" target="_blank" rel="noreferrer">Braiins payout rules <ArrowUpRight size={14}/></a></article>
   </div>
