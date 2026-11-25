@@ -1,9 +1,11 @@
 import {summarizeWeek,UTC_DAY} from '../lammb-phase3';
 import {royaltySummary} from "./lammb-royalties";
 import {PAPER_CYCLES,PAPER_HOUR,evaluatePaper,replayPaper,type MarketSample} from '../lammb-paper';
+import {phase4Replay,phase4Week,type Phase4Evidence} from '../lammb-phase4';
 import {limitedBody,object} from './bounded-data';
 
 const orderbook='https://hashpower.braiins.com/v1/spot/orderbook',stats='https://hashpower.braiins.com/v1/spot/stats';
+const btcSpot='https://api.coinbase.com/v2/prices/BTC-USD/spot';
 const mempool='https://mempool.space/api';
 type Fees={pool:number;market:number};
 export type MarketConfig={RMT_LAMMB_MARKET_FEE_BPS?:string;RMT_LAMMB_POOL_FEE_BPS?:string};
@@ -15,7 +17,7 @@ function getFees(config:MarketConfig):Fees{
   return {pool:parse(config.RMT_LAMMB_POOL_FEE_BPS,250),market:parse(config.RMT_LAMMB_MARKET_FEE_BPS,100)};
 }
 async function read(url:string){
-  const response=await fetch(url,{headers:{accept:'application/json'},redirect:'manual',signal:AbortSignal.timeout(6500)});
+  const response=await fetch(url,{headers:{accept:'application/json'},redirect:'manual',cache:'no-store',signal:AbortSignal.timeout(6500)});
   if(!response.ok)throw Error('provider HTTP');
   return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(await limitedBody(response.body,240_000)));
 }
@@ -39,6 +41,28 @@ export function normalizeMarket(book:unknown,data:unknown,reward:unknown,history
   if(!safe(expected,1,1e10))throw Error('unverified network reward');
   return {hour:Math.floor(now/PAPER_HOUR)*PAPER_HOUR,observed:now,ask:Math.ceil(assumedPrice/1000),hashvalue:expected,
     depth:Math.floor(available*1000),pool_bps:fees.pool,market_bps:fees.market};
+}
+export function normalizeSpotEvidence(book:unknown,stats:unknown,quote:unknown,market:MarketSample){
+  const data=object(object(quote).data),value=object(book).asks;
+  if(data.base!=='BTC'||data.currency!=='USD'||typeof data.amount!=='string'||!/^\d{4,8}(?:\.\d{1,12})?$/.test(data.amount)||!Array.isArray(value))return null;
+  const usdCents=Math.round(Number(data.amount)*100);
+  if(usdCents<100_000||usdCents>1_000_000_000)return null;
+  const bids=object(stats).best_bid_sat;
+  if(!safe(bids,1,1e12))return null;
+  // The legacy quote prices depth for 1 PH/s. Phase 4 adds one displayed
+  // sat/PH/day for priority, then counts only unmatched supply at that limit.
+  const bid=Math.max(market.ask,Math.ceil(Number(bids)/1000))+1;
+  const depth=value.map(object).reduce((n,a)=>n+(safe(a.price_sat,1,1e12)&&Number(a.price_sat)<=bid*1000&&
+    safe(a.hr_available_ph,0,1e6)&&safe(a.hr_matched_ph,0,1e6)
+    ?Math.max(0,Number(a.hr_available_ph)-Number(a.hr_matched_ph)):0),0);
+  return {usdCents,bid,bidDepth:Math.min(1e9,Math.floor(depth*1000))};
+}
+async function spotReplay(db:D1Database,now:number){
+  const {results}=await db.prepare(`SELECT m.*,e.usd_cents,e.bid,e.bid_depth FROM lammb_spot_evidence e
+    JOIN lammb_market_observations m ON m.hour=e.hour AND m.observed=e.observed
+    WHERE e.hour BETWEEN ? AND ? AND m.ask>0 ORDER BY e.hour LIMIT 168`)
+    .bind(phase4Week(now),Math.floor(now/PAPER_HOUR)*PAPER_HOUR).all<Phase4Evidence>();
+  return phase4Replay(results,now);
 }
 export async function persistClosedWeek(db:D1Database,now=Date.now()){
   const day=Math.floor(now/UTC_DAY)*UTC_DAY;
@@ -67,12 +91,17 @@ export async function observeMarket(db:D1Database,config:MarketConfig,now=Date.n
   }
   try{
     const data=await Promise.all([read(orderbook),read(stats),read(mempool+'/v1/mining/reward-stats/144'),
-      read(mempool+'/v1/mining/hashrate/1w'),read(mempool+'/blocks')]);
+      read(mempool+'/v1/mining/hashrate/1w'),read(mempool+'/blocks'),read(btcSpot).catch(()=>null)]);
     const r=normalizeMarket(data[0],data[1],data[2],data[3],data[4],getFees(config),now);
+    const spot=normalizeSpotEvidence(data[0],data[1],data[5],r);
     const result=await db.batch([
       db.prepare('DELETE FROM lammb_market_observations WHERE hour<?').bind(hour-30*24*PAPER_HOUR),
       db.prepare(`UPDATE lammb_market_observations SET ask=?,hashvalue=?,depth=?,pool_bps=?,market_bps=?
         WHERE hour=? AND observed=? AND ask=0`).bind(r.ask,r.hashvalue,r.depth,r.pool_bps,r.market_bps,r.hour,r.observed),
+      db.prepare('DELETE FROM lammb_spot_evidence WHERE hour<?').bind(hour-30*24*PAPER_HOUR),
+      ...(spot?[db.prepare(`INSERT INTO lammb_spot_evidence(hour,observed,usd_cents,bid,bid_depth)
+        SELECT hour,observed,?,?,? FROM lammb_market_observations WHERE hour=? AND observed=? AND ask>0
+        ON CONFLICT(hour) DO NOTHING`).bind(spot.usdCents,spot.bid,spot.bidDepth,r.hour,r.observed)]:[]),
     ]);
     if(result[1].meta.changes===1){await archiveWeek(db,now);return 'recorded';}
     return 'throttled';
@@ -84,7 +113,12 @@ export async function marketReport(db:D1Database,config:MarketConfig,extended:bo
     .bind(Math.floor(now/PAPER_HOUR)*PAPER_HOUR-(PAPER_CYCLES-1)*PAPER_HOUR).all<MarketSample>();
   const last=results.at(-1)??null;
   const {decisions,...paper}=replayPaper(results);
-  return {observation,sample:last,stale:!last||now-last.observed>PAPER_HOUR+5*60_000,
+  const simulation=await spotReplay(db,now).catch(()=>null);
+  const phase4=simulation?{start:simulation.start,funding:simulation.funding,cash:simulation.cash,
+    reserved:simulation.position?.reserved??0,blocked:simulation.blocked,pnl:simulation.pnl,spent:simulation.spent,received:simulation.received,
+    settled:simulation.settled,losses:simulation.losses,qualified:simulation.qualified,review:simulation.review,
+    ...(extended?{decisions:simulation.history}:{})}:null;
+  return {observation,phase4,sample:last,stale:!last||now-last.observed>PAPER_HOUR+5*60_000,
     verdict:last?evaluatePaper(last):null,paper, ...(extended?{decisions}:{} )};
 }
 
@@ -92,15 +126,18 @@ export async function marketReport(db:D1Database,config:MarketConfig,extended:bo
  * wallet addresses, Treasury balances, replay, decisions or pool credentials. */
 export async function marketPublicOverview(db:D1Database,now=Date.now()){
   const current=Math.floor(now/PAPER_HOUR)*PAPER_HOUR;
-  const [market,royalties,archive]=await Promise.allSettled([
+  const [market,royalties,archive,spot]=await Promise.allSettled([
     db.prepare('SELECT hour,observed,ask,hashvalue,depth,pool_bps,market_bps FROM lammb_market_observations WHERE hour BETWEEN ? AND ? AND ask>0 ORDER BY hour')
       .bind(current-(PAPER_CYCLES-1)*PAPER_HOUR,current).all<MarketSample>(),
     royaltySummary(db),
     db.prepare('SELECT day,saved,report FROM lammb_weekly_reports WHERE day<=? ORDER BY day DESC LIMIT 7').bind(current).all<{day:number;saved:number;report:string}>(),
+    spotReplay(db,now),
   ]);
   const rows=market.status==='fulfilled'?market.value.results:[];
   const sample=rows.at(-1)??null;
   return {
+    phase4:spot.status==='fulfilled'?{stale:spot.value.stale||spot.value.latest?.observed!==sample?.observed,
+      latest:spot.value.latest,rows:spot.value.rows,funding:spot.value.funding,review:spot.value.review}:null,
     sample,
     marketAvailable:market.status==='fulfilled',
     stale:!sample||now-sample.observed>PAPER_HOUR+5*60_000,

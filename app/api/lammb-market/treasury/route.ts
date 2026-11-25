@@ -1,6 +1,6 @@
 import {database,requireAdmin,runtime} from '@/lib/server/runtime';
 import {handle,json,readMutation} from '@/lib/server/http';
-import {btcAccounting,importBtcEntry} from '@/lib/server/lammb-btc';
+import {btcAccounting,importBtcEntry,reconcileTreasuryAddress} from '@/lib/server/lammb-btc';
 import {verifyLimit} from '@/lib/server/lammb-wallet';
 import {configuredMiningStatus} from '@/lib/server/lammb-braiins-credential';
 import {InputError} from '@/lib/submission-validation';
@@ -13,8 +13,8 @@ async function owner(request:Request){
 }
 export const GET=(request:Request)=>handle(async()=>{
  const a=await owner(request),config=runtime(),db=database();
- const [ledger,pool]=await Promise.all([btcAccounting(db,config.RMT_LAMMB_BTC_TREASURY),configuredMiningStatus(db,config)]);
- return json({account:a.userId,...ledger,pool:pool.status,mining:pool,execution:'not-authorized'});
+ const [ledger,pool,onChain]=await Promise.all([btcAccounting(db,config.RMT_LAMMB_BTC_TREASURY),configuredMiningStatus(db,config),reconcileTreasuryAddress(config.RMT_LAMMB_BTC_TREASURY)]);
+ return json({account:a.userId,...ledger,reconciliation:{...onChain,unreconciledSats:onChain.status==='agreed'&&ledger.activity?onChain.confirmedSats-ledger.activity.retained:null},pool:pool.status,mining:pool,execution:'not-authorized'});
 });
 export const POST=(request:Request)=>handle(async()=>{
  const body=await readMutation(request),a=await owner(request),db=database();

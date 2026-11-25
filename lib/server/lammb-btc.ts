@@ -79,7 +79,7 @@ export async function btcAccounting(db:D1Database,address:string|undefined){
     COALESCE(SUM(CASE WHEN delta<0 THEN -delta ELSE 0 END),0) AS outSats,
     COALESCE(SUM(delta),0) AS retained,COALESCE(SUM(fee),0) AS includedFees,
     COALESCE(SUM(CASE WHEN category='pool-labeled' AND delta>0 THEN delta ELSE 0 END),0) AS poolLabeled
-    FROM lammb_btc_entries WHERE address=?`).bind(address).first<Record<string,number>>(),
+    FROM lammb_btc_entries WHERE address=?`).bind(address).first<{count:number;inSats:number;outSats:number;retained:number;includedFees:number;poolLabeled:number}>(),
   db.prepare('SELECT txid,category,delta,fee,height,occurred FROM lammb_btc_entries WHERE address=? ORDER BY height DESC,txid DESC LIMIT 25')
     .bind(address).all<Entry>(),
  ]);
@@ -99,4 +99,20 @@ export async function importBtcEntry(db:D1Database,config:string|undefined,actor
   VALUES(?,?,?,?,?,?,?,?,?,?) ON CONFLICT(txid) DO NOTHING`).bind(txid,config,category,proof.delta,proof.fee,proof.height,proof.blockHash,
     proof.occurred,Date.now(),actor).run();
  return {added:result.meta.changes===1};
+}
+
+export function confirmedAddressStats(input:unknown,address:string){
+ const raw=object(input),row=object(raw.chain_stats);
+ if(raw.address!==address||!checked(row.funded_txo_sum)||!checked(row.spent_txo_sum)||
+    row.spent_txo_sum>row.funded_txo_sum||!checked(row.tx_count,100_000_000))throw Error('Invalid address evidence');
+ return {confirmedSats:row.funded_txo_sum-row.spent_txo_sum,confirmedTransactions:row.tx_count};
+}
+/** Owner-only read. A pair of matching observations is a balance check, not attribution. */
+export async function reconcileTreasuryAddress(address:string|undefined){
+ if(!address||!bitcoinTreasuryScript(address))return {status:'not-configured'} as const;
+ try{
+  const both=await Promise.all(explorers.map(async base=>confirmedAddressStats(JSON.parse(await get(base,'/address/'+address)),address)));
+  if(both[0].confirmedSats!==both[1].confirmedSats||both[0].confirmedTransactions!==both[1].confirmedTransactions)return {status:'disagreement'} as const;
+  return {status:'agreed',...both[0],checkedAt:Date.now()} as const;
+ }catch{return {status:'unavailable'} as const;}
 }

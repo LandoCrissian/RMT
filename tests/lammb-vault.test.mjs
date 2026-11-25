@@ -364,7 +364,7 @@ test('anonymous Mining Desk exposes only observed quotes and aggregate royalty r
  assert.equal(response.status,200);
  assert.match(response.headers.get('cache-control'),/no-store/);
  const report=await response.json();
- assert.deepEqual(Object.keys(report).sort(),['closedWeeks','history','marketAvailable','sample','sevenDay','stale','treasury','verdict']);
+ assert.deepEqual(Object.keys(report).sort(),['closedWeeks','history','marketAvailable','phase4','sample','sevenDay','stale','treasury','verdict']);
  assert.equal(report.marketAvailable,true);
  assert.equal(report.stale,false);
  assert.deepEqual(report.history,[{hour,ask:62000,hashvalue:47000}]);

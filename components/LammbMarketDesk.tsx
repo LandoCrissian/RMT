@@ -3,7 +3,8 @@ import {useEffect,useId,useState} from 'react';
 import {Activity,ArrowRight,ArrowUpRight,Bitcoin,Download,Landmark,LockKeyhole,RefreshCw,ShieldCheck,Wallet} from 'lucide-react';
 import {PAPER_START,PAPER_HOURS,PAPER_HOUR,PAPER_CYCLES,type MarketSample,type replayPaper} from '@/lib/lammb-paper';
 import {miningOwnerPath} from '@/lib/account-navigation';
-import type {marketPublicOverview} from '@/lib/server/lammb-market';
+import {LammbSpotReplay,LammbSpotSignal} from './LammbSpotPaper';
+import type {marketPublicOverview,marketReport} from '@/lib/server/lammb-market';
 import {Amounts} from './LammbVault';
 import {PhaseThreeEvidence} from './LammbPhaseThree';
 import {LammbMiningNav} from './LammbMiningNav';
@@ -12,7 +13,7 @@ import './lammb-vault.css';
 import './lammb-market.css';
 
 type Replay=ReturnType<typeof replayPaper>;
-type Desk={paper:Omit<Replay,'decisions'>;decisions?:Replay['decisions']};
+type Desk={paper:Omit<Replay,'decisions'>;decisions?:Replay['decisions'];phase4?:Awaited<ReturnType<typeof marketReport>>['phase4']};
 type Point=Pick<MarketSample,'hour'|'ask'|'hashvalue'>;
 type Overview=Awaited<ReturnType<typeof marketPublicOverview>>;
 const sats=(n:number)=>n.toLocaleString('en-US')+' sats';
@@ -136,12 +137,14 @@ export default function LammbMarketDesk({initial}:{initial:Overview|null}){
       {overview&&!overview.marketAvailable&&!publicError&&<p className="lm-note" role="status">Market observations are temporarily unavailable. Treasury data loads independently.</p>}
     </section>
 
+    <LammbSpotSignal signal={publicError?null:overview?.phase4??null}/>
     <details id="holder-access" className="lm-disclosure"><summary>Holder tools &amp; access levels</summary>
       <p className="lm-leadin">Verify a Genesis wallet with a message signature. No transaction or token approval is requested.</p>
       <div className="lm-card lm-access"><h3><Wallet size={19}/> Verify a Genesis wallet</h3><LammbWalletPanel access={wallet} id="market-provider" market/></div>
       <ul className="lm-tiers" aria-label="Vault access levels"><li><strong>5+</strong><span>Vault ledger &amp; pool activity</span></li><li><strong>10+</strong><span>Private paper replay &amp; evidence coverage</span></li><li><strong>25+</strong><span>Time-stamped decision log &amp; export</span></li></ul>
       {privateError&&<p className="lm-note" role="status">Private data couldn’t be rechecked. The public dashboard is still available.</p>}
-      {p&&<div className="lm-card lm-private"><div className="lm-card-head"><h3><LockKeyhole size={18}/> Private paper replay</h3><span>{role==='owner'?'OWNER':'VERIFIED HOLDER'}</span></div>
+      <LammbSpotReplay replay={desk?.phase4??null}/>
+      {p&&<div className="lm-card lm-private"><div className="lm-card-head"><h3><LockKeyhole size={18}/> Legacy paper replay</h3><span>{role==='owner'?'OWNER':'VERIFIED HOLDER'}</span></div>
         <p>{sats(PAPER_START)} fictional starting balance. An assumed fill settles only after {PAPER_HOURS} consecutive observations.</p>
         <dl><div><dt>Simulated cash</dt><dd>{sats(p.cash)}</dd></div><div><dt>Settled simulated P&amp;L</dt><dd>{sats(p.pnl)}</dd></div><div><dt>Evidence coverage</dt><dd>{p.samples} / {PAPER_CYCLES} hours</dd></div></dl>
         <p>{p.blocked?'A missing hour froze an open paper position.':p.open?'A paper position is awaiting evidence.':'No open paper position.'} {p.settled} settled · {p.losses} losses.</p>
@@ -164,6 +167,8 @@ export default function LammbMarketDesk({initial}:{initial:Overview|null}){
     </details>
     {overview&&<details className="lm-disclosure"><summary>Profitability report &amp; calculator</summary><PhaseThreeEvidence week={overview.sevenDay} archive={overview.closedWeeks} sample={sample??null} stale={stale}/></details>}
     <details className="lm-disclosure"><summary>Mining infrastructure research</summary>
+    <p><strong>Lightning.</strong> Braiins Pool supports Lightning Address and one-time Lightning invoices. An address with no Lightning receiving route cannot receive these payouts. Liquidity, custody and moving funds to the on-chain treasury still need review. <a href="https://academy.braiins.com/braiins-pool/rewards-and-payouts" target="_blank" rel="noreferrer">Braiins payout documentation</a></p>
+    <p><strong>Used vs. efficient hardware.</strong> The 104 TH/s S19j Pro is rated at 3,068 W. The 200 TH/s S21 is rated at 3,500 W. At a hypothetical $0.07/kWh they use about $5.15 and $5.88 of power per day, respectively, before hosting, repairs or machine cost. Compare all-in costs and removal rights before shortlisting a machine.</p>
     <section className="lm-section" aria-labelledby="lm-infrastructure"><div className="lm-kicker">04 / INFRASTRUCTURE</div><h2 id="lm-infrastructure">Rental, equipment, and contracted capacity</h2>
       <div className="lm-evidence"><article className="lm-card"><h3>Rent hashpower</h3><p>Short-term test of delivery and fees. No hardware or resale value.</p><a href="https://hashpower.braiins.com/" target="_blank" rel="noreferrer">Braiins market reference <ArrowUpRight size={15}/></a></article>
       <article className="lm-card"><h3>Own a hosted ASIC</h3><p>Hardware ownership depends on the contract. Compare purchase cost, power, repairs, uptime and removal rights.</p><a href="https://www.simplemining.io/documents/Hosting_Agreement.pdf" target="_blank" rel="noreferrer">Example hosting agreement <ArrowUpRight size={15}/></a></article>

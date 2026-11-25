@@ -44,7 +44,8 @@ export function PhaseThreeEvidence({week,archive,sample,stale}:{
   </details>
  </section>;
 }
-type Treasury={account:string;status:string;address:string|null;pool:string;mining?:MiningStatus;execution:string;activity:null|{count:number;inSats:number;outSats:number;retained:number;includedFees:number;poolLabeled:number;entries:{txid:string;category:string;delta:number;fee:number;height:number}[]}};
+type Reconciliation={status:string;confirmedSats?:number;confirmedTransactions?:number;unreconciledSats:number|null;checkedAt?:number};
+type Treasury={reconciliation?:Reconciliation;account:string;status:string;address:string|null;pool:string;mining?:MiningStatus;execution:string;activity:null|{count:number;inSats:number;outSats:number;retained:number;includedFees:number;poolLabeled:number;entries:{txid:string;category:string;delta:number;fee:number;height:number}[]}};
 export function PhaseThreeOwner({week,sample,stale}:{week?:Week;sample?:MarketSample|null;stale:boolean}){
  const [value,setValue]=useState<Treasury|null>(null),[txid,setTxid]=useState(''),[category,setCategory]=useState('unattributed');
  const [message,setMessage]=useState(''),[busy,setBusy]=useState(false);
@@ -64,13 +65,16 @@ export function PhaseThreeOwner({week,sample,stale}:{week?:Week;sample?:MarketSa
    setMessage(b.added?'Verified and recorded.':'This transaction was already recorded.');setTxid('');await load();
   }catch(e){setMessage(e instanceof Error?e.message:'No entry saved.');}finally{setBusy(false);}
  }
- const a=value?.activity;
+ const a=value?.activity,recon=value?.reconciliation;
  return <section className="lm-card lm-private" aria-labelledby="phase3-accounting">
   <div className="lm-kicker">OWNER ONLY / NO SPENDING CONTROLS</div><h3 id="phase3-accounting">Bitcoin accumulation &amp; $20 pilot</h3>
   <p><strong>Pilot not authorized.</strong> {week?.screen==='review-eligible'&&sample&&!stale?'Market history qualifies for review only.':'Evidence is not ready for an execution decision.'} An account, payout route and explicit approval are still required.</p>
   <div className="lm-evidence">
    <article className="lm-card"><h3>Watch-only treasury</h3><p>{value?.status==='watch-only'?'Dedicated mainnet address configured.':value?.status==='invalid-address'?'Configured address did not pass mainnet format checks.':value?'Not configured. Owner must supply a dedicated Bitcoin mainnet receiving address.':'Checking configuration…'}</p>
-    {value?.address&&<code className="lm-wrap">{value.address}</code>}</article>
+    {value?.address&&<code className="lm-wrap">{value.address}</code>}
+    {recon?.status==='agreed'?<><p>Two indexers report <strong>{sats(recon.confirmedSats??null)}</strong> confirmed across {recon.confirmedTransactions} transactions.</p>
+      <p>Difference vs. imported net activity: {sats(recon.unreconciledSats)}. Matching totals alone do not prove payout attribution or ledger completeness.</p></>
+      :recon?.status==='disagreement'?<p>Bitcoin indexers disagree. No balance asserted.</p>:recon?.status==='unavailable'?<p>Independent balance check unavailable. Imported entries are still shown.</p>:null}</article>
    <article className="lm-card"><h3>Pool telemetry</h3>{value?.mining?<MiningActivity mining={value.mining}/>:<p>{value?'No dedicated pool feed configured.':'Checking configuration…'}</p>}</article>
    <article className="lm-card"><h3>Payout checkpoint</h3><p>On-chain pool minimum is 20,000 sats, with a 10,000-sat fee below 500,000 sats. Lightning has a separate payout path and is not part of this on-chain accounting.</p>
     <a href="https://academy.braiins.com/braiins-pool/rewards-and-payouts" target="_blank" rel="noreferrer">Braiins payout rules <ArrowUpRight size={14}/></a></article>

@@ -450,3 +450,11 @@ export const lammbBraiinsCredential = sqliteTable('lammb_braiins_credential',{
   ciphertext:text('ciphertext').notNull(),
   verifiedAt:integer('verified_at').notNull(),
 },t=>[check('lammb_braiins_singleton',sql`${t.id}=1`)]);
+
+export const lammbSpotEvidence = sqliteTable('lammb_spot_evidence',{
+  hour:integer('hour').primaryKey().notNull(),
+  observed:integer('observed').notNull(),
+  usdCents:integer('usd_cents').notNull(),
+  bid:integer('bid').notNull(),
+  bidDepth:integer('bid_depth').notNull(),
+});

@@ -180,15 +180,17 @@ test('hourly observer dedupes external reads across requests and persists authen
     if(url.endsWith('/reward-stats/144'))return Response.json({startBlock:977401,endBlock:977544,totalFee:'272242840'});
     if(url.endsWith('/hashrate/1w'))return Response.json({currentDifficulty:134823837323272.7});
     if(url.endsWith('/api/blocks'))return Response.json([{height:977545,timestamp:at}]);
+    if(url==='https://api.coinbase.com/v2/prices/BTC-USD/spot')return Response.json({data:{base:'BTC',currency:'USD',amount:'99500.12'}});
     assert.fail('unexpected provider');
   });
   assert.deepEqual((await Promise.all([c.observeMarket(db,{},now),c.observeMarket(db,{},now)])).sort(),['recorded','throttled']);
-  assert.equal(calls,5);
+  assert.equal(calls,6);
+  assert.equal(raw.prepare('SELECT usd_cents FROM lammb_spot_evidence').get().usd_cents,9950012);
   assert.equal(raw.prepare('SELECT ask FROM lammb_market_observations').get().ask,62001);
   assert.equal((await c.marketReport(db,{},false,now)).verdict.reason,'below margin hurdle');
   assert.equal(Object.hasOwn(await c.marketReport(db,{},false,now),'decisions'),false);
   assert.equal((await c.marketReport(db,{},true,now)).decisions.length,1);
-  assert.equal(calls,5);
+  assert.equal(calls,6);
 });
 
 test('mining benchmark compares equal budgets and break-even stays within executable limits',()=>{
