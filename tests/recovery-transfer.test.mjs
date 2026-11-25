@@ -23,13 +23,13 @@ async function makeWorker(t) {
   return {db:await worker.getD1Database('DB'),bucket:await worker.getR2Bucket('BUCKET')};
 }
 
-test('actual 18 migrations, lossless SQLite values and matching R2 artwork survive an encrypted restore',async t=>{
+test('actual 19 migrations, lossless SQLite values and matching R2 artwork survive an encrypted restore',async t=>{
   const start=performance.now();
   const {db,bucket}=await makeWorker(t);
   const dir=mkdtempSync(join(tmpdir(),'rmt-recovery-fixture-'));
   t.after(()=>rmSync(dir,{recursive:true,force:true}));
   const migrations=readdirSync('drizzle').filter(name=>name.endsWith('.sql')).sort();
-  assert.equal(migrations.length,18);
+  assert.equal(migrations.length,19);
   await db.prepare('CREATE TABLE d1_migrations(id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT NOT NULL UNIQUE)').run();
   for(const migration of migrations) {
     const statements=readFileSync(join('drizzle',migration),'utf8').split('--> statement-breakpoint').map(s=>s.trim()).filter(Boolean);
@@ -64,8 +64,8 @@ test('actual 18 migrations, lossless SQLite values and matching R2 artwork survi
   const key=readFileSync(join(dir,'key.pem'));
   const restored=join(dir,'restored');
   const receipt=restoreRecovery(key,dbPath,artPath,restored);
-  assert.equal(receipt.database.applicationTables,47);
-  assert.deepEqual(receipt.database.ledgers,{d1_migrations:18});
+  assert.equal(receipt.database.applicationTables,51);
+  assert.deepEqual(receipt.database.ledgers,{d1_migrations:19});
   assert.equal(receipt.database.sequences,true);
   assert.equal(receipt.artwork.objects,1);
   assert.equal(receipt.verifiedArtworkReferences,1);
@@ -78,6 +78,7 @@ test('actual 18 migrations, lossless SQLite values and matching R2 artwork survi
     assert.equal(restoredDb.prepare('SELECT hex(CAST(bio AS BLOB)) AS value FROM profiles').get().value,'4100FF');
     assert.equal(restoredDb.prepare('SELECT CAST(start_ms AS TEXT) AS n FROM analytics_meta WHERE id=1').get().n,'9223372036854775807');
     assert.equal(restoredDb.prepare('SELECT hex(accepted) AS value FROM analytics_meta WHERE id=2').get().value,'0041FF');
+    assert.equal(restoredDb.prepare('SELECT COUNT(*) AS n FROM lammb_vault_receipts').get().n,5);
     assert.equal(restoredDb.prepare("SELECT seq FROM sqlite_sequence WHERE name='d1_migrations'").get().seq,999);
   }finally{restoredDb.close();}
   const inventory=JSON.parse(readFileSync(join(restored,'artwork','inventory.json')));
