@@ -141,6 +141,13 @@
       "when": 1795627741823,
       "tag": "0019_rmt_commercial",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "6",
+      "when": 1795629447666,
+      "tag": "0020_rmt_ad_robinhood_eth",
+      "breakpoints": true
     }
   ]
 }

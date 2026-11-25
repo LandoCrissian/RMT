@@ -1,5 +1,5 @@
 import {PAPER_CYCLES,PAPER_HOUR,evaluatePaper,replayPaper,type MarketSample} from '../lammb-paper';
-import {limitedBody,object} from './rmt-stripe';
+import {limitedBody,object} from './bounded-data';
 
 const orderbook='https://hashpower.braiins.com/v1/spot/orderbook',stats='https://hashpower.braiins.com/v1/spot/stats';
 const mempool='https://mempool.space/api';

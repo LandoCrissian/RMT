@@ -1,6 +1,5 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createHmac} from 'node:crypto';
 import {keccak_256} from '@noble/hashes/sha3';
 import {bytesToHex} from '@noble/hashes/utils';
 import {DatabaseSync} from 'node:sqlite';
@@ -9,7 +8,7 @@ import {readdir,readFile} from 'node:fs/promises';
 const {outputFiles}=await build({stdin:{contents:`
  export * from './lib/rmt-commercial';
  export * from './lib/lammb-paper';
- export * from './lib/server/rmt-stripe';
+ export * from './lib/server/rmt-eth';
  export * from './lib/server/rmt-advertising';
  export * from './lib/server/lammb-market';
  export * from './lib/server/lammb-safe';
@@ -31,108 +30,112 @@ function makeDb(t){
   raw.prepare("INSERT INTO project_owners(project_id,user_id,status,revision,created_at,updated_at) VALUES('lammbs','fixture-owner','active',1,1,1)").run();
   return {db,raw};
 }
-const testConfig={RMT_AD_MODE:'test',RMT_AD_STRIPE_KEY:'sk_test_123example',RMT_AD_STRIPE_WEBHOOK_SECRET:'whsec_fixtureexample'};
-const liveConfig={...testConfig,RMT_AD_MODE:'live',RMT_AD_STRIPE_KEY:'rk_live_123example',RMT_AD_METRICS_SECRET:'0123456789abcdefghij0123456789abcdefghij'};
-const origin='https://rmtlaunch.fun',owner='fixture-owner';
-const paymentFixture=(id,live=true)=>({id:live?'cs_live_demo':'cs_test_demo',client_reference_id:id,metadata:{rmt_campaign:id},livemode:live,
-  status:'open',payment_status:'unpaid',mode:'payment',currency:'usd',amount_subtotal:1500,amount_total:1620,total_details:{amount_tax:120},
-  url:'https://checkout.stripe.com/c/pay/'+(live?'cs_live_demo':'cs_test_demo')});
-const pay=(s,withFee=true)=>{s.status='complete';s.payment_status='paid';s.payment_intent={id:'pi_adfixture',status:'succeeded',currency:'usd',
-  livemode:s.livemode,amount_received:1620,metadata:s.metadata,latest_charge:{id:'ch_adfixture',payment_intent:'pi_adfixture',currency:'usd',paid:true,captured:true,
-  amount_captured:1620,amount_refunded:0,livemode:s.livemode,disputed:false,balance_transaction:withFee?{amount:1620,fee:78,currency:'usd'}:'txn_pending'}};};
-
-test('only a verified owner requests, server prices are fixed, and checkout off does not charge',async t=>{
+const recipient='0x7e8e7d3af28584a8b9eeddbe16cd3308bd1e76ca';
+const liveConfig={RMT_AD_MODE:'live',RMT_AD_ETH_TREASURY:recipient,RMT_AD_METRICS_SECRET:'0123456789abcdefghij0123456789abcdefghij'};
+const origin='https://rmtlaunch.fun',owner='fixture-owner',hash='0x'+'ab'.repeat(32),payer='0x'+'cd'.repeat(20),blockHash='0x'+'ef'.repeat(32);
+const hex=x=>'0x'+BigInt(x).toString(16);
+function mockProviders(t){
+  const options={finalized:true,visibility:true,now:Math.floor(Date.now()/1000),value:null,patch:{},chain:4663,code:'0x'};
+  let calls=0;
+  t.mock.method(globalThis,'fetch',async(url,opt)=>{
+    calls++;assert.equal(opt.redirect,'manual');
+    if(url==='https://api.exchange.coinbase.com/products/ETH-USD/ticker')
+      return Response.json({price:'1677.56',time:new Date().toISOString()});
+    const body=JSON.parse(opt.body),block={hash:blockHash,timestamp:hex(options.now),number:'0x64'};
+    const tx={hash,to:recipient,from:payer,value:options.value??'0x0',input:'0x',blockHash,blockNumber:'0x64',chainId:hex(4663),...options.patch};
+    const receipt={transactionHash:hash,to:recipient,from:payer,blockHash,blockNumber:'0x64',status:'0x1'};
+    let result;
+    if(body.method==='eth_chainId')result=hex(options.chain);
+    else if(body.method==='eth_getBlockByNumber')result=body.params[0]==='finalized'&&!options.finalized?{...block,number:'0x63'}:block;
+    else if(body.method==='eth_getCode')result=options.code;
+    else if(body.method==='eth_call')result='0x';
+    else if(body.method==='eth_getTransactionByHash')result=options.visibility?tx:null;
+    else if(body.method==='eth_getTransactionReceipt')result=options.visibility?receipt:null;
+    else throw Error(body.method);
+    return Response.json({jsonrpc:'2.0',id:body.id,result});
+  });
+  return {options,calls:()=>calls};
+}
+test('only verified owners can request sponsorship and no ETH can be requested with checkout off',async t=>{
   const {db}=makeDb(t);
   await assert.rejects(c.requestCampaign(db,'not-owner','lammbs','spotlight'),e=>e.status===409);
   await assert.rejects(c.requestCampaign(db,owner,'lammbs','tampered'),e=>e.status===400);
   const {id}=await c.requestCampaign(db,owner,'lammbs','spotlight');
   await assert.rejects(c.requestCampaign(db,owner,'lammbs','featured'),e=>e.status===409);
   assert.equal(c.checkoutMode({}),null);
+  assert.equal(c.checkoutMode({...liveConfig,RMT_AD_MODE:'test'}),null);
   assert.equal(c.checkoutMode({...liveConfig,RMT_AD_METRICS_SECRET:''}),null);
   assert.equal(c.checkoutMode(liveConfig),'live');
   await assert.rejects(c.beginCampaignCheckout(db,{},owner,id,origin),e=>e.status===503);
   assert.deepEqual(await c.sponsoredPlacements(db),[]);
   assert.equal((await c.sponsorDesk(db,owner,false,{})).campaigns[0].subtotal,1500);
 });
-test('checkout must match approved owner, amount, intent, mode and actual charge; retries and refunds are idempotent',async t=>{
+test('an exact, final native ETH transfer is idempotent and powers the 30-day placement and isolated ledger',async t=>{
   const {db,raw}=makeDb(t);
   const {id}=await c.requestCampaign(db,owner,'lammbs','spotlight');
-  await c.reviewCampaign(db,'staff',id,'approve','ok to publish','live');
-  const sample=paymentFixture(id);
-  let calls=0;
-  t.mock.method(globalThis,'fetch',async(url,opt)=>{
-    calls++;assert.equal(opt.redirect,'manual');
-    assert.equal(opt.headers.authorization,'Bearer '+liveConfig.RMT_AD_STRIPE_KEY);
-    if(opt.method==='POST'){
-      assert.equal(url,'https://api.stripe.com/v1/checkout/sessions');
-      assert.equal(opt.headers['idempotency-key'],'rmt-ad-checkout-v1:'+id);
-      const f=new URLSearchParams(opt.body);
-      assert.equal(f.get('line_items[0][price_data][unit_amount]'),'1500');
-      assert.equal(f.get('automatic_tax[enabled]'),'true');
-      assert.equal(f.get('success_url'),origin+'/advertise?checkout=returned');
-    }
-    return Response.json(sample);
-  });
+  await c.reviewCampaign(db,'staff',id,'approve','approved','live');
+  const {options,calls}=mockProviders(t);
+  options.code='0xef0100'+'34'.repeat(20);
   await assert.rejects(c.beginCampaignCheckout(db,liveConfig,'stranger',id,origin),e=>e.status===409);
-  await assert.rejects(c.beginCampaignCheckout(db,liveConfig,owner,id,'https://different.example'),e=>e.status===403);
-  assert.equal(calls,0);
-  assert.equal((await c.beginCampaignCheckout(db,liveConfig,owner,id,origin)).url,sample.url);
-  assert.equal((await c.beginCampaignCheckout(db,liveConfig,owner,id,origin)).url,sample.url);
-  assert.deepEqual(await c.reconcileCampaign(db,liveConfig,id),{pending:true});
-  pay(sample,false);
-  sample.amount_total=1600;
-  await assert.rejects(c.reconcileCampaign(db,liveConfig,id),e=>e.status===409);
-  sample.amount_total=1620;
-  const event={type:'checkout.session.completed',livemode:true,data:{object:{id:sample.id}}};
-  await c.applyStripeEvent(db,liveConfig,event);
-  const row=()=>raw.prepare('SELECT * FROM rmt_ad_campaigns WHERE id=?').get(id);
-  const original=row();
-  assert.equal(original.state,'active');
+  await assert.rejects(c.beginCampaignCheckout(db,liveConfig,owner,id,'https://wrong.example'),e=>e.status===403);
+  assert.equal(calls(),0);
+  const [q1,q2]=await Promise.all([c.beginCampaignCheckout(db,liveConfig,owner,id,origin),c.beginCampaignCheckout(db,liveConfig,owner,id,origin)]);
+  assert.deepEqual(q1,q2);
+  assert.equal(q1.invoice.recipient,recipient);
+  assert.equal(q1.invoice.rate,'1677.56');
+  assert.ok(BigInt(q1.invoice.wei)>BigInt(1500)*10n**18n/167756n);
+  options.value=hex(q1.invoice.wei);
+  options.now=Math.ceil(q1.invoice.issued/1000);
+  await assert.rejects(c.reconcileEthCampaign(db,id,hash,'stranger'),e=>e.status===404);
+  options.visibility=false;
+  assert.deepEqual(await c.reconcileEthCampaign(db,id,hash,owner),{pending:true});
+  options.visibility=true;
+  options.finalized=false;
+  assert.deepEqual(await c.reconcileEthCampaign(db,id,hash,owner),{pending:true});
+  options.finalized=true;
+  for(const patch of [{value:'0x1'},{to:payer},{input:'0xa9059cbb'},{chainId:'0x1'},{blockHash:hash}]){
+    options.patch=patch;
+    await assert.rejects(c.reconcileEthCampaign(db,id,hash,owner),e=>e.status===422);
+  }
+  options.patch={};
+  const settlements=await Promise.all([c.reconcileEthCampaign(db,id,hash,owner),c.reconcileEthCampaign(db,id,hash,owner)]);
+  assert.deepEqual(settlements,[{settled:true,review:false},{settled:true,review:false}]);
+  const original=raw.prepare('SELECT * FROM rmt_ad_campaigns').get();
+  assert.equal(original.eth_hash,hash);
   assert.equal(original.ends-original.starts,c.CAMPAIGN_MS);
-  assert.equal(original.fee,null);
-  assert.equal((await c.sponsorDesk(db,owner,true,liveConfig)).staff.ledger.trackedNet,0);
-  pay(sample,true);
-  await c.applyStripeEvent(db,liveConfig,event);
-  assert.equal(row().ends,original.ends);
-  assert.equal(row().fee,78);
-  assert.equal((await c.sponsorDesk(db,owner,true,liveConfig)).staff.ledger.trackedNet,1422);
+  const ledger=(await c.sponsorDesk(db,owner,true,liveConfig)).staff.ledger;
+  assert.deepEqual(ledger,{payments:1,wei:q1.invoice.wei,review:0,deliveredReference:1500});
   assert.equal((await c.sponsoredPlacements(db))[0].projectId,'lammbs');
   assert.deepEqual(await c.sponsoredPlacements(db,original.ends),[]);
   const request=new Request(origin+'/api/advertising/metric',{headers:{'cf-connecting-ip':'192.0.2.7','user-agent':'RMT Test Browser'}});
   await Promise.all([c.adMetric(db,liveConfig.RMT_AD_METRICS_SECRET,request,id,'impression'),c.adMetric(db,liveConfig.RMT_AD_METRICS_SECRET,request,id,'impression')]);
   await c.adMetric(db,liveConfig.RMT_AD_METRICS_SECRET,request,id,'click');
-  const other=new Request(origin+'/api/advertising/metric',{headers:{'cf-connecting-ip':'192.0.2.9','user-agent':'RMT Test Browser'}});
-  await c.adMetric(db,liveConfig.RMT_AD_METRICS_SECRET,other,id,'impression');
-  assert.deepEqual(raw.prepare('SELECT kind,count FROM rmt_ad_metrics ORDER BY kind').all().map(x=>[x.kind,x.count]),[['click',1],['impression',2]]);
-  sample.payment_intent.latest_charge.amount_refunded=100;
-  await c.applyStripeEvent(db,liveConfig,{type:'charge.refunded',livemode:true,data:{object:{id:'ch_adfixture'}}});
-  assert.equal(row().state,'reversed');
-  assert.equal(row().refunded,100);
+  assert.deepEqual(raw.prepare('SELECT kind,count FROM rmt_ad_metrics ORDER BY kind').all().map(x=>[x.kind,x.count]),[['click',1],['impression',1]]);
+  await c.reviewCampaign(db,'staff',id,'stop',null,'live');
   assert.deepEqual(await c.sponsoredPlacements(db),[]);
-  await c.applyStripeEvent(db,liveConfig,event);
-  assert.equal((await c.sponsorDesk(db,owner,true,liveConfig)).staff.ledger.trackedNet,0);
+  assert.equal((await c.sponsorDesk(db,owner,true,liveConfig)).staff.ledger.wei,q1.invoice.wei);
 });
-test('test charges are segregated; sale authority remains checked when payment clears',async t=>{
-  const {db,raw}=makeDb(t);
-  const {id}=await c.requestCampaign(db,owner,'lammbs','spotlight');
-  await c.reviewCampaign(db,'staff',id,'approve',null,'test');
-  const sample=paymentFixture(id,false);
-  t.mock.method(globalThis,'fetch',()=>Promise.resolve(Response.json(sample)));
-  await c.beginCampaignCheckout(db,testConfig,owner,id,origin);
-  pay(sample);
-  raw.prepare("UPDATE project_owners SET revision=revision+1 WHERE project_id='lammbs'").run();
-  await c.reconcileCampaign(db,testConfig,id);
-  assert.equal(raw.prepare('SELECT state FROM rmt_ad_campaigns').get().state,'canceled');
-  assert.deepEqual(await c.sponsoredPlacements(db),[]);
-  assert.equal((await c.sponsorDesk(db,owner,true,testConfig)).staff.ledger.payments,0);
+test('late payments and changed ownership are recorded for review and never publish',async t=>{
+  for(const problem of ['late','ownership']){
+    const {db,raw}=makeDb(t);
+    const {options}=mockProviders(t);
+    const {id}=await c.requestCampaign(db,owner,'lammbs','featured');
+    await c.reviewCampaign(db,'staff',id,'approve',null,'live');
+    const {invoice}=await c.beginCampaignCheckout(db,liveConfig,owner,id,origin);
+    if(problem==='ownership')raw.prepare("UPDATE project_owners SET revision=revision+1 WHERE project_id='lammbs'").run();
+    else raw.prepare('UPDATE rmt_ad_campaigns SET eth_expires=?').run(invoice.issued-1);
+    options.value=hex(invoice.wei);options.now=Math.ceil(invoice.issued/1000);
+    assert.deepEqual(await c.reconcileEthCampaign(db,id,hash,owner),{settled:true,review:true});
+    assert.deepEqual(await c.sponsoredPlacements(db),[]);
+    assert.equal((await c.sponsorDesk(db,owner,true,liveConfig)).staff.ledger.review,1);
+  }
 });
-test('webhook HMAC uses exact raw bytes and rejects malformed, replay-window or tampered bodies',async()=>{
-  const body='{"type":"checkout.session.completed","livemode":false}',ts=Math.floor(Date.now()/1000);
-  const v=createHmac('sha256',testConfig.RMT_AD_STRIPE_WEBHOOK_SECRET).update(ts+'.'+body).digest('hex');
-  const r=(payload,sig)=>new Request(origin+'/api/advertising/stripe',{method:'POST',headers:{'stripe-signature':sig},body:payload});
-  assert.equal((await c.verifyStripeEvent(r(body,'t='+ts+',v1='+v),testConfig.RMT_AD_STRIPE_WEBHOOK_SECRET)).livemode,false);
-  await assert.rejects(c.verifyStripeEvent(r(body+' ','t='+ts+',v1='+v),testConfig.RMT_AD_STRIPE_WEBHOOK_SECRET),e=>e.status===400);
-  await assert.rejects(c.verifyStripeEvent(r(body,'t='+ts+',v1='+v),testConfig.RMT_AD_STRIPE_WEBHOOK_SECRET,(ts+305)*1000),e=>e.status===400);
+test('stale quotes and malformed price data cannot open a payment',()=>{
+  const now=Date.now();
+  assert.equal(c.parsePrice({time:new Date(now).toISOString(),price:'1677.56'},now).cents,167756n);
+  assert.throws(()=>c.parsePrice({time:new Date(now-91_000).toISOString(),price:'1677.56'},now));
+  assert.throws(()=>c.parsePrice({time:new Date(now).toISOString(),price:'0.00e1'},now));
+  assert.notEqual(c.invoiceWei(500,167756n,1),c.invoiceWei(500,167756n,2));
 });
 const sample=(i,over={})=>({hour:i*c.PAPER_HOUR,observed:i*c.PAPER_HOUR,ask:47000,hashvalue:60000,depth:1000,pool_bps:250,market_bps:100,...over});
 test('paper ledger respects thresholds, capacity, settlement evidence, and losses',()=>{

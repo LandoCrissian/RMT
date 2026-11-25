@@ -23,13 +23,13 @@ async function makeWorker(t) {
   return {db:await worker.getD1Database('DB'),bucket:await worker.getR2Bucket('BUCKET')};
 }
 
-test('actual 20 migrations, lossless SQLite values and matching R2 artwork survive an encrypted restore',async t=>{
+test('actual 21 migrations, lossless SQLite values and matching R2 artwork survive an encrypted restore',async t=>{
   const start=performance.now();
   const {db,bucket}=await makeWorker(t);
   const dir=mkdtempSync(join(tmpdir(),'rmt-recovery-fixture-'));
   t.after(()=>rmSync(dir,{recursive:true,force:true}));
   const migrations=readdirSync('drizzle').filter(name=>name.endsWith('.sql')).sort();
-  assert.equal(migrations.length,20);
+  assert.equal(migrations.length,21);
   await db.prepare('CREATE TABLE __appgarden_migrations(id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT NOT NULL UNIQUE)').run();
   for(const migration of migrations) {
     const statements=readFileSync(join('drizzle',migration),'utf8').split('--> statement-breakpoint').map(s=>s.trim()).filter(Boolean);
@@ -65,7 +65,7 @@ test('actual 20 migrations, lossless SQLite values and matching R2 artwork survi
   const restored=join(dir,'restored');
   const receipt=restoreRecovery(key,dbPath,artPath,restored);
   assert.equal(receipt.database.applicationTables,54);
-  assert.deepEqual(receipt.database.ledgers,{__appgarden_migrations:20});
+  assert.deepEqual(receipt.database.ledgers,{__appgarden_migrations:21});
   assert.equal(receipt.database.sequences,true);
   assert.equal(receipt.artwork.objects,1);
   assert.equal(receipt.verifiedArtworkReferences,1);
