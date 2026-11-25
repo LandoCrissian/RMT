@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import {headers} from "next/headers";
+import {routeLanguageHeader} from "@/lib/public-locales";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -32,13 +34,14 @@ export const metadata: Metadata = {
   },
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const language = (await headers()).get(routeLanguageHeader) === "es" ? "es" : "en";
   return (
-    <html lang="en">
+    <html lang={language}>
       <body className="antialiased">{children}</body>
     </html>
   );

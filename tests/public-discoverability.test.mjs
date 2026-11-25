@@ -19,9 +19,18 @@ test('public sitemap advertises the actual canonical routes once and encodes pro
   const body=await response.text();
   assert.deepEqual([...body.matchAll(/<loc>([^<]+)<\/loc>/g)].map(result=>result[1]), [
     'https://rmtlaunch.fun/','https://rmtlaunch.fun/calendar','https://rmtlaunch.fun/guide',
+    'https://rmtlaunch.fun/es','https://rmtlaunch.fun/es/guia',
     'https://rmtlaunch.fun/projects/vamps','https://rmtlaunch.fun/projects/lammbs',
     'https://rmtlaunch.fun/projects/%3Cspace%20%26%20%2Ftest%3E',
   ]);
+  for (const [en,es] of [['https://rmtlaunch.fun/','https://rmtlaunch.fun/es'], ['https://rmtlaunch.fun/guide','https://rmtlaunch.fun/es/guia']]) {
+    for (const loc of [en,es]) {
+      const entry = body.split('<url>').find(row => row.startsWith('<loc>'+loc+'</loc>'));
+      assert.ok(entry.includes('hreflang="en" href="'+en+'"'));
+      assert.ok(entry.includes('hreflang="es" href="'+es+'"'));
+      assert.ok(entry.includes('hreflang="x-default" href="'+en+'"'));
+    }
+  }
 });
 
 test('a catalog failure keeps crawlers from replacing the sitemap with an empty list',async()=>{

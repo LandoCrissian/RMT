@@ -5,6 +5,8 @@ import type { ConnectorBinding } from "../lib/connector-contract.mjs";
 import { proxyFirebaseAuth } from "../lib/server/firebase-auth-proxy";
 import { maintenanceResponse, normalizedRoutePath } from "../lib/server/site-availability";
 
+import {publicRouteLanguage, withPublicRouteLanguage} from "../lib/public-locales";
+
 const worker = {
   fetch(request: Request, env: Cloudflare.Env, ctx: ExecutionContext<{ CONNECTORS?: ConnectorBinding }>) {
     // Next treats underscore-prefixed directories as private. Handle Firebase's
@@ -35,15 +37,16 @@ const worker = {
       if(siteDb){const unavailable=await maintenanceResponse(request,siteDb);if(unavailable)return unavailable;}
       const redirect=legacyProjectRedirect(request);
       if(redirect)return redirect;
-      const response = await handler.fetch(request, env, ctx);
+      const response = await handler.fetch(withPublicRouteLanguage(request), env, ctx);
       // A member can hide a profile at any time. Never retain profile HTML/RSC
       // or a missing-profile result in a browser or edge cache.
       const path=normalizedRoutePath(new URL(request.url).pathname);
-      if (path!=='/'&&path!=='/calendar'&&path!=='/guide'&&!/^\/lammb-vault(?:\/|$)/.test(path)&&!path.startsWith('/events/')&&!path.startsWith('/u/')&&!/^\/projects\/[A-Za-z0-9_-]+\/?$/.test(path)) return response;
+      if (path!=='/'&&path!=='/calendar'&&path!=='/guide'&&publicRouteLanguage(path)!=='es'&&!/^\/lammb-vault(?:\/|$)/.test(path)&&!path.startsWith('/events/')&&!path.startsWith('/u/')&&!/^\/projects\/[A-Za-z0-9_-]+\/?$/.test(path)) return response;
       const headers = new Headers(response.headers);
       headers.set('Cache-Control', 'no-store');
       headers.set('CDN-Cache-Control', 'no-store');
       headers.set('Cloudflare-CDN-Cache-Control', 'no-store');
+      if(publicRouteLanguage(path)==='es')headers.set('Content-Language','es');
       if(path.startsWith('/u/'))headers.set('X-Robots-Tag', 'noindex, noarchive');
       return new Response(response.body, {status: response.status, statusText: response.statusText, headers});
     });

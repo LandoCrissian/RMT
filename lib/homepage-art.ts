@@ -1,4 +1,5 @@
 import type {Metadata} from 'next';
+import {publicPageAlternates} from './public-locales';
 import {InputError} from './submission-validation';
 
 export const flagship = '/social/home-flagship-v1.jpg';
@@ -15,7 +16,7 @@ export function homepageMetadata(path:string):Metadata {
   const url='https://rmtlaunch.fun/';
   const image={url:new URL(homepageArtwork(path),url).href,width:1200,height:630,
     type:path.endsWith('.png')?'image/png':'image/jpeg',alt:path===flagship?'RMT in electric lime. One chain. Endless possibilities.':'RMT homepage share artwork'};
-  return {title,description,alternates:{canonical:url},openGraph:{type:'website',siteName:'RMT',title,description,url,images:[image]},
+  return {title,description,alternates:publicPageAlternates('directory','en'),openGraph:{type:'website',siteName:'RMT',title,description,url,images:[image]},
     verification:{google:'IlZ_vFLirErj5H0OmqHsF3q7DkRm8m5G0YYJ5v7ktos'},
     twitter:{card:'summary_large_image',title,description,images:[image]}};
 }

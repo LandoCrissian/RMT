@@ -280,3 +280,10 @@ body.project-is-open{overflow:hidden}
 .public-guide p{color:#c2c9cc}
 .public-guide-calendar{display:inline-block;margin:14px 16px;text-decoration:underline}
 @media(max-width:700px){.standalone-showcase{border-radius:11px}}
+
+.public-language-link{display:inline-flex;flex-shrink:0;align-items:center;justify-content:center;gap:6px;min-height:40px;padding:0 8px;border:1px solid #46554a;border-radius:8px;color:#ebf3ec;font-weight:700;font-size:12px;white-space:nowrap}
+.public-language-code{font-size:10px;letter-spacing:.07em;color:#c8d1ca}
+.public-language-suggested,.public-language-link:hover{border-color:var(--lime);color:var(--lime)}
+.public-language-link:focus-visible{outline:2px solid var(--lime);outline-offset:2px}
+.public-guide-nav{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+@media(max-width:700px){.topbar .public-language-label{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip-path:inset(50%)}.topbar .public-language-link{min-width:32px;padding-inline:5px}}
