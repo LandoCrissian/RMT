@@ -139,3 +139,13 @@
   .fresh-see-all{font-size:.65rem}
   .fresh-see-all svg{display:none}
 }
+
+/* Market quotes stay in directory cards. The card title and save target are unchanged. */
+.hub .browse-card .directory-floor-badge{
+  display:block;width:fit-content;max-width:100%;margin-top:4px;color:#c5d7b2;
+  font-size:.69rem;line-height:1.35;font-weight:550;font-variant-numeric:tabular-nums;
+  overflow-wrap:anywhere;
+}
+@media(max-width:600px){
+  .hub .browse-grid[data-view=grid]:is([data-density="3"],[data-density="4"]) .directory-floor-badge{font-size:.58rem;margin-top:2px}
+}

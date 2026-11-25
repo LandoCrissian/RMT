@@ -1,0 +1,94 @@
+import {approvedMarkets,robinhoodEth,safeObject,type MarketPin} from '../market-intelligence';
+import {floorMaxAge,validFloorQuote,type FloorQuote} from '../directory-floor-label';
+import {boundedBody} from './bounded-market-body';
+import {readOpenSeaCredential} from './opensea-rotation';
+
+const cacheKey='intelligence/directory-floors-v1.json';
+const attemptInterval=30*60_000;
+const validChain=new Set(['robinhood','robinhood_chain','robinhood-chain']);
+const asString=(value:unknown)=>typeof value==='string'?value.toLowerCase():'';
+const signedSeaport='0x0000000000000068f116a894984e2db1123eb395';
+type Cache={attempt:number;quotes:Record<string,FloorQuote>};
+
+function integer(raw:unknown){
+ if(typeof raw==='number'&&Number.isSafeInteger(raw)&&raw>=0)return String(raw);
+ return typeof raw==='string'&&/^\d{1,30}$/.test(raw)?raw:null;
+}
+
+export function bestFloor(payload:unknown,pin:MarketPin,observedAt:number):FloorQuote|null{
+ // Ask for exactly one row and never skip the cheapest row in favour of a more expensive one.
+ const {listings}=safeObject(payload);
+ if(!Array.isArray(listings)||listings.length!==1)return null;
+ const listing=safeObject(listings[0]), asset=safeObject(listing.asset);
+ const current=safeObject(safeObject(listing.price).current);
+ const params=safeObject(safeObject(listing.protocol_data).parameters);
+ const nft=safeObject(Array.isArray(params.offer)&&params.offer.length===1?params.offer[0]:null);
+ const start=Number(integer(params.startTime??params.start_time)),end=Number(integer(params.endTime??params.end_time));
+ const amount=integer(current.value);
+ if(!validChain.has(asString(listing.chain))||asString(listing.protocol_address)!==signedSeaport||
+  (listing.status!==undefined&&asString(listing.status)!=='active')||listing.is_private_listing===true||
+  (asset.contract!==undefined&&asString(asset.contract)!==pin.contract)||asString(nft.token)!==pin.contract||
+  integer(nft.itemType??nft.item_type)!=='2'||integer(nft.startAmount??nft.start_amount)!=='1'||integer(nft.endAmount??nft.end_amount)!=='1'||
+  !start||!Number.isSafeInteger(start)||!Number.isSafeInteger(end)||start*1000>observedAt||end*1000<=observedAt||
+  current.currency!=='ETH'||integer(current.decimals)!=='18'||!amount||!(/^[1-9]\d{0,29}$/.test(amount)))return null;
+ if(!Array.isArray(params.consideration)||!params.consideration.length||params.consideration.length>20)return null;
+ let total=BigInt(0);
+ for(const item of params.consideration){
+  const payment=safeObject(item),a=integer(payment.startAmount??payment.start_amount),b=integer(payment.endAmount??payment.end_amount);
+  if(integer(payment.itemType??payment.item_type)!=='0'||asString(payment.token)!==robinhoodEth||!a||!b||a!==b)return null;
+  total+=BigInt(a);
+ }
+ if(total!==BigInt(amount))return null;
+ return {wei:amount,observedAt,expiresAt:Math.min(end*1000,observedAt+floorMaxAge)};
+}
+
+export async function collectDirectoryFloors(token:string,now:number,read:typeof fetch=fetch,spacing=450){
+ let index=0,next=0,limited=false,failures=0,covered=0;
+ const quotes:Record<string,FloorQuote>={};
+ await Promise.all(Array.from({length:3},async()=>{
+  for(;;){
+   const pin=approvedMarkets[index++]; if(!pin||limited)return;
+   const at=Math.max(Date.now(),next);next=at+spacing;
+   if(at>Date.now())await new Promise(resolve=>setTimeout(resolve,at-Date.now()));
+   if(limited)return;
+   const url=new URL('https://api.opensea.io/api/v2/listings/collection/'+pin.slug+'/best');
+   url.searchParams.set('limit','1');
+   url.searchParams.set('include_private_listings','false');
+   try{
+    const response=await read(url,{headers:{accept:'application/json','x-api-key':token},redirect:'manual',signal:AbortSignal.timeout(4500)});
+    if(!response.ok){if(response.status===429||response.status===401||response.status===403)limited=true;void response.body?.cancel().catch(()=>{});failures++;continue;}
+    if(!/^application\/(?:[\w.+-]+\+)?json\b/i.test(response.headers.get('content-type')??'')){void response.body?.cancel().catch(()=>{});failures++;continue;}
+    const payload=JSON.parse(await boundedBody(response,256_000));
+    if(!Array.isArray(safeObject(payload).listings)||payload.listings.length>1){failures++;continue;}
+    covered++;
+    const q=bestFloor(payload,pin,now);if(q)quotes[pin.projectId]=q;
+   }catch{failures++;}
+  }
+ }));
+ return {covered,tracked:approvedMarkets.length,quotes,failures,limited};
+}
+
+export async function refreshDirectoryFloors(bucket:R2Bucket|undefined,bootstrap:string|undefined,secret:string|undefined,now=Date.now()){
+ if(!bucket)return {status:'not-configured'};
+ const prior=await bucket.get(cacheKey),saved=await prior?.json<Cache>();
+ if(saved&&now-saved.attempt<attemptInterval)return {status:'recent'};
+ const token=await readOpenSeaCredential(bucket,bootstrap,secret,now);
+ if(!token)return {status:'not-configured'};
+ const claim=await bucket.put(cacheKey,JSON.stringify({attempt:now,quotes:saved?.quotes??{}}),{onlyIf:prior?{etagMatches:prior.etag}:{etagDoesNotMatch:'*'}});
+ if(!claim)return {status:'recent'};
+ const result=await collectDirectoryFloors(token,now);
+ const {quotes,covered,tracked,failures,limited}=result;
+ // Never extend a previously observed quote or retain it once its listing was rechecked.
+ const written=await bucket.put(cacheKey,JSON.stringify({attempt:now,quotes}),{onlyIf:{etagMatches:claim.etag}});
+ return written?{status:limited?'limited':'observed',covered,tracked,eligible:Object.keys(quotes).length,failures}:{status:'unavailable'};
+}
+
+export async function readDirectoryFloors(bucket:R2Bucket|undefined,now=Date.now()){
+ const object=await bucket?.get(cacheKey),cache=await object?.json<Cache>();
+ const quotes:Record<string,FloorQuote>={};
+ for(const pin of approvedMarkets){
+  const q=cache?.quotes?.[pin.projectId];
+  if(validFloorQuote(q,now))quotes[pin.projectId]={wei:q.wei,observedAt:q.observedAt,expiresAt:q.expiresAt};
+ }
+ return quotes;
+}

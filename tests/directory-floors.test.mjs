@@ -1,0 +1,49 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {build} from 'esbuild';
+const {outputFiles}=await build({stdin:{contents:"export * from './lib/server/directory-floors';export * from './lib/directory-floor-label';export * from './lib/market-intelligence';",resolveDir:process.cwd()},bundle:true,platform:'node',format:'esm',write:false});
+const api=await import('data:text/javascript;base64,'+Buffer.from(outputFiles[0].text).toString('base64'));
+const now=1_800_000_000_000;
+const pin=api.approvedMarkets[0];
+const make=(p=pin)=>({chain:'robinhood',status:'ACTIVE',
+ protocol_address:'0x0000000000000068f116a894984e2db1123eb395',
+ asset:{contract:p.contract},price:{current:{currency:'ETH',decimals:18,value:'12500000000000000'}},
+ protocol_data:{parameters:{startTime:String(now/1000-1),endTime:String(now/1000+300),
+  offer:[{itemType:2,token:p.contract,startAmount:'1',endAmount:'1'}],
+  consideration:[{itemType:0,token:api.robinhoodEth,startAmount:'12000000000000000',endAmount:'12000000000000000'},
+   {itemType:0,token:api.robinhoodEth,startAmount:'500000000000000',endAmount:'500000000000000'}]}}});
+test('a floor is the cheapest eligible active listing for the reviewed NFT contract and original ETH units',()=>{
+ const q=api.bestFloor({listings:[make()]},pin,now);
+ assert.deepEqual(q,{wei:'12500000000000000',observedAt:now,expiresAt:now+300000});
+ assert.ok(!api.bestFloor({listings:[]},pin,now));
+ assert.ok(!api.bestFloor({listings:[{},make()]},pin,now));
+ const actions=[
+  l=>{l.chain='ethereum'},l=>{l.status='CANCELLED'},l=>{l.is_private_listing=true},l=>{l.asset.contract=api.approvedMarkets[1].contract},
+  l=>{l.protocol_data.parameters.endTime=String(now/1000)},l=>{l.protocol_data.parameters.startTime=String(now/1000+10)},
+  l=>{l.price.current.currency='WETH'},l=>{l.price.current.decimals=6},l=>{l.price.current.value='1'},
+  l=>{l.protocol_data.parameters.offer.push(l.protocol_data.parameters.offer[0])},l=>{l.protocol_data.parameters.offer[0].itemType=3},
+  l=>{l.protocol_data.parameters.consideration[0].endAmount='1'}
+ ];
+ for(const fn of actions){const l=make();fn(l);assert.equal(api.bestFloor({listings:[l]},pin,now),null);}
+});
+test('floor reads are bounded and stop issuing requests after a provider rate limit',async()=>{
+ const paths=[];
+ const result=await api.collectDirectoryFloors('test-token',now,async(url,options)=>{
+  assert.equal(url.origin,'https://api.opensea.io');assert.equal(url.searchParams.get('limit'),'1');assert.equal(url.searchParams.get('include_private_listings'),'false');
+  assert.equal(options.redirect,'manual');
+  paths.push(url.pathname);
+  return paths.length===1?Response.json({listings:[make()]}):new Response(null,{status:429});
+ },5);
+ assert.ok(paths.length>=2&&paths.length<=4);
+ assert.equal(result.limited,true);
+ assert.deepEqual(Object.keys(result.quotes),[pin.projectId]);
+});
+test('readers suppress expired and unrecognized market data and preserve ETH display precision',async()=>{
+ const q=api.bestFloor({listings:[make()]},pin,now);
+ const bucket={get:async()=>({json:async()=>({quotes:{[pin.projectId]:q,unknown:q,[api.approvedMarkets[1].projectId]:{...q,observedAt:now-100*60000}}})})};
+ assert.deepEqual(await api.readDirectoryFloors(bucket,now),{[pin.projectId]:q});
+ assert.deepEqual(await api.readDirectoryFloors(bucket,now+300000),{});
+ assert.equal(api.formatFloorEth(q.wei,'en'),'0.0125');
+ assert.equal(api.formatFloorEth(q.wei,'es'),'0,0125');
+ assert.equal(api.formatFloorEth('1','en'),'< 0.00000001');
+});

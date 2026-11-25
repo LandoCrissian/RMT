@@ -99,3 +99,16 @@ export async function collectWithOpenSeaRotation(bucket:R2Bucket,bootstrap:strin
   if(proposed?.failures?.['http-429'])return {snapshot:proposed,rotation:{status:'failed',...(expiry?{expiresAt:expiry}:{}),nextAttemptAt:wait}};
   return usingExisting('failed',wait);
 }
+
+// A secondary, read-only consumer of the same credential. Never issues or rotates a key.
+export async function readOpenSeaCredential(bucket:R2Bucket,bootstrap:string|undefined,secret:string|undefined,now:number){
+ const fallback=bootstrap&&keyPattern.test(bootstrap)?bootstrap:undefined;
+ if(!secret||!(/^[0-9a-f]{64}$/i.test(secret)))return fallback;
+ try{
+  const object=await bucket.get(objectKey),state=await object?.json<State>();
+  if(!state||!isState(state)||!state.active||state.active.expiresAt<=now)return fallback;
+  const raw=Uint8Array.from(secret.match(/../g)!,part=>Number.parseInt(part,16));
+  try{return await open(await crypto.subtle.importKey('raw',raw,{name:'AES-GCM'},false,['decrypt']),state.active);}
+  finally{raw.fill(0);}
+ }catch{return fallback;}
+}
