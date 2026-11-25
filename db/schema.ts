@@ -442,11 +442,3 @@ export const lammbBtcEntries = sqliteTable('lammb_btc_entries',{
   recorded:integer('recorded').notNull(),
   actor:text('actor').notNull(),
 },t=>[index('lammb_btc_address_time').on(t.address,t.height)]);
-
-export const lammbBraiinsCredential = sqliteTable('lammb_braiins_credential',{
-  id:integer('id').primaryKey().notNull(),
-  revision:text('revision').notNull(),
-  nonce:text('nonce').notNull(),
-  ciphertext:text('ciphertext').notNull(),
-  verifiedAt:integer('verified_at').notNull(),
-},t=>[check('lammb_braiins_singleton',sql`${t.id}=1`)]);

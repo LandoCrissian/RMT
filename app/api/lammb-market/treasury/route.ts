@@ -2,7 +2,7 @@ import {database,requireAdmin,runtime} from '@/lib/server/runtime';
 import {handle,json,readMutation} from '@/lib/server/http';
 import {btcAccounting,importBtcEntry} from '@/lib/server/lammb-btc';
 import {verifyLimit} from '@/lib/server/lammb-wallet';
-import {configuredMiningStatus} from '@/lib/server/lammb-braiins-credential';
+import {miningStatus} from '@/lib/server/lammb-mining';
 import {InputError} from '@/lib/submission-validation';
 
 export const dynamic='force-dynamic';
@@ -13,7 +13,7 @@ async function owner(request:Request){
 }
 export const GET=(request:Request)=>handle(async()=>{
  const a=await owner(request),config=runtime(),db=database();
- const [ledger,pool]=await Promise.all([btcAccounting(db,config.RMT_LAMMB_BTC_TREASURY),configuredMiningStatus(db,config)]);
+ const [ledger,pool]=await Promise.all([btcAccounting(db,config.RMT_LAMMB_BTC_TREASURY),miningStatus(config)]);
  return json({account:a.userId,...ledger,pool:pool.status,mining:pool,execution:'not-authorized'});
 });
 export const POST=(request:Request)=>handle(async()=>{
