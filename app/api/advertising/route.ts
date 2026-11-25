@@ -1,3 +1,4 @@
+import {hiddenSponsorshipResponse} from '@/lib/server/site-availability';
 import {database,requireAdmin,requireIdentity,runtime} from '@/lib/server/runtime';
 import {handle,json,readMutation} from '@/lib/server/http';
 import {beginCampaignCheckout,cancelRequest,reconcileEthCampaign,requestCampaign,reviewCampaign,sponsorDesk} from '@/lib/server/rmt-advertising';
@@ -7,12 +8,12 @@ import {object} from '@/lib/server/bounded-data';
 import {verifyLimit} from '@/lib/server/lammb-wallet';
 import {InputError} from '@/lib/submission-validation';
 export const dynamic='force-dynamic';
-export function GET(request:Request){return handle(async()=>{
+export function GET(request:Request){return hiddenSponsorshipResponse(request)??handle(async()=>{
   const user=await requireIdentity(request);
   const actor=await requireAdmin(request).catch(()=>null);
   return json(await sponsorDesk(database(),user.userId,actor?.role==='owner'||actor?.role==='admin',runtime(),actor?.role==='owner'));
 });}
-export function POST(request:Request){return handle(async()=>{
+export function POST(request:Request){return hiddenSponsorshipResponse(request)??handle(async()=>{
   const body=object(await readMutation(request)),user=await requireIdentity(request,true),config=runtime(),db=database();
   if(body.action==='request')return json(await requestCampaign(db,user.userId,body.projectId,body.tier),201);
   if(body.action==='cancel'){await cancelRequest(db,user.userId,body.id);return json({saved:true});}

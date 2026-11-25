@@ -1,6 +1,8 @@
 # RMT Sponsorships and LAMMB Vault operations
 
-## Advertising release
+## Advertising release (archived and disabled)
+
+Public sponsorships are paused. The discovery prompt, landing page, and advertising API routes are not exposed while `PUBLIC_SPONSORSHIPS_ENABLED` is false. Keep `RMT_AD_MODE=off`; retained backend and models require an explicit future launch.
 
 - RMT accepts only native ETH on Robinhood Chain mainnet (4663). There is no card processor. The USD $5, $15 and $30 tiers are reference prices; the ETH amount locks for 20 minutes using a fresh Coinbase Exchange or Kraken ETH/USD quote. The exact native amount includes an invoice discriminator below 0.00000001 ETH. Treat network gas as separate.
 - The RMT owner configures `RMT_AD_ETH_TREASURY` and runs **Check Robinhood ETH readiness** from the sponsorship desk with `RMT_AD_MODE=off`. No broadcast is performed. `RMT_AD_METRICS_SECRET` remains set in production. Set mode to `live` only for a deliberate launch. Confirm applicable tax handling before commercial activation. Do not share private keys.
@@ -13,7 +15,7 @@
 
 ## Mining and royalty operations
 
-Read-only Braiins spot quotes and independent Bitcoin network data are captured at most once per hour. Paper trades use historically observed quotes and conservative cost and payout assumptions. They remain simulated, even when settled, and cannot be funded from either ledger. Unavailable and stale inputs are not replaced with estimates. The Market Desk discloses fee assumptions. Review actual quote depth, delivered hashrate, funding minimums, fees and settlement behavior before considering a funded trial. Benchmark any mining idea against an equivalently timed no-mining/direct-BTC scenario. No spend is authorized by a positive model result.
+Read-only Braiins spot quotes and independent Bitcoin network data are captured at most once per hour. Paper trades use historically observed quotes and conservative cost and payout assumptions. They remain simulated, even when settled, and cannot be funded from either ledger. Unavailable and stale inputs are not replaced with estimates. The Market Desk discloses fee assumptions, compares the simulated mining payout to the same sats retained, and shows break-even and 5% hurdle quotes where the venue minimum allows them. Review actual quote depth, delivered hashrate, funding minimums, fees and settlement behavior before considering a funded trial. Benchmark any mining idea against an equivalently timed no-mining/direct-BTC scenario. No spend is authorized by a positive model result.
 
 | Candidate | Durable asset and exposure | Evidence needed before consideration |
 | --- | --- | --- |

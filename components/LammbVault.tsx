@@ -205,7 +205,7 @@ export default function LammbVault(){
       <div className="lv-herocopy">
         <div className="lv-eyebrow"><span/> RMT × LAMMBs Genesis</div>
         <h1>LAMMB <em>Vault.</em></h1>
-        <p>Follow the creator royalties. Open the detailed ledger with five Genesis NFTs in one wallet.</p>
+        <p>Follow Bitcoin mining research and verified creator royalties. Open the holder ledger with five Genesis NFTs in one wallet.</p>
         <div className="lv-hero-actions"><a className="lv-btn primary" href="#wallet-access"><LockKeyhole size={17}/> Holder access</a><a className="lv-btn" href="#treasury"><ArrowDown size={17}/> Public treasury</a><a className="lv-btn" href={MONEY_LAB_PATH}><ArrowUpRight size={17}/> Open Money Lab</a></div>
       </div>
       <div className="lv-seal" aria-hidden="true"><span>GENESIS</span><strong>5<em>+</em></strong><span>WALLET ACCESS</span></div>
@@ -243,7 +243,7 @@ export default function LammbVault(){
       <div className="lv-eyebrow"><ShieldCheck size={17}/> Verified holders</div>
       <h2 id="lv-member-title">Inside the Vault</h2>
       <p>Holdings checked at Robinhood Chain block {member.block.toLocaleString()}. Access follows the NFTs if they leave your wallet.</p>
-      <p>Membership <strong>{member.member.tier??'Vault'}</strong> {member.balance>=10&&<a href="/lammb-vault/market">Open market desk <ArrowUpRight size={14}/></a>}</p>
+      <p>Membership <strong>{member.member.tier??'Vault'}</strong> {member.balance>=10&&<a href="/lammb-vault/market">Open Bitcoin mining desk <ArrowUpRight size={14}/></a>}</p>
       <div className="lv-member-grid">
         <article className="lv-card"><h3>Received by the treasury</h3><Amounts totals={member.member.treasuryReceipts} empty="No verified receipts to a configured treasury."/>
           <p>Only separately identified royalty payments logged to the configured address. This is not the wallet balance.</p></article>

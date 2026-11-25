@@ -19,7 +19,17 @@ export function evaluatePaper(sample:MarketSample){
   else if(duration<1)reason='six-hour notional below venue minimum';
   else if(spend>PAPER_MAX_BID)reason='order exceeds paper cap';
   else if(margin<PAPER_HURDLE_BPS)reason='below margin hurdle';
-  return {spend,returned,margin,reason};
+  // Both options begin with the same BTC-denominated budget. Retaining it is the
+  // direct-BTC benchmark before trading/withdrawal fees, not a purchase order.
+  const btcBenchmark=spend,advantage=returned-btcBenchmark;
+  const marketDenom=PAPER_HOURS*(10000+sample.market_bps);
+  const floor=(target:number)=>Math.floor(target*24*10000/marketDenom);
+  const minimumQuote=Math.ceil(PAPER_MIN_BID*24/PAPER_HOURS);
+  const breakEvenAsk=floor(returned);
+  const hurdleAsk=floor(Math.floor(returned*10000/(10000+PAPER_HURDLE_BPS)));
+  return {spend,returned,margin,reason,btcBenchmark,advantage,
+    breakEvenAsk:breakEvenAsk>=minimumQuote?breakEvenAsk:null,
+    hurdleAsk:hurdleAsk>=minimumQuote?hurdleAsk:null};
 }
 type Entry={hour:number;spend:number;through:number;credited:number;received:number;poolBps:number};
 type Decision={hour:number;decision:string;spend?:number;returned?:number;profit?:number};

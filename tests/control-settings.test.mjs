@@ -207,3 +207,16 @@ test('discovery controls expose aggregate engagement, enforce permissions, and a
  assert.equal((await patch({...edit,recommendedIds:[],expectedRevision:1})).status,200);
  assert.deepEqual((await (await api.discoveryGET(request(path))).json()).config.recommendedIds,[]);
 });
+
+test('paused sponsorship routes return uncached, non-indexable 404s without affecting discovery or mining',async()=>{
+  for(const path of ['/advertise','/advertise/','/%61dvertise?checkout=returned','/es/advertise','/api/advertising','/api/advertising/placements','/api/advertising/metric','/api/advertising/stripe']){
+    const response=api.hiddenSponsorshipResponse(request(path,{user:null}));
+    assert.equal(response.status,404,path);
+    assert.equal(response.headers.get('cache-control'),'no-store');
+    assert.match(response.headers.get('x-robots-tag'),/noindex/);
+    assert.equal(await response.text(),'Not found.');
+  }
+  assert.equal(await api.hiddenSponsorshipResponse(new Request('https://rmtlaunch.fun/advertise',{method:'HEAD'})).text(),'');
+  for(const path of ['/','/es','/lammb-vault','/lammb-vault/market','/api/lammb-market','/api/catalog','/projects/lammbs','/sitemap.xml'])
+    assert.equal(api.hiddenSponsorshipResponse(request(path,{user:null})),null,path);
+});

@@ -1,15 +1,25 @@
 import {siteSettings} from './control-settings';
 import {isAdmin} from './runtime';
+import {PUBLIC_SPONSORSHIPS_ENABLED} from '../rmt-commercial';
 import {publicRouteLanguage} from '../public-locales';
 
 /** Match the decoded route that the application router will serve. */
 export function normalizedRoutePath(path:string){
   try{return decodeURIComponent(path);}catch{return path;}
 }
+export function hiddenSponsorshipResponse(request:Request):Response|null{
+  if(PUBLIC_SPONSORSHIPS_ENABLED)return null;
+  const path=normalizedRoutePath(new URL(request.url).pathname);
+  if(!/^(?:\/es)?\/(?:advertise|api\/advertising)(?:\/|$)/i.test(path))return null;
+  return new Response(request.method==='HEAD'?null:'Not found.',{status:404,headers:{
+    'Content-Type':'text/plain; charset=utf-8','Cache-Control':'no-store','CDN-Cache-Control':'no-store',
+    'Cloudflare-CDN-Cache-Control':'no-store','X-Robots-Tag':'noindex, noarchive','X-Content-Type-Options':'nosniff',
+  }});
+}
 /** Keep account recovery and site management reachable while public work is paused. */
 export function maintenanceProtectedPath(path:string,method:string){
   path=normalizedRoutePath(path);
-  if(path==='/api/advertising/stripe'||path==='/'||path==='/api/session'||path==='/api/site-settings'||path==='/mcp'||path.startsWith('/api/auth/')||path.startsWith('/api/control/')||path.startsWith('/api/admin/'))return false;
+  if(path==='/'||path==='/api/session'||path==='/api/site-settings'||path==='/mcp'||path.startsWith('/api/auth/')||path.startsWith('/api/control/')||path.startsWith('/api/admin/'))return false;
   return publicRouteLanguage(path)==='es'||path==='/advertise'||path==='/calendar'||path==='/guide'||path==='/sitemap.xml'||/^\/lammb-vault(?:\/|$)/.test(path)||path.startsWith('/events/')||path.startsWith('/api/')||path.startsWith('/media/')||/^\/(?:projects|u)\/[A-Za-z0-9_-]+\/?$/.test(path);
 }
 export async function maintenanceResponse(request:Request,db:D1Database):Promise<Response|null>{

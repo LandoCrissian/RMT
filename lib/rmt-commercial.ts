@@ -1,6 +1,8 @@
 export const CAMPAIGN_DAYS=30;
 export const CAMPAIGN_MS=CAMPAIGN_DAYS*86_400_000;
 export const ADVERTISING_PATH='/advertise';
+// Product launch switch. Keep false until there is explicit approval to offer ads publicly.
+export const PUBLIC_SPONSORSHIPS_ENABLED=false;
 export const ADS={
  featured:{name:'Featured',cents:500,capacity:10,placement:'Sponsored row'},
  spotlight:{name:'Spotlight',cents:1500,capacity:6,placement:'Spotlight rail'},

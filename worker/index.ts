@@ -3,7 +3,7 @@ import handler from "vinext/server/fetch-handler";
 import { runWithConnectorBinding } from "../lib/connector-context";
 import type { ConnectorBinding } from "../lib/connector-contract.mjs";
 import { proxyFirebaseAuth } from "../lib/server/firebase-auth-proxy";
-import { maintenanceResponse, normalizedRoutePath } from "../lib/server/site-availability";
+import { hiddenSponsorshipResponse, maintenanceResponse, normalizedRoutePath } from "../lib/server/site-availability";
 
 import {preferredPublicHome, publicRouteLanguage, withPublicRouteLanguage} from "../lib/public-locales";
 
@@ -11,6 +11,8 @@ const worker = {
   fetch(request: Request, env: Cloudflare.Env, ctx: ExecutionContext<{ CONNECTORS?: ConnectorBinding }>) {
     // Next treats underscore-prefixed directories as private. Handle Firebase's
     // exact reserved helper routes before the application router.
+    const blocked=hiddenSponsorshipResponse(request);
+    if(blocked)return blocked;
     const authHelper = proxyFirebaseAuth(request);
     if (authHelper) return authHelper;
     const preferred=preferredPublicHome(request);

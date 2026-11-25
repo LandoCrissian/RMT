@@ -1,7 +1,7 @@
 'use client';
 import {useEffect,useState} from 'react';
 import {ArrowUpRight} from 'lucide-react';
-import {BRAIINS_HASHPOWER,BRAIINS_MONITORING_DOCS,ROBINHOOD_EXPLORER,SAFE_WALLET,formatUnits,type AssetTotals,type MiningStatus,type RoyaltyReceipt} from '@/lib/lammb-vault';
+import {BRAIINS_MONITORING_DOCS,ROBINHOOD_EXPLORER,SAFE_WALLET,formatUnits,type AssetTotals,type MiningStatus,type RoyaltyReceipt} from '@/lib/lammb-vault';
 import {Amounts,MiningActivity,VaultTop} from './LammbVault';
 
 type SafeProof={address:string;block:number;threshold:number;owners:string[];royaltiesCurrentlyRouteThere:boolean;observedRoyaltyRecipient:string|null};
@@ -94,9 +94,9 @@ export default function LammbVaultManager(){
         <MiningActivity mining={state.mining??{status:'unconfigured'}}/>
         <a href={BRAIINS_MONITORING_DOCS} target="_blank" rel="noreferrer">Pool monitoring setup <ArrowUpRight size={14}/></a>
       </article>
-      <article className="lv-card"><h2>Start a capped mining pilot</h2>
-        <p>A standard Braiins Hashpower spot bid can deliver rented SHA-256 compute to the dedicated pooled worker. Choose a capped speed and budget. RMT does not place the order, fund it, or use the solo-mining option.</p>
-        <a href={BRAIINS_HASHPOWER} target="_blank" rel="noreferrer">Open Braiins Hashpower <ArrowUpRight size={14}/></a>
+      <article className="lv-card"><h2>Evaluate a mining pilot</h2>
+        <p>Start with hourly Braiins quotes, paper results and the same-budget Bitcoin comparison. No order or hashrate purchase is placed by RMT.</p>
+        <a href="/lammb-vault/market">Open Bitcoin mining desk <ArrowUpRight size={14}/></a>
       </article>
       <article className="lv-card"><h2>Use an existing treasury wallet</h2>
         <p>Safe supports Robinhood Chain. A separate Safe can receive creator earnings without deploying a custom LAMMB payout contract. Confirm its signers and test receipt before setting it in OpenSea.</p>

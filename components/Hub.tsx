@@ -14,6 +14,7 @@ import {localizedPath,type PublicLanguage} from '@/lib/public-locales';
 import {projectCopy,translatedProjectCopy} from '@/lib/spanish-project-copy';
 import PublicLanguageLink from './PublicLanguageLink';
 import SponsoredPlacements from './SponsoredPlacements';
+import {PUBLIC_SPONSORSHIPS_ENABLED} from '@/lib/rmt-commercial';
 import {legacyPrimary, type TaxonomyCategory} from '@/lib/taxonomy';
 import { normalizeProjectQuery, projectCategoryLabels, searchProjects } from '@/lib/project-search';
 import { listenForCatalogChanges } from '@/lib/client/catalog-changes';
@@ -680,7 +681,7 @@ function HubContent({ initialProjectId, initialProjects = [], initialCategories,
               <button className="arrivals-more" onClick={browseNewest}>{t("Browse newest additions")} <ArrowRight size={14} /></button>
             </aside>
           </section>}
-          {section === 'discover' && !hasSearch && activeCategories.length === 0 && <SponsoredPlacements/>}
+          {PUBLIC_SPONSORSHIPS_ENABLED && section === 'discover' && !hasSearch && activeCategories.length === 0 && <SponsoredPlacements/>}
           {section === 'discover' && !hasSearch && <DiscoveryEntry key={followAccount ?? 'visitor'} account={followAccount} onActivity={()=>go('activity')}/>}
           {section === 'discover' && !hasSearch && activeCategories.length === 0 && <section className="quick-return" aria-label={t("Your saved projects")}><span className="quick-return-label"><Bookmark size={16} />{t("Your shortcuts")}</span><div className="quick-return-projects">{savedProjects.slice(0, 4).map(project => <button key={project.id} onClick={() => openProject(project)} aria-haspopup="dialog">{project.name}<ArrowUpRight size={12} /></button>)}{!savedProjects.length && <span>{t("Save a project to keep it one tap away.")}</span>}</div><button className="quick-return-library" onClick={() => go('library')}>{t("My library")} <ArrowRight size={14} /></button></section>}
           {section === 'library' && <>

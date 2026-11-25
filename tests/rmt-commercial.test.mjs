@@ -188,3 +188,16 @@ test('hourly observer dedupes external reads across requests and persists authen
   assert.equal((await c.marketReport(db,{},true,now)).decisions.length,1);
   assert.equal(calls,5);
 });
+
+test('mining benchmark compares equal budgets and break-even stays within executable limits',()=>{
+  const base=sample(1,{ask:62000,hashvalue:47000});
+  const v=c.evaluatePaper(base);
+  assert.equal(v.btcBenchmark,v.spend);
+  assert.equal(v.advantage,v.returned-v.spend);
+  assert.ok(v.advantage<0);
+  assert.ok(v.breakEvenAsk<base.ask&&v.hurdleAsk<v.breakEvenAsk);
+  assert.ok(c.evaluatePaper({...base,ask:v.breakEvenAsk}).advantage>=0);
+  assert.ok(c.evaluatePaper({...base,ask:v.breakEvenAsk+1}).advantage<0);
+  assert.ok(c.evaluatePaper({...base,ask:v.hurdleAsk}).margin>=c.PAPER_HURDLE_BPS);
+  assert.equal(c.evaluatePaper({...base,hashvalue:100}).breakEvenAsk,null);
+});
