@@ -218,7 +218,7 @@ test('transfer route is fail-closed, mode-bound and inaccessible to non-owner or
     export const sessionCookie='__Host-rmt-session';
     export const cookieValue=request=>request.headers.get('cookie');
     export async function verifyFirebaseToken(token){return {firebaseUid:token==='reviewer'?'reviewer':'owner',emailVerified:token!=='unverified',
-      signInProvider:'google.com',authTime:Math.floor(Date.now()/1000)-(token==='stale'?301:0)};}
+      signInProvider:'google.com',authTime:Math.floor(Date.now()/1000)-(token==='expired-preflight'?1801:token==='stale'?301:0)};}
     export async function checkFirebaseAccount(token){if(token==='revoked')throw new Error('fixture-private-details');}
   `;
   const route=await load("export * from './app/api/control/recovery-transfer/route';export {config} from '@/lib/server/runtime';",[
@@ -260,7 +260,10 @@ test('transfer route is fail-closed, mode-bound and inaccessible to non-owner or
   route.config.RMT_TRANSFER_MODE='preflight';
   delete route.config.RMT_TRANSFER_PUBLIC_KEY;
   assert.equal((await route.POST(req('owner'))).status,404);
-  const assessed=await route.POST(req('owner','action=preflight'));
+  assert.equal((await route.POST(req('expired-preflight','action=preflight'))).status,401);
+  assert.equal((await route.POST(req('reviewer','action=preflight'))).status,403);
+  assert.equal((await route.POST(req('stale','action=database'))).status,404);
+  const assessed=await route.POST(req('stale','action=preflight'));
   assert.equal(assessed.status,200);
   const aggregate=await assessed.text();
   assert.doesNotMatch(aggregate,/fixture-private-row/);
