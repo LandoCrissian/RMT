@@ -43,9 +43,9 @@ test('bounded GET requests cover each collection, and a partial response suppres
     return Response.json({asset_events:col===pin?batch():[],next:null});
   };
   const full=await collectMarket(key,cut*1000,get);
-  assert.equal(full.covered,4);assert.equal(full.trends.length,1);
+  assert.equal(full.covered,approvedMarkets.length);assert.equal(full.trends.length,1);
   down=true;const fallback=await collectMarket(key,cut*1000,get);
-  assert.equal(fallback.covered,3);assert.deepEqual(fallback.trends,[]);
+  assert.equal(fallback.covered,approvedMarkets.length-1);assert.deepEqual(fallback.trends,[]);
   await assert.rejects(collectionEvents(pin,cut,key,async()=>Response.json({asset_events:[],next:'repeat'})),/cursor/);
   await assert.rejects(collectionEvents(pin,cut,key,async()=>Response.json({asset_events:[]})),/Unknown/);
   let calls=0;
@@ -55,7 +55,7 @@ test('bounded GET requests cover each collection, and a partial response suppres
 test('no secret causes no reads or writes and stale or incomplete snapshots are never public',async()=>{
   assert.deepEqual(await refreshMarket({},undefined),{status:'not-configured'});
   const {maxMarketSnapshotAge:max}=api, at=cut*1000;
-  const snapshot={asOf:at,source:'fixture',tracked:4,covered:4,trends:[]};
+  const snapshot={asOf:at,source:'fixture',tracked:approvedMarkets.length,covered:approvedMarkets.length,trends:[]};
   const fake=s=>({get:async()=>({json:async()=>({snapshot:s})})});
   assert.equal(await readMarket(fake(snapshot),at+max+1),null);
   assert.equal(await readMarket(fake({...snapshot,covered:3}),at),null);

@@ -19,6 +19,23 @@ test('collector accepts only its signed main workflow, scheduled or dispatched',
  assert.equal(await verify(),'123');assert.equal(await verify({event_name:'workflow_dispatch'}),'123');
  for(const change of [{event_name:'pull_request'},{ref:'refs/heads/other'},{repository_id:'2'},{workflow_ref:'other'},{sub:'another-subject'},{aud:'other'}])await assert.rejects(verify(change),e=>e.status===401);
 });
+test('market workflow identity is scoped separately from event publication and source delivery',async()=>{
+ const {publicKey,privateKey}=await generateKeyPair('RS256');
+ const claims={repository:'LandoCrissian/RMT',repository_id:'1469622214',repository_owner_id:'196005653',
+  workflow_ref:'LandoCrissian/RMT/.github/workflows/market-intelligence.yml@refs/heads/main',ref:'refs/heads/main',
+  event_name:'workflow_dispatch',run_id:'456',sub:'repo:LandoCrissian@196005653/RMT@1469622214:ref:refs/heads/main',aud:api.marketCollectorAudience};
+ async function request(change={}){
+  const token=await new SignJWT({...claims,...change}).setIssuer('https://token.actions.githubusercontent.com').setIssuedAt()
+   .setExpirationTime('5m').setProtectedHeader({alg:'RS256'}).sign(privateKey);
+  return new Request(api.marketCollectorAudience,{headers:{authorization:'Bearer '+token}});
+ }
+ assert.equal(await api.requireMarketCollector(await request(),async()=>publicKey),'456');
+ for(const change of [{event_name:'pull_request'},{ref:'refs/heads/other'},{repository_id:'2'},
+  {aud:api.collectorAudience},{workflow_ref:'LandoCrissian/RMT/.github/workflows/source-review.yml@refs/heads/main'}])
+  await assert.rejects(api.requireMarketCollector(await request(change),async()=>publicKey),e=>e.status===401);
+ await assert.rejects(api.requireCollector(await request(),async()=>publicKey),e=>e.status===401);
+});
+
 test('automatic delivery deduplicates, tracks changed evidence, and never publishes',async t=>{
  const raw=new DatabaseSync(':memory:');t.after(()=>raw.close());raw.exec('PRAGMA foreign_keys=ON');
  for(const f of (await readdir('drizzle')).filter(f=>f.endsWith('.sql')).sort())raw.exec(await readFile('drizzle/'+f,'utf8'));

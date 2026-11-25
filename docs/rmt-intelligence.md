@@ -12,7 +12,15 @@ The collector stores only aggregates using the existing private R2 binding. It t
 
 After release, use the Calendar panel’s owner-only Refresh market data action, or the owner-only `rmt_collect_intelligence` MCP tool. Verify a successful real provider response and coverage before adding an hourly schedule through the existing Sites scheduling mechanism. Leave the LAMMB schedule unchanged. Do not install or schedule a credentialed collector with a non-owner identity. An hourly job must check the existing no-cost allowance. Do not log provider headers or responses.
 
-## Event review
+## Activation preparation — November 25, 2026
+
+Public OpenSea `/api/v2/chains` confirms `robinhood`. Collection metadata confirmed 18 primary collection contracts (one per project, including LAMMB); six other primary lookups require authentication and remain excluded. No prices or sales were inferred from metadata. At four pages per collection, the expanded collector is capped at 72 reads per refresh and 144 reads/hour by its existing 30-minute lock. Free instant-key documentation allows 600 reads/hour but keys expire after seven days; refreshes must fail closed on expiry. Do not upgrade plans automatically.
+
+The dedicated GitHub market workflow uses short-lived OIDC, bound to the exact repository IDs, main branch, workflow filename and market endpoint audience. Its credential stays in Sites; GitHub receives no OpenSea token. The workflow is manual-only until a live authenticated refresh verifies complete coverage, after which an hourly schedule can be enabled in this public repository. It cannot deliver calendar suggestions or publish events. Existing owner-only refresh controls remain available.
+
+Source review run [45706918089](https://github.com/LandoCrissian/RMT/actions/runs/45706918089) completed collection and OIDC delivery: 13 queued, 71 unchanged, zero expired. Its calendar artifact contains the official APEX season announcement. These are pending suggestions, not approvals or publication. The existing weekly source schedule and hourly LAMMB snapshot schedule were preserved.
+
+## Event review behavior
 
 The existing scheduled GitHub workflow remains the source monitor. It reads first-party pages and accepts attributable structured announcements with explicit timestamps, as well as the reviewed Apex season format. The expanded collector can read the official Ape Fight Club page only if the exact link is on Suited Apes’ reviewed listing. No social scraping is used. Sources that only publish to social or omit dates require a manual evidence review.
 

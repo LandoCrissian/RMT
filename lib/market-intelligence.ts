@@ -10,6 +10,20 @@ export const approvedMarkets=[
   {projectId:'cubist-hoods',slug:'cubist-hoods-genesis-bmt-collection',contract:'0x09669f728d95e64d8cf8abd15d14e94f5f2bf5a8'},
   {projectId:'exit-liquidity-society-packs',slug:'exit-liquidity-society-packs',contract:'0x7ebad3133324496950d5454a46be481f41be2d1d'},
   {projectId:'lammbs',slug:'lammbs-59693791',contract:'0x7a543c61c021e9a5c7949fabdc2f4e0a58088daf'},
+  {projectId:'ccff00',slug:'ccff00-161927574',contract:'0x505a22ffed8d37ebe580ffd98d2cdb0021189146'},
+  {projectId:'pixel-hood-arcade',slug:'pixelhoodarcade',contract:'0x989b107b6a031f3eaf74e7f102719d81db71d21d'},
+  {projectId:'cannacats-v2',slug:'cannacats-v2',contract:'0x53716c211179a342e37734f4fb46b276c975359a'},
+  {projectId:'cash-grab-rh',slug:'cash-grab-rh',contract:'0x66de4a428a3b890abee81968bcfdb385fe80d22d'},
+  {projectId:'animal-pharm-71884901',slug:'animal-pharm-71884901',contract:'0xb48bfd1d680f1574ce08b1c7733e44b93481578f'},
+  {projectId:'pricedout',slug:'pricedout',contract:'0xd45444fdd9798e78f81fbb61501712bafc82a12f'},
+  {projectId:'companions-by-wfit',slug:'companions-by-wfit',contract:'0x9224ab1dac093a8062119457c94a6c439e595a4c'},
+  {projectId:'tmo-initiates',slug:'tmo-initiates',contract:'0x0d58589536f442da1c192c89232448c23d8b41bb'},
+  {projectId:'rillaz-n-da-hood-apex-collection',slug:'rillaz-n-da-hood-apex-collection',contract:'0x65bb09f623931aa615c4b8a13f78110c41683ac0'},
+  {projectId:'claystonkz',slug:'claystonkz',contract:'0xde0acefc89d4cf5f4ce45a4fb8a51aa355091b44'},
+  {projectId:'stray-cucks',slug:'stray-cucks',contract:'0xc6132bd1b7ee344ba6a53fa203116d168cdc5307'},
+  {projectId:'moneymomos',slug:'moneymomosreal',contract:'0x2cfc8d1a8cdd573cf80b613275efe4b19c091ef4'},
+  {projectId:'wif-outlaws',slug:'wif-outlaws',contract:'0x12a4c7659a4b7c4a2870b5167c4f8b014c7fa690'},
+  {projectId:'bored-traders',slug:'boredtraders',contract:'0x0c036d11be6b5839cfe2bfe5c4c6e3854193d959'},
 ] as const;
 export type MarketPin=(typeof approvedMarkets)[number];
 type Sale={time:number;tx:string;token:string;buyer:string;seller:string;amount:bigint};
