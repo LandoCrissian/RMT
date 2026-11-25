@@ -9,6 +9,6 @@ export async function renderHome(language: PublicLanguage) {
   try{
     const db=database(),settings=await siteSettings(db);
     const directory=settings.maintenance.enabled?{projects:[],categories:[]}:await catalog(db);
-    return <Hub language={language} initialProjects={directory.projects} initialCategories={directory.categories} initialSiteSettings={publicSiteSettings(settings)} />;
-  }catch{return <Hub language={language} initialProjects={[]} initialCatalogError />;}
+    return <Hub initialNow={Date.now()} language={language} initialProjects={directory.projects} initialCategories={directory.categories} initialSiteSettings={publicSiteSettings(settings)} />;
+  }catch{return <Hub initialNow={Date.now()} language={language} initialProjects={[]} initialCatalogError />;}
 }

@@ -9,12 +9,20 @@ import './discovery-pulse.css';
 function localDate(value:number,language:string){
   return new Intl.DateTimeFormat(language==='es'?'es-US':'en-US',{weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit',timeZone:'America/Los_Angeles',timeZoneName:'short'}).format(value);
 }
-export function UpcomingProjectEvents({projects,compact=false,widget=false}:{projects:Project[];compact?:boolean;widget?:boolean}){
+export function UpcomingProjectEvents({projects,compact=false,widget=false,initialNow}:{projects:Project[];compact?:boolean;widget?:boolean;initialNow?:number}){
   const {t,path,language}=usePublicLocale();
-  const [now,setNow]=useState<number>();
+  const [now,setNow]=useState(initialNow);
   useEffect(()=>{setNow(Date.now());const timer=setInterval(()=>setNow(Date.now()),60_000);return()=>clearInterval(timer);},[]);
   const events=now===undefined?[]:editorialCalendar(projects,now).slice(0,3);
-  if(!events.length&&!widget)return null;
+  if(widget)return <section className="events-shelf" aria-labelledby="events-shelf-title">
+    <div className="discovery-shelf-heading"><h3 id="events-shelf-title"><CalendarDays size={16}/>{t('Coming up')}</h3><a href={path('/calendar')}>{t('View calendar')}<ArrowUpRight size={13}/></a></div>
+    {events.length?<ul className="events-strip">{events.map(event=><li key={event.id}><a href={path('/events/'+event.id)}>
+      <span className="event-date-icon" aria-hidden="true"><CalendarDays size={18}/></span>
+      <span className="event-strip-copy"><strong>{language==='es'?event.es?.title??event.title:event.title}</strong><time dateTime={new Date(event.startsAt).toISOString()}>{localDate(event.startsAt,language)}</time></span>
+      <ArrowUpRight size={14} aria-hidden="true"/>
+    </a></li>)}</ul>:<p className="discovery-shelf-note">{t('See what the ecosystem has planned.')}</p>}
+  </section>;
+  if(!events.length)return null;
   return <section className={'discovery-pulse pulse-calendar'+(compact?' pulse-compact':'')} aria-label={t('Coming up')}>
     <div className="pulse-heading"><div><span><CalendarDays size={14}/>{t('Ecosystem calendar')}</span><h2>{t('Coming up')}</h2></div><a href={path('/calendar')}>{t('View calendar')}<ArrowUpRight size={14}/></a></div>
     {!events.length&&<p>{t('See what the ecosystem has planned.')}</p>}

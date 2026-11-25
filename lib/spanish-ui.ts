@@ -1,4 +1,7 @@
 const messages: Record<string,string> = {
+  "See all": "Ver todo",
+  "Discover more": "Descubre más",
+  "No recent additions yet.": "Aún no hay incorporaciones recientes.",
   "Remove {project} from library": "Quitar {project} de la biblioteca",
   "Save {project} to library": "Guardar {project} en la biblioteca",
   "Project page {page}": "Página {page} de proyectos",

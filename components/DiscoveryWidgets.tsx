@@ -16,7 +16,7 @@ export default function DiscoveryWidgets({widgets}:{widgets:Record<WidgetKey,Rea
     try{localStorage.setItem(key,JSON.stringify(next));}catch{}
   }
   return <section className="discovery-widgets" aria-labelledby={id}>
-    <div className="widget-board-heading"><div><h2 id={id}>{t('Explore RMT')}</h2><p>{t('Find what’s new, what’s next, and what you saved.')}</p></div>
+    <div className="widget-board-heading"><h2 id={id}>{t('Discover more')}</h2>
       <button className="widget-settings" type="button" onClick={()=>setEditing(!editing)} aria-expanded={editing} aria-controls={id+'-order'}><SlidersHorizontal size={16}/>{t(editing?'Done':'Customize')}</button>
     </div>
     <div id={id+'-order'} className="widget-order" hidden={!editing}>
