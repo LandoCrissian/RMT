@@ -24,11 +24,17 @@ export const approvedMarkets=[
   {projectId:'moneymomos',slug:'moneymomosreal',contract:'0x2cfc8d1a8cdd573cf80b613275efe4b19c091ef4'},
   {projectId:'wif-outlaws',slug:'wif-outlaws',contract:'0x12a4c7659a4b7c4a2870b5167c4f8b014c7fa690'},
   {projectId:'bored-traders',slug:'boredtraders',contract:'0x0c036d11be6b5839cfe2bfe5c4c6e3854193d959'},
+  {projectId:'hood-vandalz',slug:'hoodvandalz',contract:'0x05780625aec3b8dd36f1260c05d6d43d8040feab'},
+  {projectId:'robin-rabbits',slug:'robin-rabbits-834193084',contract:'0xb87522e093858d992b7555077ff3541597deb34e'},
+  {projectId:'1kiss',slug:'1kiss',contract:'0x5302e76d96274433f6df5ec44302120c9f862452'},
+  {projectId:'synchronized-mindz',slug:'synchronized-mindz-genesis-the-original-88',contract:'0x642f926e39805ae0ff18de513afc6a3df1ca3e43'},
+  {projectId:'abstract-workers2',slug:'abstract-workers2',contract:'0x8ce30305e7f41792637119e6b120a27902d15296'},
+  {projectId:'hoodfi',slug:'hoodfi',contract:'0xf2baba012244bdd7445129597350054e1b3aee5c'},
 ] as const;
 export type MarketPin=(typeof approvedMarkets)[number];
 type Sale={time:number;tx:string;token:string;buyer:string;seller:string;amount:bigint};
 export type MarketTrend={projectId:string;sales:number;priorSales:number;volumeEth:number;priorVolumeEth:number;previousMedianEth:number;medianEth:number;sourceUrl:string};
-export type MarketSnapshot={asOf:number;source:string;covered:number;tracked:number;trends:MarketTrend[]};
+export type MarketSnapshot={asOf:number;source:string;covered:number;tracked:number;trends:MarketTrend[];failures?:Record<string,number>};
 export function safeObject(x:unknown):Record<string,unknown>{return x&&typeof x==='object'&&!Array.isArray(x)?x as Record<string,unknown>:{};}
 const lower=(value:unknown)=>typeof value==='string'?value.toLowerCase():'';
 function sale(value:unknown,pin:MarketPin,cut:number):Sale|null{

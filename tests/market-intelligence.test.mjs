@@ -33,6 +33,20 @@ test('withholds on cross-chain, unrecognized assets, bundles and suspect wallet 
   assert.equal(evaluateMarket(pin,batch().map((s,i)=>i<4?{...s,buyer:a.buyer}:s),cut),null);
   assert.equal(evaluateMarket(pin,batch().map((s,i)=>i<8?{...s,payment:{...s.payment,quantity:'60000000000000000'}}:s),cut),null);
 });
+test('liquidity and concentration boundaries reject one-wei violations without rounding',()=>{
+ const liquidity=batch().map((s,i)=>({...s,payment:{...s.payment,quantity:i<8?'62500000000000000':'25000000000000000'}}));
+ assert.ok(evaluateMarket(pin,liquidity,cut),'0.5 ETH current and 0.1 ETH prior meet the liquidity floor');
+ const below=structuredClone(liquidity);below[0].payment.quantity='62499999999999999';
+ assert.equal(evaluateMarket(pin,below,cut),null);
+ const priorBelow=structuredClone(liquidity);priorBelow[8].payment.quantity='24999999999999999';
+ assert.equal(evaluateMarket(pin,priorBelow,cut),null);
+ const concentration=batch().map((s,i)=>({...s,buyer:i===1?batch()[0].buyer:s.buyer,
+  payment:{...s.payment,quantity:i<2?'140000000000000000':i<4?'100000000000000000':i<8?'80000000000000000':s.payment.quantity}}));
+ assert.ok(evaluateMarket(pin,concentration,cut),'a wallet at exactly 35 percent is allowed');
+ concentration[0].payment.quantity='140000000000000001';
+ assert.equal(evaluateMarket(pin,concentration,cut),null,'one wei above the maximum concentration is rejected');
+});
+
 test('bounded GET requests cover each collection, and a partial response suppresses all rankings',async()=>{
   let down=false;
   const get=async(url,options)=>{

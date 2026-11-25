@@ -14,11 +14,11 @@ After release, use the Calendar panel’s owner-only Refresh market data action,
 
 ## Activation preparation — November 25, 2026
 
-Public OpenSea `/api/v2/chains` confirms `robinhood`. Collection metadata confirmed 18 primary collection contracts (one per project, including LAMMB); six other primary lookups require authentication and remain excluded. No prices or sales were inferred from metadata. At four pages per collection, the expanded collector is capped at 72 reads per refresh and 144 reads/hour by its existing 30-minute lock. Free instant-key documentation allows 600 reads/hour but keys expire after seven days; refreshes must fail closed on expiry. Do not upgrade plans automatically.
+Public OpenSea `/api/v2/chains` confirms `robinhood`. Authenticated collection metadata confirmed 24 primary collection contracts (one per eligible published project, including LAMMB). No prices or sales were inferred from metadata. At four pages per collection, the expanded collector is capped at 96 reads per refresh and 192 reads/hour by its existing 30-minute lock. Free instant-key documentation allows 600 reads/hour but keys expire after seven days; refreshes must fail closed on expiry. Do not upgrade plans automatically.
 
 The dedicated GitHub market workflow uses short-lived OIDC, bound to the exact repository IDs, main branch, workflow filename and market endpoint audience. Its credential stays in Sites; GitHub receives no OpenSea token. The workflow is manual-only until a live authenticated refresh verifies complete coverage, after which an hourly schedule can be enabled in this public repository. It cannot deliver calendar suggestions or publish events. Existing owner-only refresh controls remain available.
 
-Source review run [45706918089](https://github.com/LandoCrissian/RMT/actions/runs/45706918089) completed collection and OIDC delivery: 13 queued, 71 unchanged, zero expired. Its calendar artifact contains the official APEX season announcement. These are pending suggestions, not approvals or publication. The existing weekly source schedule and hourly LAMMB snapshot schedule were preserved.
+Source review run [45706918089](https://github.com/LandoCrissian/RMT/actions/runs/45706918089) completed collection and OIDC delivery: 13 queued, 71 unchanged, zero expired. Its calendar artifact contains the official APEX season announcement. These are pending suggestions, not approvals or publication. The existing source workflow now checks daily at 12:37 UTC. The hourly LAMMB snapshot schedule was preserved.
 
 ## Event review behavior
 
