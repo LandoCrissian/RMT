@@ -1,4 +1,17 @@
 import type {Metadata} from 'next';
 import LammbMarketDesk from '@/components/LammbMarketDesk';
-export const metadata:Metadata={title:'Operator Market Desk | LAMMB Vault',robots:{index:false,follow:false}};
-export default function Market(){return <LammbMarketDesk/>;}
+import {database} from '@/lib/server/runtime';
+import {marketPublicOverview} from '@/lib/server/lammb-market';
+
+export const dynamic='force-dynamic';
+export const metadata:Metadata={
+  title:'Bitcoin Mining Desk | LAMMB Vault',
+  description:'Follow measured Bitcoin mining costs, Braiins paper-market signals, and verified LAMMB royalties. No wallet needed for the public dashboard.',
+  robots:{index:true,follow:true},
+};
+export default async function Market(){
+  // The server-rendered overview is intentionally the same public projection
+  // for every visitor. Wallet and owner responses are fetched separately.
+  const initial=await Promise.resolve().then(()=>marketPublicOverview(database())).catch(()=>null);
+  return <LammbMarketDesk initial={initial}/>;
+}

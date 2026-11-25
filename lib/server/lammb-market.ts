@@ -1,3 +1,4 @@
+import {royaltySummary} from "./lammb-royalties";
 import {PAPER_CYCLES,PAPER_HOUR,evaluatePaper,replayPaper,type MarketSample} from '../lammb-paper';
 import {limitedBody,object} from './bounded-data';
 
@@ -68,4 +69,25 @@ export async function marketReport(db:D1Database,config:MarketConfig,extended:bo
   const {decisions,...paper}=replayPaper(results);
   return {observation,sample:last,stale:!last||now-last.observed>PAPER_HOUR+5*60_000,
     verdict:last?evaluatePaper(last):null,paper, ...(extended?{decisions}:{} )};
+}
+
+/** Public market and verified aggregate receipts only. No collection trigger,
+ * wallet addresses, Treasury balances, replay, decisions or pool credentials. */
+export async function marketPublicOverview(db:D1Database,now=Date.now()){
+  const current=Math.floor(now/PAPER_HOUR)*PAPER_HOUR;
+  const [market,royalties]=await Promise.allSettled([
+    db.prepare('SELECT hour,observed,ask,hashvalue,depth,pool_bps,market_bps FROM lammb_market_observations WHERE hour BETWEEN ? AND ? AND ask>0 ORDER BY hour')
+      .bind(current-(PAPER_CYCLES-1)*PAPER_HOUR,current).all<MarketSample>(),
+    royaltySummary(db),
+  ]);
+  const rows=market.status==='fulfilled'?market.value.results:[];
+  const sample=rows.at(-1)??null;
+  return {
+    sample,
+    marketAvailable:market.status==='fulfilled',
+    stale:!sample||now-sample.observed>PAPER_HOUR+5*60_000,
+    verdict:sample?evaluatePaper(sample):null,
+    history:rows.map(({hour,ask,hashvalue})=>({hour,ask,hashvalue})),
+    treasury:royalties.status==='fulfilled'?{totals:royalties.value.totals,count:royalties.value.count}:null,
+  };
 }

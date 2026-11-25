@@ -68,3 +68,12 @@ test('authorized calendar review links return to the calendar workspace after si
   assert.equal(continuationFromSearch(account.search).href,path);
   assert.equal(accountContinuation('/?workspace=calendar&next=//example.net#control'),null);
 });
+
+test('owner continuation returns only to the allowlisted Bitcoin Mining Desk access section',()=>{
+ const dest='/lammb-vault/market#operator';
+ const href=signInHref(dest);
+ assert.equal(href,'/?continue=%2Flammb-vault%2Fmarket%23operator#account');
+ assert.equal(continuationFromSearch(new URL(href,'https://rmtlaunch.fun').search)?.href,dest);
+ for(const invalid of ['//example.net'+dest,'https://example.net'+dest,'/lammb-vault/market?next=//example.net#operator','/lammb-vault/manage'])
+  assert.equal(accountContinuation(invalid),null);
+});

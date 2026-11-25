@@ -12,6 +12,8 @@ const root=fileURLToPath(new URL('../',import.meta.url)),env={};
 globalThis.__LAMMB_TEST_ENV__=env;
 const {outputFiles}=await build({stdin:{contents:`
  export * from './app/api/lammb-vault/route';
+ export {GET as overviewGET} from './app/api/lammb-market/overview/route';
+ export {GET as operatorGET} from './app/api/lammb-market/route';
  export {GET as ownerGet,POST as ownerPost} from './app/api/admin/lammb-vault/route';
  export * from './lib/server/lammb-signature';
  export * from './lib/server/lammb-mining';
@@ -334,4 +336,60 @@ test('the live balance gate remains 5 and the Operator and Founders Circle APIs 
  rpc.balance=9;
  assert.equal((await market()).status,403);
  assert.equal((await read(session)).status,200);
+});
+
+
+test('anonymous Mining Desk exposes only observed quotes and aggregate royalty receipts',async t=>{
+ const db=database(t),now=Date.now(),hour=Math.floor(now/3_600_000)*3_600_000;
+ db.exec('DELETE FROM lammb_vault_receipts');
+ db.prepare('INSERT INTO lammb_market_observations VALUES(?,?,?,?,?,?,?)').run(hour,now,62000,47000,1200,250,100);
+ db.prepare('INSERT INTO lammb_market_observations VALUES(?,?,?,?,?,?,?)').run(hour-3_600_000,now-60_000,0,0,0,0,0);
+ db.prepare('INSERT INTO lammb_vault_receipts VALUES(?,?,?,?,?,?,?,?,?)').run(hash,'16',receiver,'WETH','1000',200,canonical,1,2);
+ const fetched=t.mock.method(globalThis,'fetch',()=>{throw Error('a public dashboard must not call providers or collect');});
+ const response=await vault.overviewGET();
+ assert.equal(response.status,200);
+ assert.match(response.headers.get('cache-control'),/no-store/);
+ const report=await response.json();
+ assert.deepEqual(Object.keys(report).sort(),['history','marketAvailable','sample','stale','treasury','verdict']);
+ assert.equal(report.marketAvailable,true);
+ assert.equal(report.stale,false);
+ assert.deepEqual(report.history,[{hour,ask:62000,hashvalue:47000}]);
+ assert.deepEqual(report.treasury,{totals:{WETH:'1000'},count:1});
+ assert.equal(report.verdict.reason,'below margin hurdle');
+ const payload=JSON.stringify(report);
+ for(const privateValue of [hash,receiver,canonical,'"decisions"','"paper"','"cumulativePoolRewardBTC"'])assert.ok(!payload.includes(privateValue));
+ assert.equal(fetched.mock.callCount(),0);
+ assert.equal(db.prepare('SELECT count(*) n FROM lammb_market_observations').get().n,2);
+});
+
+test('empty and stale public evidence cannot be presented as fresh earnings',async t=>{
+ const db=database(t),now=Date.now(),hour=Math.floor(now/3_600_000)*3_600_000;
+ db.exec('DELETE FROM lammb_vault_receipts');
+ let response=await (await vault.overviewGET()).json();
+ assert.equal(response.sample,null);
+ assert.equal(response.stale,true);
+ assert.equal(response.verdict,null);
+ assert.deepEqual(response.treasury,{totals:{},count:0});
+ db.prepare('INSERT INTO lammb_market_observations VALUES(?,?,?,?,?,?,?)').run(hour-7_200_000,now-7_200_000,61000,46000,1200,250,100);
+ response=await (await vault.overviewGET()).json();
+ assert.equal(response.stale,true);
+ assert.equal(response.history.length,1);
+ assert.equal(response.sample.ask,61000);
+});
+
+test('public mining overview does not grant private operator or wallet access',async t=>{
+ const db=database(t);
+ const now=Date.now(),hour=Math.floor(now/3_600_000)*3_600_000;
+ db.prepare('INSERT INTO lammb_market_observations VALUES(?,?,?,?,?,?,?)').run(hour,now,62000,47000,1200,250,100);
+ const anon=await vault.operatorGET(new Request('https://rmtlaunch.fun/api/lammb-market'));
+ assert.equal(anon.status,401);
+ const visitor=await vault.operatorGET(new Request('https://rmtlaunch.fun/api/lammb-market',{headers:{
+  'oai-authenticated-user-id':'non-owner','oai-authenticated-user-email':'test@example.net'}}));
+ assert.equal(visitor.status,403);
+ const owner=await vault.operatorGET(new Request('https://rmtlaunch.fun/api/lammb-market',{headers:{
+  'oai-authenticated-user-id':'vault-test-owner','oai-authenticated-user-email':'owner@example.net'}}));
+ assert.equal(owner.status,200);
+ assert.ok('decisions' in await owner.json());
+ const result=await vault.GET(new Request('https://rmtlaunch.fun/api/lammb-vault?view=market'));
+ assert.equal(result.status,401);
 });
