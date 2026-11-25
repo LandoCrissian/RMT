@@ -1,6 +1,6 @@
 # RMT Intelligence 2.0 shadow benchmark
 
-The chain collector and existing OpenSea rankings are separate. The chain collector indexes supported Seaport settlements using finalized Robinhood Chain logs and successful receipts. It does not count unaccompanied transfers, mints, mixed or bundled settlements, or unsupported currencies. The checkpoint and last 4,096 verified entries are stored in a separate private R2 object. Each run advances at most 4,096 blocks, starts with the most recent 4,096 finalized blocks, uses CAS for the checkpoint and fails over across validated Robinhood Chain RPCs. This is not complete historical backfill or sustained full-chain coverage. No public ranking, membership, LAMMB job or UI was changed.
+The chain collector and existing OpenSea rankings are separate. The chain collector indexes supported Seaport settlements using finalized Robinhood Chain logs and successful receipts. It does not count unaccompanied transfers, mints, mixed or bundled settlements, or unsupported currencies. The checkpoint and last 4,096 verified entries are stored in a separate private R2 object. Each run advances at most 8,192 blocks, starts with the most recent 8,192 finalized blocks, uses CAS for the checkpoint and fails over across validated Robinhood Chain RPCs. This is not complete historical backfill or sustained full-chain coverage. No public ranking, membership, LAMMB job or UI was changed.
 
 ## Provider findings
 
@@ -43,3 +43,7 @@ Blocks 123264524–123330059. Scanned 16/16 ranges in 44.2 seconds including sam
 | hoodfi | 0 | 0 | 0 | 0 | 0 |
 
 Total 37 paired receipts, 23 verified sales, 14 excluded, and 0 provider errors. Verified samples in 13 of 24 collections.
+
+## Capacity and release gate
+
+The finalized chain produced approximately 21,600–24,200 blocks/hour across recent windows (4,096 to 65,536 blocks). The original 4,096-block hourly ceiling could not keep up. At four scheduled shadow runs per hour and 8,192 blocks per run, the new theoretical ceiling is 32,768 blocks/hour. Dense windows still shrink or defer rather than skip coverage, and GitHub can delay scheduled runs. Production needs sustained checkpoint evidence before any public cutover. The OpenSea path still runs hourly and the two collectors remain isolated.

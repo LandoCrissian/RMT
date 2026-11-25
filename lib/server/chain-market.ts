@@ -7,7 +7,7 @@ import {InputError} from '../submission-validation';
 const main='https://rpc.mainnet.chain.robinhood.com';
 const archive='https://robinhood.rpc.pinax.network';
 const bucketKey='intelligence/chain-shadow-v1.json';
-const maxBlocks=4096, maxReceipts=24, interval=30*60_000;
+const maxBlocks=8192, maxReceipts=24, interval=12*60_000;
 const pins=new Map(approvedMarkets.map(p=>[p.contract,p.projectId] as [string,string]));
 const id=4663;
 type Method='eth_chainId'|'eth_getBlockByNumber'|'eth_getLogs'|'eth_getTransactionReceipt';
@@ -74,7 +74,7 @@ export async function verifyBatch(provider:ChainProvider,after:number|null,windo
 }
 export async function collectChainBatch(providers:ChainProvider[],after:number|null){
  for(const p of providers){
-  for(const width of [maxBlocks,512]){
+  for(const width of [maxBlocks,4096,512]){
    try{return {...await verifyBatch(p,after,width),provider:p.name};}catch{/* no cursor movement until complete */}
   }
  }
@@ -92,5 +92,5 @@ export async function refreshChainShadow(bucket:R2Bucket|undefined,providers:Cha
  if(!batch)return {status:'unavailable',through:s.after,cached:s.rows.length};
  const rows=[...new Map([...s.rows,...batch.rows].map(r=>[r.tx+':'+r.projectId+':'+r.tokenId,r])).values()].slice(-4096);
  const saved=await bucket.put(bucketKey,JSON.stringify({version:1,attempt:now,after:batch.to,rows}),{onlyIf:{etagMatches:claim.etag}});
- return saved?{status:'observed',provider:batch.provider,from:batch.from,through:batch.to,finalized:batch.finalized,indexed:batch.rows.length,cached:rows.length}:{status:'unavailable',through:s.after,cached:s.rows.length};
+ return saved?{status:'observed',provider:batch.provider,from:batch.from,through:batch.to,finalized:batch.finalized,lagBlocks:Math.max(0,batch.finalized-batch.to),advanced:Math.max(0,batch.to-batch.from+1),indexed:batch.rows.length,cached:rows.length}:{status:'unavailable',through:s.after,cached:s.rows.length};
 }

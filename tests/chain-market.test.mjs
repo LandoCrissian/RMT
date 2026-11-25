@@ -27,12 +27,27 @@ test('checkpoint advances only on complete failover and retries respect the pers
   if(onlyIf.etagMatches!==undefined&&onlyIf.etagMatches!==etag)return null;
   state=JSON.parse(value);etag=String(++seq);return {etag};
  }};
- const healthy=provider();healthy.logCap=4096;
+ const healthy=provider();healthy.logCap=8192;
  const broken=provider({eth_chainId:'0x1'});broken.name='broken';
  const now=1_800_000_000_000;
  const first=await a.refreshChainShadow(box,[broken,healthy],now);
- assert.equal(first.through,end);assert.equal(first.indexed,1);assert.equal(first.provider,'fixture');
+ assert.equal(first.through,end);assert.equal(first.advanced,end);assert.equal(first.lagBlocks,0);assert.equal(first.indexed,1);assert.equal(first.provider,'fixture');
  assert.equal((await a.refreshChainShadow(box,[healthy],now+1000)).status,'recent');
  const failure=await a.refreshChainShadow(box,[broken],now+3_600_000);
  assert.equal(failure.status,'unavailable');assert.equal(state.after,end);assert.equal(state.rows.length,1);
+});
+
+test('a dense log or receipt window shrinks without skipping the first unindexed block',async()=>{
+ const starts=[],wide=provider();
+ wide.logCap=8192;
+ wide.rpc=async(method,params)=>{
+  if(method==='eth_getLogs'){
+   const {fromBlock,toBlock}=params[0];starts.push([fromBlock,toBlock]);
+   return starts.length===1?Array(1000).fill(fill):[];
+  }
+  return provider().rpc(method,params);
+ };
+ const batch=await a.collectChainBatch([wide],0);
+ assert.deepEqual(starts,[[hex(1),hex(end)],[hex(1),hex(4096)]]);
+ assert.equal(batch.from,1);assert.equal(batch.to,4096);
 });
