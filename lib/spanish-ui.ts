@@ -258,6 +258,11 @@ const messages: Record<string,string> = {
   "Copy": "Copiar",
   "Copy direct RMT link": "Copiar enlace directo de RMT",
   "project ready to explore.": "proyecto listo para explorar.",
-  "projects ready to explore.": "proyectos listos para explorar."
+  "projects ready to explore.": "proyectos listos para explorar.",
+  "View on OpenSea": "Ver en OpenSea",
+  "Explore the artwork": "Explorar el arte",
+  "Official project site": "Sitio oficial del proyecto",
+  "Official gallery": "Galería oficial",
+  "Official allowlist": "Lista de acceso oficial"
 };
 export function spanishText(text: string) {return Object.hasOwn(messages,text) ? messages[text] : text;}

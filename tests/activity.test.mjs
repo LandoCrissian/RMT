@@ -66,17 +66,24 @@ function community(db, id = 'new-project', status = 'approved', publishedAt = at
 
 test('activity lists only real first listing dates and keeps legacy undated projects out of recency', async t => {
   const db = database(t);
-  const page = await api.publicActivity(db, input());
   const known = api.getSeedProjects().filter(project => project.listedAt);
-  assert.equal(page.items.length, known.length);
-  assert.equal(page.hasMore, false); assert.equal(page.nextCursor, null);
-  assert.deepEqual(new Set(page.items.map(item => item.project.id)), new Set(known.map(project => project.id)));
-  for (const item of page.items) {
+  const seen = [];
+  let cursor = null;
+  do {
+    const page = await api.publicActivity(db, input('all',6,cursor));
+    assert.deepEqual(api.publicActivityPage(page), page);
+    assert.equal(page.hasMore, Boolean(page.nextCursor));
+    seen.push(...page.items);
+    cursor=page.nextCursor;
+    assert.ok(seen.length <= known.length);
+  } while (cursor);
+  assert.equal(seen.length, known.length);
+  assert.deepEqual(new Set(seen.map(item => item.project.id)), new Set(known.map(project => project.id)));
+  for (const item of seen) {
     assert.equal(item.kind, 'listing'); assert.equal(item.title, 'Joined RMT'); assert.equal(item.updateId, null);
     assert.equal(item.publishedAt, Date.parse(known.find(project => project.id === item.project.id).listedAt));
   }
-  assert.equal(page.items.some(item => item.project.id === 'vamps'), false);
-  assert.deepEqual(api.publicActivityPage(page), page);
+  assert.equal(seen.some(item => item.project.id === 'vamps'), false);
 });
 
 test('only eligible approved posts enter activity and its projection excludes all private fields', async t => {

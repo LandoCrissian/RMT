@@ -38,9 +38,14 @@ function resolvers(t,p){
     return state.model?{chainId:4663,address,codeHash:'0x'+'12'.repeat(32),model:'owner()'}:null;};
   return state;
 }
-test('all 23 listings assessed; conflicting, copied and changed reviewed evidence cannot authorize a claim',()=>{
-  const results=api.getSeedProjects().map(p=>api.assessListing(p));
-  assert.equal(results.length,23);assert.equal(results.filter(r=>r.status==='eligible').length,1);
+test('all curated listings assessed; conflicting, copied and changed reviewed evidence cannot authorize a claim',()=>{
+  const projects=api.getSeedProjects();
+  const results=projects.map(p=>api.assessListing(p));
+  for (const slug of ['exit-liquidity-society-packs','cubist-hoods','the-syndicate']) {
+    const i=projects.findIndex(project=>project.slug===slug);
+    assert.ok(i>=0);assert.equal(results[i].status,'manual');
+  }
+ assert.equal(results.filter(r=>r.status==='eligible').length,1);
   assert.equal(results.filter(r=>r.reason?.includes('proxy')).length,2);
   for(const p of [{...audited,id:'another-project'}, {...audited,website:'https://elsewhere.site/'},
     {...audited,links:audited.links.filter(l=>!l.url.includes('/whitepaper'))},

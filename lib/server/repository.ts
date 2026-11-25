@@ -1,5 +1,5 @@
 import {communitySlug} from '../project-permalinks';
-import {checkActiveSelection,readTaxonomy} from './taxonomy';
+import {checkActiveSelection,readTaxonomy,activeCuratedClassification} from './taxonomy';
 import {applyReviewedCommunityArtwork} from '@/lib/reviewed-community-artwork';
 import {currentPresentation} from '@/lib/project-presentation';
 import type { Project } from "@/lib/catalog";
@@ -147,6 +147,7 @@ async function buildCatalog(db:D1Database,includeHidden=false) {
   const approvedEdits=new Map(overrides.results.map(row=>[row.project_id,{edit:JSON.parse(row.payload_json) as ProjectEditInput,revision:row.revision}]));
   const approvedArtwork=new Map(artworkRows.results.map(row=>[row.id,row]));
   const selectedControlArtwork=new Map(controlArtworkRows.results.map(row=>[row.id,row]));
+  const categoryLabels=new Map(taxonomy.categories.map(category=>[category.id,category.name]));
   const controlMap=new Map(controls.results.map(row=>[row.project_id,row]));
   const curated=getSeedProjects(),community=rows.results.map(publicProject);
   const added=controls.results.filter(row=>row.source==='admin'&&row.definition_json).map(row=>JSON.parse(row.definition_json!) as Project);
@@ -179,7 +180,7 @@ async function buildCatalog(db:D1Database,includeHidden=false) {
         officialXProfile:edit.xProfile || undefined,website:edit.website,launchUrl:edit.launchUrl,links:approvedDestinationLinks(edit)}:{}),
       ...(artwork?{artwork,cover:banner?.url||logo!.url,coverFit:banner?'cover' as const:'contain' as const,
         coverAspectRatio:banner?banner.width/banner.height:logo!.width/logo!.height}:{})};
-    merged.classification=taxonomy.assignments.get(project.id);
+    merged.classification=taxonomy.assignments.get(project.id) ?? (!edit && project.source==='curated' ? activeCuratedClassification(project.classification,categoryLabels) : undefined);
     if (!control?.artwork_override) applyReviewedCommunityArtwork(merged);
     if(control?.presentation_json)merged.presentation=currentPresentation(merged,JSON.parse(control.presentation_json));
     return merged;

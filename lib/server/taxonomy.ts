@@ -19,3 +19,11 @@ export async function readTaxonomy(db:D1Database){
   }
   return {categories,assignments};
 }
+
+/** Initial source-defined categories apply until an administrator saves an assignment. */
+export function activeCuratedClassification(defaults: Classification|undefined, names: ReadonlyMap<string,string>): Classification | undefined {
+  if (!defaults) return undefined;
+  const ids=[...new Set([defaults.primary,...defaults.secondary])].filter(id=>names.has(id));
+  if (!ids.length) return undefined;
+  return {primary:ids[0],secondary:ids.slice(1),labels:Object.fromEntries(ids.map(id=>[id,names.get(id)!]))};
+}

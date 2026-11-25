@@ -240,6 +240,18 @@ const copy: Record<string, Record<Field, [string,string]>> = {
       "Cross-chain DEX, Perps and games. APEX Swap is live on Robinhood Chain, Cronos, Base, BNB and Arbitrum, with contests, Prize Boxes and on-site games.",
       "DEX multicadena, perpetuos y juegos. APEX Swap está disponible en Robinhood Chain, Cronos, Base, BNB y Arbitrum, con concursos, Prize Boxes y juegos en su sitio."
     ]
+  },
+  "exit-liquidity-society-packs": {
+    tagline: ["Sealed packs with one collectible card inside.","Sobres sellados con una carta coleccionable en su interior."],
+    description: ["A Robinhood Chain trading-card collection sold in sealed packs. At reveal, each pack opens into one card from a fixed set of 669.","Una colección de cartas de Robinhood Chain que se vende en sobres sellados. Al abrirse en la revelación, cada sobre contiene una carta de un conjunto fijo de 669."]
+  },
+  "cubist-hoods": {
+    tagline: ["Geometric outlaws in the Genesis BMT collection.","Forajidos geométricos de la colección Genesis BMT."],
+    description: ["A collection of 7,777 geometric outlaws by BossMan-Troll on Robinhood Chain. Browse the Genesis BMT collection on OpenSea or explore the creator’s gallery.","Una colección de 7.777 forajidos geométricos de BossMan-Troll en Robinhood Chain. Explora Genesis BMT en OpenSea o visita la galería del creador."]
+  },
+  "the-syndicate": {
+    tagline: ["Cyberpunk character art from New Angeles.","Personajes de estética ciberpunk de New Angeles."],
+    description: ["A pre-launch cyberpunk profile-picture collection on Robinhood Chain. Explore the crew on the official site. An official OpenSea collection link has not been confirmed.","Una colección de avatares ciberpunk en fase previa al lanzamiento en Robinhood Chain. Conoce al equipo en su sitio oficial. Aún no se ha confirmado un enlace oficial a la colección en OpenSea."]
   }
 };
 

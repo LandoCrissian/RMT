@@ -7,7 +7,7 @@ import {build} from 'esbuild';
 
 const root=fileURLToPath(new URL('../',import.meta.url));
 const environment={};globalThis.__RMT_SETTINGS_ENV__=environment;
-const bundle=await build({stdin:{contents:`
+const bundle=await build({stdin:{contents:`export {getSeedProjects} from './lib/catalog';
  export {GET as discoveryGET,PATCH as discoveryPATCH} from './app/api/control/discovery/route';
  export {GET as follows} from './app/api/following/route';
  export {GET as count,PUT as follow,DELETE as unfollow} from './app/api/following/[projectId]/route';
@@ -182,7 +182,7 @@ test('discovery controls expose aggregate engagement, enforce permissions, and a
  }
  const initial=await (await api.discoveryGET(request(path))).json();
  assert.deepEqual(initial.stats,{completed:1,skipped:0,reads:0});
- assert.equal(initial.config.revision,0);assert.equal(initial.projects.length,23);
+ assert.equal(initial.config.revision,0);assert.equal(initial.projects.length,api.getSeedProjects().length);
  assert.ok(initial.config.lessons.length>=1);assert.ok(!JSON.stringify(initial).includes('quiet-member'));
  const edit={lessons:[{title:'Explore RMT',body:'Browse projects and read public updates.'}],categories:['Games'],recommendedIds:['vamps'],expectedRevision:0,reason:'Highlight public game updates.'};
  const patch=(body,user='owner')=>api.discoveryPATCH(request(path,{method:'PATCH',body,user}));
