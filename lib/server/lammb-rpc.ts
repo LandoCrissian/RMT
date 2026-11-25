@@ -46,8 +46,9 @@ export function rpcFor(url:string,signal:AbortSignal) {
     const requestId=++id;
     if(requestId>24)throw chainUnavailable();
     try{
-      const response=await fetch(url,{method:'POST',headers:{'content-type':'application/json'},redirect:'error',signal,
+      const response=await fetch(url,{method:'POST',headers:{'content-type':'application/json'},redirect:'manual',signal,
         body:JSON.stringify({jsonrpc:'2.0',id:requestId,method,params})});
+      // Sites supports manual redirects. Reject every redirect through the HTTP status check.
       const data=await boundedJson(response);
       if(data?.id!==requestId||data.jsonrpc!=='2.0')throw new ProviderError(method+'-response');
       if(data.error){

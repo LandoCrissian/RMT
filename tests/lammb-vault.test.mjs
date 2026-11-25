@@ -67,9 +67,11 @@ function makeReceipt({offer=false,wrongAmount=false,token=vault.ASSETS.WETH.addr
 }
 function fixture(t){
  let state={balance:0,stale:false,offline:false,wrongChain:false,code:'0x',erc:null,receipt:makeReceipt(),
-  lastFinal:300,beforeReceiver:receiver,blockHash:canonical,calls:[]};
+  lastFinal:300,redirected:false,beforeReceiver:receiver,blockHash:canonical,calls:[]};
  const now=Math.floor(Date.now()/1000);
  t.mock.method(globalThis,'fetch',async (_url,init)=>{
+   assert.equal(init.redirect,'manual');
+   if(state.redirected)return new Response(null,{status:302,headers:{Location:'https://untrusted.example/'}});
    if(state.offline)throw Error('provider unavailable');
    const {id,method,params}=JSON.parse(init.body);
    state.calls.push({method,params});
@@ -180,7 +182,9 @@ test('an invalid signature, expired challenge, wrong chain and an RPC outage nev
  const session=jar(await verify(await begin()));
  rpc.offline=true;
  assert.equal((await read(session)).status,503);
- rpc.offline=false;
+ rpc.offline=false;rpc.redirected=true;
+ assert.equal((await read(session)).status,503);
+ rpc.redirected=false;
  assert.equal((await read(session)).status,200);
  db.prepare('UPDATE lammb_vault_wallets SET expires_at=0 WHERE session_hash IS NOT NULL').run();
  assert.equal((await read(session)).status,401);
