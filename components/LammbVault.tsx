@@ -3,6 +3,7 @@ import {useEffect,useRef,useState} from 'react';
 import {ArrowDown,ArrowLeft,ArrowUpRight,Check,LockKeyhole,ShieldCheck,Wallet} from 'lucide-react';
 import {ASSETS,GENESIS_CONTRACT,GENESIS_OPENSEA,ROBINHOOD_CHAIN_ID,ROBINHOOD_EXPLORER,
   ROBINHOOD_RPC,VAULT_MINIMUM,VAULT_PATH,formatUnits,type Asset,type AssetTotals,type MiningStatus,type VaultMember,type VaultPublic} from '@/lib/lammb-vault';
+import {MONEY_LAB_PATH} from '@/lib/lammb-money-lab';
 import './lammb-vault.css';
 
 type Provider={request:(options:{method:string;params?:unknown[]})=>Promise<unknown>;
@@ -204,7 +205,7 @@ export default function LammbVault(){
         <div className="lv-eyebrow"><span/> RMT × LAMMBs Genesis</div>
         <h1>LAMMB <em>Vault.</em></h1>
         <p>Follow the creator royalties. Open the detailed ledger with five Genesis NFTs in one wallet.</p>
-        <div className="lv-hero-actions"><a className="lv-btn primary" href="#wallet-access"><LockKeyhole size={17}/> Holder access</a><a className="lv-btn" href="#treasury"><ArrowDown size={17}/> Public treasury</a></div>
+        <div className="lv-hero-actions"><a className="lv-btn primary" href="#wallet-access"><LockKeyhole size={17}/> Holder access</a><a className="lv-btn" href="#treasury"><ArrowDown size={17}/> Public treasury</a><a className="lv-btn" href={MONEY_LAB_PATH}><ArrowUpRight size={17}/> Open Money Lab</a></div>
       </div>
       <div className="lv-seal" aria-hidden="true"><span>GENESIS</span><strong>5<em>+</em></strong><span>WALLET ACCESS</span></div>
     </header>
