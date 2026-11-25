@@ -9,15 +9,16 @@ import './discovery-pulse.css';
 function localDate(value:number,language:string){
   return new Intl.DateTimeFormat(language==='es'?'es-US':'en-US',{weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit',timeZone:'America/Los_Angeles',timeZoneName:'short'}).format(value);
 }
-export function UpcomingProjectEvents({projects,compact=false}:{projects:Project[];compact?:boolean}){
+export function UpcomingProjectEvents({projects,compact=false,widget=false}:{projects:Project[];compact?:boolean;widget?:boolean}){
   const {t,path,language}=usePublicLocale();
   const [now,setNow]=useState<number>();
   useEffect(()=>{setNow(Date.now());const timer=setInterval(()=>setNow(Date.now()),60_000);return()=>clearInterval(timer);},[]);
   const events=now===undefined?[]:editorialCalendar(projects,now).slice(0,3);
-  if(!events.length)return null;
+  if(!events.length&&!widget)return null;
   return <section className={'discovery-pulse pulse-calendar'+(compact?' pulse-compact':'')} aria-label={t('Coming up')}>
     <div className="pulse-heading"><div><span><CalendarDays size={14}/>{t('Ecosystem calendar')}</span><h2>{t('Coming up')}</h2></div><a href={path('/calendar')}>{t('View calendar')}<ArrowUpRight size={14}/></a></div>
-    <ul>{events.map(event=><li key={event.id}><a href={path('/events/'+event.id)}><span>{event.projectName}</span><strong>{language==='es'?event.es?.title??event.title:event.title}</strong><time dateTime={new Date(event.startsAt).toISOString()}>{localDate(event.startsAt,language)}</time><ArrowUpRight size={15}/></a></li>)}</ul>
+    {!events.length&&<p>{t('See what the ecosystem has planned.')}</p>}
+    {!!events.length&&<ul>{events.map(event=><li key={event.id}><a href={path('/events/'+event.id)}><span>{event.projectName}</span><strong>{language==='es'?event.es?.title??event.title:event.title}</strong><time dateTime={new Date(event.startsAt).toISOString()}>{localDate(event.startsAt,language)}</time><ArrowUpRight size={15}/></a></li>)}</ul>}
   </section>;
 }
 export function ProjectMomentumRail({projects}:{projects:Project[]}){

@@ -57,8 +57,8 @@ export default function DirectoryFilters({categories,selected,onApply,projects,q
       <SlidersHorizontal size={15}/>{t("Filters")}{applied.length>0&&<span>{applied.length}</span>}<ChevronDown size={13}/>
     </button>
     {applied.length>0&&<div className="applied-categories" role="group" aria-label={t("Applied categories")}>
-      {applied.slice(0,2).map(category => <button key={category.id} type="button" aria-label={'Remove '+category.name+' filter'} onClick={()=>onApply(selected.filter(id=>id!==category.id))}>{t(category.name)}<X size={13}/></button>)}
-      {applied.length>2&&<button type="button" aria-label={'View all '+applied.length+' applied categories'} onClick={begin}>+{applied.length-2}</button>}
+      {applied.slice(0,2).map(category => <button key={category.id} type="button" aria-label={t('Remove {category} filter').replace('{category}',t(category.name))} onClick={()=>onApply(selected.filter(id=>id!==category.id))}>{t(category.name)}<X size={13}/></button>)}
+      {applied.length>2&&<button type="button" aria-label={t('View all {count} applied categories').replace('{count}',String(applied.length))} onClick={begin}>+{applied.length-2}</button>}
     </div>}
     {open&&<dialog className="category-panel" ref={panel} id={dialogId} aria-labelledby={title} onCancel={event=>{event.preventDefault();setOpen(false);}} onClick={event=>{if(event.target===event.currentTarget){const box=event.currentTarget.getBoundingClientRect();if(event.clientX<box.left||event.clientX>box.right||event.clientY<box.top||event.clientY>box.bottom)setOpen(false);}}}>
       <header><div><h2 id={title}>{t("Categories")}</h2><p>{t("Show projects in any selected category.")}</p></div><button type="button" className="filter-close" aria-label={t("Close filters")} onClick={()=>setOpen(false)}><X size={19}/></button></header>
@@ -67,7 +67,7 @@ export default function DirectoryFilters({categories,selected,onApply,projects,q
           const count=scope.filter(project=>matchesDirectoryCategory(project,category.id)).length;
           return <label key={category.id}>
             <input type="checkbox" checked={pending.includes(category.id)} onChange={event=>setDraft(event.target.checked?[...pending,category.id]:pending.filter(id=>id!==category.id))}/>
-            <span>{t(category.name)}</span><small aria-label={count+' matching projects'}>{count}</small>
+            <span>{t(category.name)}</span><small aria-label={t('{count} matching projects').replace('{count}',String(count))}>{count}</small>
           </label>;
         })}
       </div>
