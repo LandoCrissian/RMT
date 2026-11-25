@@ -55,13 +55,14 @@ function assetFor(item:Item):Asset|null{
   if(item.kind===1&&item.token===ASSETS.USDG.address)return 'USDG';
   return null;
 }
-const isNft=(item:Item)=>item.kind===2&&item.token===GENESIS_CONTRACT&&item.amount===BigInt(1);
-function genuineTransfer(log:Log,id:bigint) {
-  if(log.address!==GENESIS_CONTRACT||log.topics.length!==4||log.topics[0]!==TRANSFER||log.data!=='0x'||BigInt(log.topics[3])!==id)return null;
+
+function genuineTransfer(log:Log,id:bigint,contract:string) {
+  if(log.address!==contract||log.topics.length!==4||log.topics[0]!==TRANSFER||log.data!=='0x'||BigInt(log.topics[3])!==id)return null;
   const from=parseAddress(log.topics[1].slice(2)),to=parseAddress(log.topics[2].slice(2));
   return isAddress(from)&&isAddress(to)&&from!==to?{from,to}:null;
 }
-export function saleFromReceipt(value:unknown,hash:string) {
+export function marketSaleFromReceipt(value:unknown,hash:string,contract:string) {
+  const isNft=(item:Item)=>item.kind===2&&item.token===contract&&item.amount===BigInt(1);
   const receipt=value as {to?:unknown;status?:unknown;blockHash?:unknown;blockNumber?:unknown;transactionHash?:unknown;logs?:unknown}|null;
   if(!receipt)throw unsupported('No confirmed Robinhood Chain receipt was found for that hash.');
   if(typeof receipt.to!=='string'||![SEAPORT,ENTRY_POINT_V07].includes(receipt.to.toLowerCase())||receipt.status!=='0x1'||
@@ -73,7 +74,7 @@ export function saleFromReceipt(value:unknown,hash:string) {
   const nfts=consideration.filter(isNft);
   const listing=isNft(offer),nft=listing?offer:nfts[0],asset=assetFor(listing?consideration[0]:offer);
   if(!asset||!nft||(listing?nfts.length!==0:nfts.length!==1||asset==='ETH'))throw unsupported();
-  const transfers=logs.map(l=>genuineTransfer(l,nft.id)).filter(t=>t!==null);
+  const transfers=logs.map(l=>genuineTransfer(l,nft.id,contract)).filter(t=>t!==null);
   // Reject bundles, mints and receipts whose order does not match the actual NFT transfer.
   if(transfers.length!==1||logs.filter(l=>l.topics[0]===TRANSFER&&l.topics.length===4).length!==1)throw unsupported();
   const {from:seller,to:buyer}=transfers[0];
@@ -85,6 +86,7 @@ export function saleFromReceipt(value:unknown,hash:string) {
   return {seller,buyer,payments,asset,price,tokenId:nft.id,block:safeNumber(quantity(receipt.blockNumber)),
     blockHash:receipt.blockHash.toLowerCase(),logs};
 }
+export function saleFromReceipt(value:unknown,hash:string){return marketSaleFromReceipt(value,hash,GENESIS_CONTRACT);}
 export async function verifyRoyaltyReceipt(hash:string):Promise<RoyaltyReceipt&{blockHash:string}> {
   if(!txPattern.test(hash))throw new InputError('Enter a full Robinhood Chain transaction hash.');
   hash=hash.toLowerCase();
