@@ -38,7 +38,7 @@ import { useProjectLibrary, type SessionStatus } from './use-project-library';
 import { DestinationDialog, type DestinationLink, LinkOptions, ManualCopyDialog } from './LinkOptions';
 import ProjectUpdates from './ProjectUpdates';
 import DiscoveryEntry from './DiscoveryEntry';
-import {UpcomingProjectEvents,ProjectMomentumRail} from './DiscoveryPulse';
+import {UpcomingProjectEvents,ProjectMomentumRail,MarketMomentumRail} from './DiscoveryPulse';
 import ActivityFeed, {type View as ActivityView} from './ActivityFeed';
 import PublicProfilePage from './PublicProfilePage';
 import ProjectBuilders from './ProjectBuilders';
@@ -122,11 +122,11 @@ function ProjectLogo({project}: {project: Project}) {
   return <img className="approved-project-logo" src={source} alt="" width="58" height="58" loading="lazy" decoding="async" onError={() => setFailed(true)} />;
 }
 
-type HubProps = { initialNow?:number;initialProjectId?: string; initialProjects?: Project[]; initialCategories?: TaxonomyCategory[]; initialProfileHandle?: string; initialPublicProfile?: PublicProfile; initialSiteSettings?:PublicSiteSettings; initialCatalogError?:boolean ; language?: PublicLanguage };
+type HubProps = { publishedEvents?:{id:string;title:string;projectName:string;startsAt:number}[];marketEnabled?:boolean;initialNow?:number;initialProjectId?: string; initialProjects?: Project[]; initialCategories?: TaxonomyCategory[]; initialProfileHandle?: string; initialPublicProfile?: PublicProfile; initialSiteSettings?:PublicSiteSettings; initialCatalogError?:boolean ; language?: PublicLanguage };
 export default function Hub(props: HubProps = {}) {
   return <PublicLocale.Provider value={props.language ?? 'en'}><HubContent {...props} /></PublicLocale.Provider>;
 }
-function HubContent({ initialNow,initialProjectId, initialProjects = [], initialCategories, initialProfileHandle, initialPublicProfile, initialSiteSettings, initialCatalogError=false }: HubProps = {}) {
+function HubContent({ initialNow,publishedEvents,marketEnabled,initialProjectId, initialProjects = [], initialCategories, initialProfileHandle, initialPublicProfile, initialSiteSettings, initialCatalogError=false }: HubProps = {}) {
   const {language,t,path} = usePublicLocale();
   const projectUrl = (project: Pick<Project,'slug'>) => path(projectPath(project));
   const [section, setSection] = useState<Section>(initialProfileHandle ? 'member' : 'discover');
@@ -738,7 +738,7 @@ function HubContent({ initialNow,initialProjectId, initialProjects = [], initial
                   <div className="fresh-art" aria-hidden="true"><Cover project={project}/></div>
                   <span className="fresh-card-copy"><strong>{project.name}</strong><small>{t(projectCategoryLabels(project)[0])}</small></span><ArrowUpRight size={16} aria-hidden="true"/>
                 </a>}))}/>
-              :<UpcomingProjectEvents key={item} projects={projects} widget initialNow={initialNow}/>)}
+              :<UpcomingProjectEvents key={item} projects={projects} widget initialNow={initialNow} published={publishedEvents}/>)}
           </div>}
           {discoveryLanding&&featuredProjects.length>0&&<section className="mobile-refine-spotlight"><ProjectSpotlights projects={featuredProjects} saved={saved} canSave={library.canSave} onOpen={openProject} onSave={toggleSave}/></section>}
           {section === 'library' && <>
@@ -777,6 +777,7 @@ function HubContent({ initialNow,initialProjectId, initialProjects = [], initial
               explore: <DiscoveryEntry key={followAccount??'visitor'} account={followAccount} onActivity={()=>go('activity')}/>,
             }}/>
             <ProjectMomentumRail projects={projects}/>
+            {marketEnabled&&<MarketMomentumRail projects={projects}/>}
             {PUBLIC_SPONSORSHIPS_ENABLED && <SponsoredPlacements/>}
           </>}
           {section === 'discover' && <section className="community-banner"><div className="community-banner-icon"><LayoutGrid size={26} /></div><div><h3>{t("Your community built it. Let people find it.")}</h3><p>{t("Games, creative tools, and projects deserve more than a buried link.")}</p></div><button className="button button-outline" onClick={() => go('studio')}>{t("Join the directory")} <ArrowUpRight size={16} /></button></section>}

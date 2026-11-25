@@ -87,11 +87,18 @@ test('MCP discovery exposes schemas without requiring private data or an identit
   const response = await api.POST(request('tools/list'));
   assert.equal(response.headers.get('Cache-Control'), 'no-store');
   const listed = await response.json();
-  assert.deepEqual(listed.result.tools.map(item => item.name), ['rmt_collect_lammb_market', 'rmt_identity', 'rmt_review_digest', 'rmt_acknowledge_review_alerts']);
+  assert.deepEqual(listed.result.tools.map(item => item.name), ['rmt_collect_intelligence', 'rmt_collect_lammb_market', 'rmt_identity', 'rmt_review_digest', 'rmt_acknowledge_review_alerts']);
   assert.equal(JSON.stringify(listed).includes('private-reviewer'), false);
   assert.equal(listed.result.tools.find(tool=>tool.name==='rmt_acknowledge_review_alerts').annotations.readOnlyHint, false);
 });
 
+test('market collector is owner-only and returns a redacted disabled status when no secret is present',async t=>{
+  database(t);
+  assert.deepEqual((await call('rmt_collect_intelligence')).data,{status:'not-configured'});
+  assert.equal((await call('rmt_collect_intelligence',{url:'https://not-allowed.example'})).result.isError,true);
+  assert.equal((await call('rmt_collect_intelligence',{},null)).result.isError,true);
+  assert.equal((await call('rmt_collect_intelligence',{},'visitor')).result.isError,true);
+});
 test('identity tool returns only the caller reference and never grants reviewer access', async t => {
   database(t);
   assert.equal((await call('rmt_identity', {}, null)).result.isError, true);

@@ -1,0 +1,64 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {build} from 'esbuild';
+const {outputFiles}=await build({stdin:{contents:"export * from './lib/market-intelligence';export * from './lib/server/market-intelligence';",resolveDir:process.cwd()},bundle:true,write:false,platform:'node',format:'esm'});
+const api=await import('data:text/javascript;base64,'+Buffer.from(outputFiles[0].text).toString('base64'));
+const {approvedMarkets,evaluateMarket,collectionEvents,collectMarket,refreshMarket,readMarket,windowSeconds,robinhoodEth,robinhoodWeth}=api;
+const cut=1_800_000_000,pin=approvedMarkets[0],key='fixture-only-secret';
+const hex=(n,d)=>'0x'+n.toString(16).padStart(d,'0');
+const make=(i,previous=false,contract=pin.contract)=>({event_type:'sale',chain:'robinhood',event_timestamp:cut-i-(previous?windowSeconds:0),
+  transaction:hex(i,64),nft:{identifier:String(i),contract,token_standard:'erc721'},buyer:hex(i+100,40),seller:hex(i+200,40),
+  is_private_listing:false,quantity:1,payment:{quantity:'100000000000000000',token_address:i%2?robinhoodEth:robinhoodWeth,decimals:18}});
+const batch=(contract=pin.contract)=>[...Array.from({length:8},(_,i)=>make(i+1,false,contract)),...Array.from({length:4},(_,i)=>make(i+31,true,contract))];
+test('uses completed sales, comparable windows and neutral aggregates',()=>{
+  const rows=batch(), result=evaluateMarket(pin,rows,cut);
+  assert.deepEqual(result,{projectId:'suited-apes',sales:8,priorSales:4,volumeEth:0.8,priorVolumeEth:0.4,medianEth:0.1,previousMedianEth:0.1,
+    sourceUrl:'https://opensea.io/collection/suited-ape-society/activity'});
+  assert.deepEqual(evaluateMarket(pin,[...rows,rows[0]],cut),result);
+  assert.equal(evaluateMarket(pin,rows.slice(0,8),cut),null);
+  const {nft,buyer,seller,...raw}=rows[0];
+  assert.deepEqual(evaluateMarket(pin,[{...raw,asset:nft,order_type:'listing',maker:seller,taker:buyer},...rows.slice(1)],cut),result);
+});
+test('withholds on cross-chain, unrecognized assets, bundles and suspect wallet patterns',()=>{
+  for(const patch of [{event_type:'transfer'},{chain:'ethereum'},{quantity:2},{is_private_listing:true},
+    {nft:{...batch()[0].nft,contract:approvedMarkets[1].contract}},
+    {event_timestamp:cut},{payment:{...batch()[0].payment,token_address:hex(5,40)}},
+    {buyer:batch()[0].seller}]) {
+    const [row,...rest]=batch();
+    assert.equal(evaluateMarket(pin,[{...row,...patch},...rest],cut),null);
+  }
+  const [a,b,...rest]=batch();
+  assert.equal(evaluateMarket(pin,[a,b,...rest,{...a,nft:{...a.nft,identifier:'800'}}],cut),null);
+  assert.equal(evaluateMarket(pin,[a,{...b,seller:a.buyer,buyer:a.seller},...rest],cut),null);
+  assert.equal(evaluateMarket(pin,batch().map((s,i)=>i<4?{...s,buyer:a.buyer}:s),cut),null);
+  assert.equal(evaluateMarket(pin,batch().map((s,i)=>i<8?{...s,payment:{...s.payment,quantity:'60000000000000000'}}:s),cut),null);
+});
+test('bounded GET requests cover each collection, and a partial response suppresses all rankings',async()=>{
+  let down=false;
+  const get=async(url,options)=>{
+    assert.equal(url.origin,'https://api.opensea.io');assert.equal(options.method,undefined);assert.equal(options.redirect,'error');
+    assert.equal(options.headers['x-api-key'],key);assert.equal(url.searchParams.get('before'),String(cut));
+    const col=approvedMarkets.find(p=>url.pathname.endsWith(p.slug));assert.ok(col);
+    if(down&&col===pin)return Response.json({}, {status:429});
+    return Response.json({asset_events:col===pin?batch():[],next:null});
+  };
+  const full=await collectMarket(key,cut*1000,get);
+  assert.equal(full.covered,4);assert.equal(full.trends.length,1);
+  down=true;const fallback=await collectMarket(key,cut*1000,get);
+  assert.equal(fallback.covered,3);assert.deepEqual(fallback.trends,[]);
+  await assert.rejects(collectionEvents(pin,cut,key,async()=>Response.json({asset_events:[],next:'repeat'})),/cursor/);
+  await assert.rejects(collectionEvents(pin,cut,key,async()=>Response.json({asset_events:[]})),/Unknown/);
+  let calls=0;
+  await assert.rejects(collectionEvents(pin,cut,key,async()=>Response.json({asset_events:[],next:String(++calls)})),/budget/);
+  assert.equal(calls,4);
+});
+test('no secret causes no reads or writes and stale or incomplete snapshots are never public',async()=>{
+  assert.deepEqual(await refreshMarket({},undefined),{status:'not-configured'});
+  const {maxMarketSnapshotAge:max}=api, at=cut*1000;
+  const snapshot={asOf:at,source:'fixture',tracked:4,covered:4,trends:[]};
+  const fake=s=>({get:async()=>({json:async()=>({snapshot:s})})});
+  assert.equal(await readMarket(fake(snapshot),at+max+1),null);
+  assert.equal(await readMarket(fake({...snapshot,covered:3}),at),null);
+  assert.equal(await readMarket(fake(snapshot),at-1),null);
+  assert.deepEqual(await readMarket(fake(snapshot),at),snapshot);
+});

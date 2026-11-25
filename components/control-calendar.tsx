@@ -6,7 +6,7 @@ import {ConfirmDialog,ErrorPanel,Loading,PanelHeading,SaveNotice} from './contro
 import {type EventType,type ManagedEvent} from './EventForm';
 import './calendar-management.css';
 
-type Workspace={events:ManagedEvent[];types:EventType[];history:{eventId:string;actor:string;revision:number;action:string;reason:string;createdAt:number}[];
+type Workspace={canApproveDiscovered?:boolean;events:(ManagedEvent&{requiresOwnerApproval?:boolean})[];types:EventType[];history:{eventId:string;actor:string;revision:number;action:string;reason:string;createdAt:number}[];
   stats:{published:number;saved:number;reminders:number};projects:{id:string;name:string;artworkChoices:string[]}[]};
 function parse(v:unknown){
   const d=v as Workspace;
@@ -20,6 +20,14 @@ export default function ControlCalendar({api}:{api:ControlApi}){
   const [decision,setDecision]=useState<Decision|null>(null),[notice,setNotice]=useState(''),[filter,setFilter]=useState('pending');
   const [typeId,setTypeId]=useState('');
   const data=resource.data;
+  async function refreshIntelligence(){
+    const result=await mutation.run('/api/control/intelligence','POST',{},value=>{
+      const status=(value as {status?:unknown})?.status;
+      if(!['not-configured','recent','incomplete','observed'].includes(String(status)))throw Error('Could not verify the refresh.');
+      return String(status);
+    });
+    if(result)setNotice(({ 'not-configured':'The market source is not configured.',recent:'A market refresh was attempted recently.',incomplete:'The market source returned incomplete data. No rankings were published.',observed:'Market data refreshed. Only collections that pass the activity safeguards will appear.' })[result]??'');
+  }
   async function reload(){setDecision(null);mutation.clear();await resource.reload();}
   async function confirm(reason:string){
     if(!decision)return;
@@ -32,12 +40,16 @@ export default function ControlCalendar({api}:{api:ControlApi}){
   const rows=data.events.filter(e=>filter==='all'||e.status===filter);
   function review(event:ManagedEvent,action:string,label:string){setDecision({label,detail:event.projectName+' · '+event.title,body:{action,id:event.id,expectedRevision:event.revision}});}
   return <section className="cc-section calendar-management"><PanelHeading title="Calendar" description="Review events, schedule editorial picks and manage event types."/>
+    {data.canApproveDiscovered&&<details className="cc-panel"><summary>RMT Intelligence</summary>
+      <p>Discovered events appear under Pending and require owner approval. The market feed uses completed sales, and publishes nothing if coverage is incomplete.</p>
+      <button className="cc-button" disabled={mutation.busy||mutation.needsRefresh} onClick={()=>void refreshIntelligence()}>Refresh market data</button>
+    </details>}
     <dl className="calendar-stats">{Object.entries(data.stats).map(([key,value])=><div key={key}><dt>{key==='saved'?'Saves':key==='published'?'Published':'Reminders'}</dt><dd>{value}</dd></div>)}</dl>
     <section className="cc-panel"><h3>Event moderation</h3><label>Status <select aria-label="Event status" value={filter} onChange={e=>setFilter(e.target.value)}>{['pending','published','rejected','cancelled','removed','all'].map(s=><option key={s} value={s}>{s==='all'?'All events':s[0].toUpperCase()+s.slice(1)}</option>)}</select></label>
     {!rows.length&&<p>No events in this view.</p>}
     {rows.map(e=><article key={e.id}><p>{e.projectName} · {types.find(t=>t.id===e.typeId)?.name??e.typeId} · {e.status}{e.featured?' · Featured':''}</p><h4>{e.title}</h4><p>{e.description}</p><p>{new Date(e.startsAt).toLocaleString()}{e.endsAt?' – '+new Date(e.endsAt).toLocaleString():''}</p>
       {e.sourceUrl&&<p><a href={e.sourceUrl} target="_blank" rel="noreferrer">Official source evidence</a></p>}{e.destination&&<a href={e.destination} target="_blank" rel="noreferrer">Event destination</a>}{e.access&&<p>{e.access}</p>}{e.artwork&&<p>Artwork: {e.artwork}</p>}
-      <div className="calendar-actions">{e.status==='pending'&&<><button className="cc-button cc-primary" onClick={()=>review(e,'approve','Approve event')}>Approve</button><button className="cc-button" onClick={()=>review(e,'reject','Reject event')}>Reject</button></>}
+      <div className="calendar-actions">{e.status==='pending'&&<>{e.requiresOwnerApproval&&!data.canApproveDiscovered?<span>Owner approval required</span>:<button className="cc-button cc-primary" onClick={()=>review(e,'approve','Approve event')}>Approve</button>}<button className="cc-button" onClick={()=>review(e,'reject','Reject event')}>Reject</button></>}
       {e.hasPublished&&!['cancelled','removed'].includes(e.status)&&<button className="cc-button" onClick={()=>review(e,e.featured?'unfeature':'feature',e.featured?'Remove editorial pick':'Feature event')}>{e.featured?'Unfeature':'Feature event'}</button>}{e.status!=='removed'&&<button className="cc-button" onClick={()=>review(e,'remove','Remove event')}>Remove event</button>}</div></article>)}
     </section>
     <details className="cc-panel"><summary>Event types</summary><label>Event type<select value={typeId} onChange={e=>setTypeId(e.target.value)}><option value="">New event type</option>{types.map(t=><option key={t.id} value={t.id}>{t.name}{t.archived?' · archived':''}</option>)}</select></label>

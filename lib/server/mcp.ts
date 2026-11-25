@@ -1,3 +1,4 @@
+import {refreshMarket} from './market-intelligence';
 import {observeMarket} from './lammb-market';
 import {controlRole,capabilitiesForRole} from './control-access';
 import {configuredReviewMonitor,requireReviewMonitor} from './review-monitor-access';
@@ -9,6 +10,12 @@ import { acknowledgeReviewAlerts, reviewDigest, REVIEW_ALERT_BATCH_SIZE } from "
 
 const emptyArguments = {type: "object", properties: {}, additionalProperties: false};
 const toolDefinitions = [
+  {
+    name: "rmt_collect_intelligence",
+    description: "Refresh a verified public Robinhood Chain NFT sales snapshot for RMT. Owner only. Uses read-only marketplace requests and stores only aggregates. Never approves events, trades, exposes credentials or changes LAMMB.",
+    inputSchema: emptyArguments,
+    annotations: {readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true},
+  },
   {
     name: "rmt_collect_lammb_market",
     description: "Record one hourly public Braiins and Bitcoin-network snapshot for LAMMB paper trading. Always simulation only. Requires RMT sign-in, is idempotent, and cannot access money, submit bids, or change royalties.",
@@ -89,6 +96,11 @@ async function callTool(request: Request, input: unknown) {
     let result: unknown;
     if (params.name === "rmt_collect_lammb_market") {
       result={observation:await observeMarket(database(),runtime())};
+    } else if (params.name === "rmt_collect_intelligence") {
+      const env=runtime();
+      const access=await controlRole(database(),user.userId,env.RMT_ADMIN_USER_IDS);
+      if(access.role!=='owner')throw new InputError('RMT owner access is required.',403);
+      result=await refreshMarket(env.BUCKET,env.RMT_OPENSEA_READ_TOKEN);
     } else if (params.name === "rmt_identity") {
       const access=await controlRole(database(),user.userId,runtime().RMT_ADMIN_USER_IDS);
       const linked=await database().prepare('SELECT 1 AS found FROM account_links WHERE legacy_user_id=?').bind(user.userId).first();

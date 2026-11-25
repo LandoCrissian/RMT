@@ -6,7 +6,7 @@ import {build} from 'esbuild';
 import {generateKeyPair,SignJWT} from 'jose';
 import {deliveries} from '../scripts/deliver-source-review.mjs';
 
-const sources=await build({stdin:{contents:"export * from './lib/server/collector-identity';export * from './lib/server/source-review';",resolveDir:process.cwd()},bundle:true,write:false,platform:'node',format:'esm',
+const sources=await build({stdin:{contents:"export * from './lib/server/collector-identity';export * from './lib/server/source-review';export * from './lib/server/calendar';",resolveDir:process.cwd()},bundle:true,write:false,platform:'node',format:'esm',
  plugins:[{name:'env',setup(b){b.onResolve({filter:/^cloudflare:workers$/},()=>({path:'env',namespace:'test'}));b.onLoad({filter:/.*/,namespace:'test'},()=>({contents:'export const env={};'}));}}]});
 const api=await import('data:text/javascript;base64,'+Buffer.from(sources.outputFiles[0].text).toString('base64'));
 test('collector accepts only its signed main workflow, scheduled or dispatched',async()=>{
@@ -27,9 +27,15 @@ test('automatic delivery deduplicates, tracks changed evidence, and never publis
  const projectId='vamps',sourceUrl='https://vamps.wtf/',event={projectId,sourceUrl,sourceKey:'a'.repeat(64),title:'Reviewed source fixture',description:'A dated fixture',startsAt:Date.now()+86400000,endsAt:null,destination:sourceUrl,typeId:'community',access:'Free'};
  const payload={kind:'calendar',projectId,sourceUrl,event};const send=b=>api.ingestSuggestion(db,b,'123');
  assert.equal((await send(payload)).result,'queued');assert.equal((await send(payload)).result,'unchanged');
+ assert.equal((await api.discoveryEvents(db,[{id:projectId,name:'VAMPS'}],null,Date.now(),false)).length,0);
  assert.equal((await send({...payload,event:{...event,title:'Corrected time'}})).result,'queued');
  assert.deepEqual({...raw.prepare('SELECT status,published,revision FROM calendar_events').get()},{status:'pending',published:null,revision:2});
  assert.equal(raw.prepare('SELECT COUNT(*) n FROM calendar_history').get().n,2);
+ const {id}=raw.prepare('SELECT id FROM calendar_events').get();
+ const approval={id,action:'approve',reason:'Checked official dates and links',expectedRevision:2};
+ await assert.rejects(api.changeEvent(db,'reviewer',approval,true),e=>e.status===403);
+ assert.equal((await api.changeEvent(db,'owner',approval,true,true)).ok,true);
+ assert.equal((await api.discoveryEvents(db,[{id:projectId,name:'VAMPS'}],null,Date.now(),false))[0].id,id);
  await assert.rejects(send({...payload,sourceUrl:'https://example.com'}));
  const record={kind:'enrichment',projectId,sourceUrl,evidence:'Reviewed new description'};
  assert.equal((await send(record)).result,'queued');assert.equal((await send(record)).result,'unchanged');

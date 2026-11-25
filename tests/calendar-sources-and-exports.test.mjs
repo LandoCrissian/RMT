@@ -88,3 +88,12 @@ test('the approved APEX season requires a matching source, scoring rules, UTC wi
   assert.equal(sourceEvents({...apex,id:'copy'},url,html,now).length,0);
   assert.equal(sourceEvents({...project,website:official+'other-studio'},official,page(event),now).length,0);
 });
+
+test('Ape Fight Club is checked only when attributed on the reviewed Suited Apes listing',async()=>{
+ const url='https://fightclub.suitedapes.com/';
+ const suited={...project,id:'suited-apes',website:'https://suitedapes.com/',links:[{url}]};
+ const call=[],read=async u=>{call.push(u);return u===url?page({...event,url:url+'events/round-10'}):'';};
+ const approved=await collectCalendar([suited],read,now);
+ assert.deepEqual(call,[suited.website,url]);assert.equal(approved.suggestions[0].sourceUrl,url);
+ assert.equal(sourceEvents({...suited,links:[]},url,page({...event,url:url+'events/round-10'}),now).length,0);
+});

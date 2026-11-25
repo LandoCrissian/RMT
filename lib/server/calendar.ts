@@ -7,7 +7,8 @@ import {catalog,findPublicProject} from './repository';
 import {publicProjectSql} from './control-visibility';
 import {activeControlMemberSql} from './control-sql';
 
-type Row={source?:string|null;id:string;project_id:string;draft:string;published:string|null;published_at:number|null;status:string;revision:number;featured:number;updated_at:number};
+export const automaticCalendarActor='automation:official-sources';
+type Row={actor?:string;source?:string|null;id:string;project_id:string;draft:string;published:string|null;published_at:number|null;status:string;revision:number;featured:number;updated_at:number};
 const visible=publicProjectSql('calendar_events.project_id');
 const authorizedOwner="EXISTS(SELECT 1 FROM project_owners o WHERE o.project_id=? AND o.user_id=? AND o.status='active' AND "+activeControlMemberSql('o.user_id')+")";
 const publicRows="published IS NOT NULL AND status<>'removed' AND "+visible;
@@ -32,7 +33,7 @@ export function eventFields(value:unknown,p:Project):EventFields{
 async function types(db:D1Database){return (await db.prepare('SELECT * FROM calendar_types ORDER BY name').all<CalendarType>()).results.map(t=>({...t,archived:!!t.archived}));}
 function projectEvent(row:Row,p:Project,privateView=false):CalendarEvent{
   const f:EventFields=JSON.parse((privateView?row.draft:row.published)!);
-  return {...f,...(privateView&&row.source?{sourceUrl:JSON.parse(row.source)[0] as string}:{}),id:row.id,projectId:p.id,projectName:p.name,projectSlug:p.slug,categories:p.classification?[p.classification.primary,...p.classification.secondary]:[],
+  return {...f,...(privateView&&row.source?{sourceUrl:JSON.parse(row.source)[0] as string,requiresOwnerApproval:row.actor===automaticCalendarActor}:{}),id:row.id,projectId:p.id,projectName:p.name,projectSlug:p.slug,categories:p.classification?[p.classification.primary,...p.classification.secondary]:[],
     artwork:choices(p).includes(f.artwork)?f.artwork:choices(p)[0]??'',status:privateView?row.status:row.status==='cancelled'?'cancelled':'published',
     revision:row.revision,featured:!!row.featured,hasPublished:!!row.published,updatedAt:privateView?row.updated_at:row.published_at!};
 }
@@ -45,7 +46,7 @@ export async function publicEvent(db:D1Database,id:string){
   if(!editorial)throw new InputError('Event not found.',404);
   return editorial;
 }
-export async function discoveryEvents(db:D1Database,projects:Project[],reminderUser:string|null,now=Date.now()){
+export async function discoveryEvents(db:D1Database,projects:Project[],reminderUser:string|null,now=Date.now(),includeEditorial=true){
   if(!projects.length)return [];
   const names=new Map(projects.map(p=>[p.id,p.name]));
   const savedReminder=reminderUser?' AND EXISTS(SELECT 1 FROM calendar_members m WHERE m.event_id=calendar_events.id AND m.user_id=? AND m.reminder=1)':'';
@@ -56,7 +57,7 @@ export async function discoveryEvents(db:D1Database,projects:Project[],reminderU
     ORDER BY startsAt,id LIMIT 3`).bind(...values).all<{id:string;project_id:string;title:string;startsAt:number}>();
   const stored=rows.results.filter(e=>!reminderUser||reminderDue({status:'published',startsAt:e.startsAt},now))
     .map(e=>({id:e.id,title:e.title,projectName:names.get(e.project_id)!,startsAt:e.startsAt}));
-  if(reminderUser)return stored;
+  if(reminderUser||!includeEditorial)return stored;
   return [...stored,...editorialCalendar(projects,now).filter(e=>!stored.some(row=>row.id===e.id || (row.projectName===e.projectName && row.startsAt===e.startsAt)))]
     .sort((a,b)=>a.startsAt-b.startsAt||a.id.localeCompare(b.id)).slice(0,3);
 }
@@ -83,7 +84,7 @@ async function audited(db:D1Database,statement:D1PreparedStatement,id:string,use
   if(result[0].meta.changes!==1)throw new InputError('The event, access or revision changed. Refresh and try again.',409);
   return {ok:true,id};
 }
-export async function changeEvent(db:D1Database,user:string,input:unknown,control:boolean){
+export async function changeEvent(db:D1Database,user:string,input:unknown,control:boolean,owner=false){
   const b=object(input),action=string(b.action,16),reason=control?string(b.reason,500):'',now=Date.now(),rev=b.expectedRevision??0;
   if(typeof rev!=='number'||!Number.isSafeInteger(rev)||rev<0)throw new InputError('Invalid revision.');
   if(control&&action==='type'){
@@ -98,6 +99,7 @@ export async function changeEvent(db:D1Database,user:string,input:unknown,contro
   if(b.id&&!row)throw new InputError('Event not found.',404);
   const projectId=string(b.projectId??row?.project_id,128);
   if(row&&(row.project_id!==projectId||row.revision!==rev))throw new InputError('Refresh to see the latest event.',409);
+  if(action==='approve'&&row?.actor===automaticCalendarActor&&!owner)throw new InputError('Only the RMT owner can approve a discovered event.',403);
   const p=await findPublicProject(db,projectId);
   const guard=control?'1':authorizedOwner,args=control?[]:[projectId,user];
   const available='EXISTS(SELECT 1 FROM (SELECT ? AS candidate_project) WHERE '+publicProjectSql('candidate_project')+')';

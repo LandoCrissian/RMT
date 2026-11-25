@@ -5,7 +5,8 @@ import {object,official,eventFields} from './calendar';
 import {publicProjectSql} from './control-visibility';
 import {controlReason,controlRevision} from './control-access';
 
-const actor='automation:official-sources';
+import {editorialEvents} from '@/lib/editorial-events';
+import {automaticCalendarActor as actor} from './calendar';
 const available='EXISTS(SELECT 1 FROM (SELECT ? AS candidate_project) WHERE '+publicProjectSql('candidate_project')+')';
 async function hash(s:string){return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s))),b=>b.toString(16).padStart(2,'0')).join('');}
 function bounded(v:unknown,max:number){if(typeof v!=='string'||!v.trim()||v.length>max)throw new InputError('Invalid source evidence.');return v.trim();}
@@ -17,6 +18,7 @@ export async function ingestSuggestion(db:D1Database,input:unknown,run:string){
     if(suggestion.sourceUrl!==b.sourceUrl)throw new InputError('Source mismatch.');
     const data=eventFields(suggestion,project),draft=JSON.stringify(data),fingerprint=await hash(draft);
     if((data.endsAt??data.startsAt)<now)return {result:'expired'};
+    if(editorialEvents.some(event=>event.projectId===project.id&&event.startsAt===data.startsAt))return {result:'unchanged'};
     const key=JSON.stringify([source,suggestion.sourceKey]),id=crypto.randomUUID();
     // Legacy/manual imports keep their moderation decisions. A changed source may
     // revise an automated submission, but cannot overwrite a manager's edited draft.
