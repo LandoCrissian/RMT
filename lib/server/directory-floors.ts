@@ -5,6 +5,7 @@ import {readOpenSeaCredential} from './opensea-rotation';
 
 const cacheKey='intelligence/directory-floors-v1.json';
 const attemptInterval=30*60_000;
+const fallbackInterval=75*60_000;
 const validChain=new Set(['robinhood','robinhood_chain','robinhood-chain']);
 const asString=(value:unknown)=>typeof value==='string'?value.toLowerCase():'';
 const signedSeaport='0x0000000000000068f116a894984e2db1123eb395';
@@ -44,18 +45,19 @@ export function bestFloor(payload:unknown,pin:MarketPin,observedAt:number):Floor
 
 export async function collectDirectoryFloors(token:string,now:number,read:typeof fetch=fetch,spacing=450){
  let index=0,next=0,limited=false,failures=0,covered=0;
+ const deadline=AbortSignal.timeout(24_000);
  const quotes:Record<string,FloorQuote>={};
  await Promise.all(Array.from({length:3},async()=>{
   for(;;){
-   const pin=approvedMarkets[index++]; if(!pin||limited)return;
+   const pin=approvedMarkets[index++]; if(!pin||limited||deadline.aborted)return;
    const at=Math.max(Date.now(),next);next=at+spacing;
    if(at>Date.now())await new Promise(resolve=>setTimeout(resolve,at-Date.now()));
-   if(limited)return;
+   if(limited||deadline.aborted)return;
    const url=new URL('https://api.opensea.io/api/v2/listings/collection/'+pin.slug+'/best');
    url.searchParams.set('limit','1');
    url.searchParams.set('include_private_listings','false');
    try{
-    const response=await read(url,{headers:{accept:'application/json','x-api-key':token},redirect:'manual',signal:AbortSignal.timeout(4500)});
+    const response=await read(url,{headers:{accept:'application/json','x-api-key':token},redirect:'manual',signal:AbortSignal.any([deadline,AbortSignal.timeout(4500)])});
     if(!response.ok){if(response.status===429||response.status===401||response.status===403)limited=true;void response.body?.cancel().catch(()=>{});failures++;continue;}
     if(!/^application\/(?:[\w.+-]+\+)?json\b/i.test(response.headers.get('content-type')??'')){void response.body?.cancel().catch(()=>{});failures++;continue;}
     const payload=JSON.parse(await boundedBody(response,256_000));
@@ -68,10 +70,10 @@ export async function collectDirectoryFloors(token:string,now:number,read:typeof
  return {covered,tracked:approvedMarkets.length,quotes,failures,limited};
 }
 
-export async function refreshDirectoryFloors(bucket:R2Bucket|undefined,bootstrap:string|undefined,secret:string|undefined,now=Date.now()){
+export async function refreshDirectoryFloors(bucket:R2Bucket|undefined,bootstrap:string|undefined,secret:string|undefined,now=Date.now(),backstop=false){
  if(!bucket)return {status:'not-configured'};
  const prior=await bucket.get(cacheKey),saved=await prior?.json<Cache>();
- if(saved&&now-saved.attempt<attemptInterval)return {status:'recent'};
+ if(saved&&now-saved.attempt<(backstop?fallbackInterval:attemptInterval))return {status:'recent'};
  const token=await readOpenSeaCredential(bucket,bootstrap,secret,now);
  if(!token)return {status:'not-configured'};
  const claim=await bucket.put(cacheKey,JSON.stringify({attempt:now,quotes:saved?.quotes??{}}),{onlyIf:prior?{etagMatches:prior.etag}:{etagDoesNotMatch:'*'}});
@@ -80,15 +82,20 @@ export async function refreshDirectoryFloors(bucket:R2Bucket|undefined,bootstrap
  const {quotes,covered,tracked,failures,limited}=result;
  // Never extend a previously observed quote or retain it once its listing was rechecked.
  const written=await bucket.put(cacheKey,JSON.stringify({attempt:now,quotes}),{onlyIf:{etagMatches:claim.etag}});
+ if(written)console.info('RMT directory floors refreshed',{covered,tracked,eligible:Object.keys(quotes).length,failures,limited});
  return written?{status:limited?'limited':'observed',covered,tracked,eligible:Object.keys(quotes).length,failures}:{status:'unavailable'};
 }
 
-export async function readDirectoryFloors(bucket:R2Bucket|undefined,now=Date.now()){
+export async function readDirectoryFloorSnapshot(bucket:R2Bucket|undefined,now=Date.now()){
  const object=await bucket?.get(cacheKey),cache=await object?.json<Cache>();
  const quotes:Record<string,FloorQuote>={};
  for(const pin of approvedMarkets){
   const q=cache?.quotes?.[pin.projectId];
   if(validFloorQuote(q,now))quotes[pin.projectId]={wei:q.wei,observedAt:q.observedAt,expiresAt:q.expiresAt};
  }
- return quotes;
+ return {quotes,backstopDue:!cache||now-cache.attempt>=fallbackInterval};
+}
+
+export async function readDirectoryFloors(bucket:R2Bucket|undefined,now=Date.now()){
+ return (await readDirectoryFloorSnapshot(bucket,now)).quotes;
 }

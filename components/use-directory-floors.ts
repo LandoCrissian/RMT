@@ -7,10 +7,10 @@ export function useDirectoryFloors(enabled:boolean){
  const [clock,setClock]=useState(0);
  useEffect(()=>{
   if(!enabled)return;
-  let controller:AbortController|undefined,lastLoad=0;
+  let controller:AbortController|undefined,lastLoad=0,hasQuotes=false;
   const load=async()=>{
    const now=Date.now();setClock(now);
-   if(now-lastLoad<5*60_000)return;
+   if(now-lastLoad<(hasQuotes?5:1)*60_000)return;
    lastLoad=now;controller?.abort();const request=new AbortController();controller=request;
    try{
     const res=await fetch('/api/discovery/floors',{cache:'no-store',signal:request.signal});
@@ -20,7 +20,9 @@ export function useDirectoryFloors(enabled:boolean){
     const {source,quotes}=data as {source?:unknown;quotes?:unknown};
     const at=Date.now();
     if(request.signal.aborted||source!=='OpenSea'||!quotes||typeof quotes!=='object')return;
-    setSnapshot(Object.fromEntries(Object.entries(quotes).filter(([,q])=>validFloorQuote(q,at))) as Record<string,FloorQuote>);
+    const accepted=Object.entries(quotes).filter(([,q])=>validFloorQuote(q,at));
+    hasQuotes=accepted.length>0;
+    setSnapshot(Object.fromEntries(accepted) as Record<string,FloorQuote>);
     setClock(at);
    }catch{/* Missing market data does not affect directory browsing. */}
   };

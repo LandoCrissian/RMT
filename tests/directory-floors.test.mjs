@@ -47,3 +47,12 @@ test('readers suppress expired and unrecognized market data and preserve ETH dis
  assert.equal(api.formatFloorEth(q.wei,'es'),'0,0125');
  assert.equal(api.formatFloorEth('1','en'),'< 0.00000001');
 });
+
+test('a visitor can warm an empty cache but cannot accelerate a recent refresh',async()=>{
+ const bucket={get:async()=>({json:async()=>({attempt:now,quotes:{}})})};
+ assert.equal((await api.readDirectoryFloorSnapshot(bucket,now)).backstopDue,false);
+ assert.equal((await api.readDirectoryFloorSnapshot(bucket,now+75*60_000)).backstopDue,true);
+ assert.equal((await api.readDirectoryFloorSnapshot(undefined,now)).backstopDue,true);
+ const result=await api.refreshDirectoryFloors(bucket,'fallback-secret',undefined,now+74*60_000,true);
+ assert.deepEqual(result,{status:'recent'});
+});

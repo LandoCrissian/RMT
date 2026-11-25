@@ -1,8 +1,18 @@
+import {waitUntil} from 'cloudflare:workers';
 import {runtime} from '@/lib/server/runtime';
-import {readDirectoryFloors} from '@/lib/server/directory-floors';
+import {readDirectoryFloorSnapshot,refreshDirectoryFloors} from '@/lib/server/directory-floors';
 export const dynamic='force-dynamic';
 export async function GET(){
  const headers={'Cache-Control':'no-store'};
- try{return Response.json({source:'OpenSea',quotes:await readDirectoryFloors(runtime().BUCKET)},{headers});}
- catch{return Response.json({source:'OpenSea',quotes:{}},{headers});}
+ try{
+  const env=runtime(),now=Date.now(),{quotes,backstopDue}=await readDirectoryFloorSnapshot(env.BUCKET,now);
+  // Cache-only response. If the scheduled job did not run, a single lease
+  // holder can warm the reviewed collection set without delaying the page.
+  if(backstopDue&&env.BUCKET&&env.RMT_OPENSEA_READ_TOKEN){
+   const warmup=refreshDirectoryFloors(env.BUCKET,env.RMT_OPENSEA_READ_TOKEN,env.RMT_OPENSEA_ROTATION_KEY,now,true)
+      .catch(()=>undefined);
+   waitUntil(warmup);
+  }
+  return Response.json({source:'OpenSea',quotes},{headers});
+ }catch{return Response.json({source:'OpenSea',quotes:{}},{headers});}
 }
