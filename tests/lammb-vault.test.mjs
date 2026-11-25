@@ -14,6 +14,8 @@ const {outputFiles}=await build({stdin:{contents:`
  export * from './app/api/lammb-vault/route';
  export {GET as overviewGET} from './app/api/lammb-market/overview/route';
  export {GET as operatorGET} from './app/api/lammb-market/route';
+ export {GET as connectionGET, POST as connectionPOST} from './app/api/lammb-market/braiins/route';
+ export * from './lib/server/lammb-braiins-credential';
  export {GET as btcGET, POST as btcPOST} from './app/api/lammb-market/treasury/route';
  export {GET as ownerGet,POST as ownerPost} from './app/api/admin/lammb-vault/route';
  export * from './lib/server/lammb-signature';
@@ -40,7 +42,7 @@ function database(t){
   async run(){return this.execute();}
  };}
  const db={prepare,async batch(statements){raw.exec('BEGIN');try{const values=statements.map(s=>s.execute());raw.exec('COMMIT');return values;}catch(e){raw.exec('ROLLBACK');throw e;}}};
- Object.assign(env,{DB:db,RMT_ADMIN_USER_IDS:'vault-test-owner',RMT_LAMMB_BRAIINS_ACCOUNT:undefined,RMT_LAMMB_BRAIINS_READ_TOKEN:undefined});
+ Object.assign(env,{DB:db,RMT_ADMIN_USER_IDS:'vault-test-owner',RMT_LAMMB_BRAIINS_ACCOUNT:undefined,RMT_LAMMB_BRAIINS_READ_TOKEN:undefined,RMT_LAMMB_BRAIINS_CREDENTIAL_KEY:undefined});
  return raw;
 }
 const hex=n=>'0x'+n.toString(16),word=n=>n.toString(16).padStart(64,'0'),aw=a=>a.slice(2).padStart(64,'0');
@@ -421,4 +423,143 @@ test('only the current owner can read or append to watch-only BTC accounting',as
  assert.equal((await post('https://attacker.invalid','vault-test-owner')).status,403);
  assert.equal((await post('https://rmtlaunch.fun','previous-account')).status,409);
  assert.equal((await post('https://rmtlaunch.fun','vault-test-owner')).status,409);
+});
+
+const connectionURL='https://rmtlaunch.fun/api/lammb-market/braiins';
+const ownerHeaders={'oai-authenticated-user-id':'vault-test-owner','oai-authenticated-user-email':'owner@example.net'};
+const connectGET=(headers=ownerHeaders)=>vault.connectionGET(new Request(connectionURL,{headers}));
+function connectPOST(body,headers={},identity=ownerHeaders){
+ const h=new Headers({...identity,'Content-Type':'application/json',Origin:'https://rmtlaunch.fun',
+  'Sec-Fetch-Site':'same-origin','X-RMT-Account':'vault-test-owner',...headers});
+ for(const [key,value] of Object.entries(headers))if(value===null)h.delete(key);
+ return vault.connectionPOST(new Request(connectionURL,{method:'POST',headers:h,body:JSON.stringify(body)}));
+}
+const keyFor=value=>Buffer.alloc(32,value).toString('base64');
+const setCredentialFixture=()=>{
+ env.RMT_LAMMB_BRAIINS_CREDENTIAL_KEY=keyFor(75);
+ env.RMT_LAMMB_BRAIINS_ACCOUNT='RMTLammbs';
+};
+const poolProfile=(username='RMTLammbs')=>({username,btc:{hash_rate_unit:'TH/s',hash_rate_60m:4,
+ hash_rate_24h:3,ok_workers:0,all_time_reward:'0.00000000'}});
+const rawCredential=db=>db.prepare('SELECT * FROM lammb_braiins_credential').get();
+const candidate='fixture-new-api-token';
+
+test('Braiins editor admits the current owner, not administrators, reviewers, wallet holders or cross-origin requests',async t=>{
+ const db=database(t);setCredentialFixture();
+ const f=t.mock.method(globalThis,'fetch',async()=>{throw Error('unexpected upstream call');});
+ const body={token:candidate,revision:null};
+ assert.equal((await connectGET({})).status,401);
+ assert.equal((await connectPOST(body,{},{})).status,401);
+ assert.equal((await connectGET({cookie:'rmt_lammb_session=wallet-fixture'})).status,401);
+ for(const role of ['member','moderator','admin']){
+  const user='visitor-'+role, headers={'oai-authenticated-user-id':user,'oai-authenticated-user-email':'owner@example.net'};
+  assert.equal((await connectGET(headers)).status,403); // Observe the user before adding its role row.
+  if(role!=='member')db.prepare('INSERT INTO control_roles (user_id,role,revision,updated_at,updated_by) VALUES (?,?,1,0,?)').run(user,role,'vault-test-owner');
+  assert.equal((await connectGET(headers)).status,403);
+  assert.equal((await connectPOST(body,{'X-RMT-Account':user},headers)).status,403);
+ }
+ for(const origin of [null,'null','https://www.rmtlaunch.fun','https://attacker.invalid','https://rmtlaunch.fun.attacker.invalid'])assert.equal((await connectPOST(body,{Origin:origin})).status,403);
+ assert.equal((await connectPOST(body,{'Sec-Fetch-Site':'cross-site'})).status,403);
+ assert.equal((await connectPOST(body,{'X-RMT-Account':null})).status,409);
+ assert.equal((await connectPOST(body,{'X-RMT-Account':'previous-account'})).status,409);
+ assert.equal((await connectPOST(body,{'Content-Type':'text/plain'})).status,415);
+ assert.equal((await connectPOST({token:'ab\r\ncd1111111',revision:null})).status,400);
+ const status=await connectGET();
+ assert.equal(status.status,200);assert.equal(status.headers.get('cache-control'),'no-store');
+ assert.deepEqual(await status.json(),{account:'vault-test-owner',state:'ready',poolAccount:'RMTLammbs',verifiedAt:null,revision:null});
+ assert.equal(f.mock.callCount(),0);assert.equal(rawCredential(db),undefined);
+});
+
+test('Braiins connection fails closed with missing or corrupted storage and never falls back after a managed save',async t=>{
+ const db=database(t);setCredentialFixture();
+ const f=t.mock.method(globalThis,'fetch',async()=>Response.json(poolProfile()));
+ for(const invalid of [undefined,'not-a-key',Buffer.alloc(31).toString('base64')]){
+  env.RMT_LAMMB_BRAIINS_CREDENTIAL_KEY=invalid;
+  assert.equal((await (await connectGET()).json()).state,'unavailable');
+  assert.equal((await connectPOST({token:candidate,revision:null})).status,503);
+ }
+ assert.equal(f.mock.callCount(),0);assert.equal(rawCredential(db),undefined);
+ setCredentialFixture();assert.equal((await connectPOST({token:candidate,revision:null})).status,200);
+ const active=rawCredential(db);
+ env.RMT_LAMMB_BRAIINS_READ_TOKEN='legacy-environment-token';
+ for(const sabotage of [
+  ()=>{env.RMT_LAMMB_BRAIINS_CREDENTIAL_KEY=keyFor(76);},
+  ()=>{db.prepare('UPDATE lammb_braiins_credential SET verified_at=verified_at+1').run();},
+  ()=>{db.prepare('UPDATE lammb_braiins_credential SET nonce=?').run(Buffer.alloc(12,1).toString('base64'));},
+  ()=>{db.prepare('UPDATE lammb_braiins_credential SET ciphertext=?').run(Buffer.alloc(45,1).toString('base64'));},
+  ()=>{env.RMT_LAMMB_BRAIINS_ACCOUNT='other-account';},
+ ]){
+  sabotage();
+  assert.deepEqual(await vault.configuredMiningStatus(env.DB,env),{status:'unavailable'});
+  assert.equal((await (await connectGET()).json()).state,'unavailable');
+  assert.equal((await connectPOST({token:'fixture-not-stored',revision:active.revision})).status,503);
+  setCredentialFixture();
+  db.prepare('UPDATE lammb_braiins_credential SET ciphertext=?,nonce=?,verified_at=?').run(active.ciphertext,active.nonce,active.verified_at);
+ }
+ assert.equal(f.mock.callCount(),1,'unavailable storage never forwards a candidate or legacy token');
+});
+
+test('Braiins provider validation uses only the fixed authenticated GET, never exposing or following provider data',async t=>{
+ const db=database(t);setCredentialFixture();let answer=new Response(null,{status:302,headers:{Location:'https://fixture.invalid/leak'}});
+ const f=t.mock.method(globalThis,'fetch',async(url,init)=>{
+  assert.equal(url,'https://pool.braiins.com/accounts/profile/json/btc/');
+  assert.equal(init.method,'GET');assert.equal(init.redirect,'manual');assert.equal(init.cache,'no-store');
+  assert.equal(init.headers['Pool-Auth-Token'],candidate);assert.equal(init.body,undefined);
+  return answer;
+ });
+ for(const variant of [answer,Response.json(poolProfile('other-account')),new Response(candidate,{status:401})]){
+  answer=variant;
+  const r=await connectPOST({token:candidate,revision:null});
+  assert.equal(r.status,422);assert.doesNotMatch(await r.text(),new RegExp(candidate));
+  assert.equal(rawCredential(db),undefined);
+ }
+ assert.equal((await connectPOST({token:candidate,revision:null})).status,429);
+ assert.equal(f.mock.callCount(),3);
+});
+
+test('Braiins encrypts successful candidates, retains the last verified record on failure, and uses the rotated token for telemetry',async t=>{
+ const db=database(t);setCredentialFixture();
+ let tokens=[],reject=false;
+ t.mock.method(globalThis,'fetch',async(_url,init)=>{
+  tokens.push(init.headers['Pool-Auth-Token']);
+  return reject?new Response(candidate,{status:401}):Response.json({...poolProfile(),privateField:candidate});
+ });
+ const one=await connectPOST({token:candidate,revision:null});
+ assert.equal(one.status,200);
+ const saved=await one.json(),before=rawCredential(db);
+ assert.equal(saved.state,'managed');
+ assert.deepEqual(Object.keys(saved).sort(),['account','poolAccount','revision','state','verifiedAt']);
+ assert.equal(before.revision,saved.revision);
+ assert.equal(Buffer.from(before.nonce,'base64').length,12);
+ assert.equal(Buffer.from(before.ciphertext,'base64').length,candidate.length+16);
+ assert.equal(JSON.stringify(before).includes(candidate),false);
+ assert.equal(Buffer.from(before.ciphertext,'base64').includes(candidate),false);
+ assert.deepEqual(await (await connectGET()).json(),saved);
+ reject=true;
+ assert.equal((await connectPOST({token:'rejected-candidate-token',revision:saved.revision})).status,422);
+ assert.deepEqual(rawCredential(db),before);
+ reject=false;
+ const replacement='fixture-replacement-api-token';
+ const rotation=await connectPOST({token:replacement,revision:saved.revision});
+ assert.equal(rotation.status,200);
+ const after=rawCredential(db);
+ assert.notEqual(after.revision,before.revision);assert.notEqual(after.nonce,before.nonce);assert.notEqual(after.ciphertext,before.ciphertext);
+ assert.equal((await connectPOST({token:'stale-owner-tab-token',revision:saved.revision})).status,409);
+ env.RMT_LAMMB_BRAIINS_READ_TOKEN='legacy-not-used-token';
+ const telemetry=await vault.configuredMiningStatus(env.DB,env);
+ assert.equal(telemetry.status,'reported');assert.equal(telemetry.hashrate1hTH,4);
+ assert.doesNotMatch(JSON.stringify(telemetry),new RegExp(replacement));
+ assert.deepEqual(tokens,[candidate,'rejected-candidate-token',replacement,replacement]);
+});
+
+test('two concurrent Braiins first saves cannot both replace the credential',async t=>{
+ const db=database(t);setCredentialFixture();let release,entered=0;
+ const gate=new Promise(resolve=>{release=resolve;});
+ t.mock.method(globalThis,'fetch',async()=>{
+  if(++entered===2)release();
+  await gate;return Response.json(poolProfile());
+ });
+ const [a,b]=await Promise.all([connectPOST({token:candidate,revision:null}),connectPOST({token:'other-valid-fixture',revision:null})]);
+ assert.deepEqual([a.status,b.status].sort(),[200,409]);
+ assert.ok(rawCredential(db));
 });

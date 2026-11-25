@@ -8,7 +8,7 @@ import {publicVault,readTreasuryConfig} from '@/lib/server/lammb-treasury';
 import {royaltyLedger} from '@/lib/server/lammb-royalties';
 import {marketReport} from '@/lib/server/lammb-market';
 import {tierFor} from '@/lib/rmt-commercial';
-import {miningStatus} from '@/lib/server/lammb-mining';
+import {configuredMiningStatus} from '@/lib/server/lammb-braiins-credential';
 
 export const dynamic='force-dynamic';
 function token(request:Request,name:string) {
@@ -38,7 +38,7 @@ export function GET(request:Request){
     }
     return json(await withVaultMember(ctx,session,async balance=>{
       const {address}=await readTreasuryConfig(ctx.db);
-      const [ledger,mining]=await Promise.all([royaltyLedger(ctx.db,address),miningStatus(runtime())]);
+      const [ledger,mining]=await Promise.all([royaltyLedger(ctx.db,address),configuredMiningStatus(ctx.db,runtime())]);
       return {...ledger,mining,tier:tierFor(balance)};
     }));
   });
