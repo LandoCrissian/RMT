@@ -186,6 +186,7 @@ test('known Cloudflare metadata is excluded and a sizing error yields counts wit
   assert.equal(unknown.sizingUnavailableAt,'schema_validation');
   assert.equal(unknown.fits,null);
   assert.equal(unknown.unknownApplicationTableCount,1);
+  assert.deepEqual(unknown.unrecognizedSchemaIdentifiers,['unknown_application_data']);
   await assert.rejects(base.captureDatabase(compatible),/Unexpected database schema/);
   catalog.exec('DROP TABLE wallet_claim_evidence');
   const missing=await base.assessDatabaseTransfer(compatible);

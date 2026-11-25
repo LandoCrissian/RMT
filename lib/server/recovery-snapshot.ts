@@ -128,15 +128,19 @@ export async function assessDatabaseTransfer(db:D1Database) {
     const present=new Set(catalog.map(row=>row.name));
     const tables=recoveryTables.filter(name=>present.has(name));
     const missingApplicationTables=recoveryTables.filter(name=>!present.has(name));
-    const unknownApplicationTableCount=[...present].filter(name=>!allowedTables.has(name)&&
-      !platformNames.some(platform=>platform.toLowerCase()===name.toLowerCase())).length;
+    const unknownApplicationTables=[...present].filter(name=>!allowedTables.has(name)&&
+      !platformNames.some(platform=>platform.toLowerCase()===name.toLowerCase()));
+    // Fixed-format owner-only schema diagnostics, never content, SQL or provider errors.
+    const unrecognizedSchemaIdentifiers=unknownApplicationTables.slice(0,12)
+      .filter(name=>/^[A-Za-z_][A-Za-z0-9_]{0,79}$/.test(name));
     const outputs=await db.batch<{n:number}>(tables.map(name=>db.prepare(
       `SELECT count(*) AS n FROM (SELECT 1 FROM ${ident(name)} LIMIT ${snapshotMaxRows+1})`,
     )));
     const counts=batchResults(outputs,tables.length).map(rows=>rows[0]?.n);
     if(counts.some(n=>!Number.isSafeInteger(n)||n===undefined||n<0||n>snapshotMaxRows+1)) throw new Error('Incomplete fallback count');
     return {...limits,measurement:'application_counts_only',sizingUnavailableAt:error.stage, fits:null,wireBytes:null,transferBudgetBytes:null,
-      expectedApplicationTableCount:recoveryTables.length,missingApplicationTables,unknownApplicationTableCount,
+      expectedApplicationTableCount:recoveryTables.length,missingApplicationTables,
+      unknownApplicationTableCount:unknownApplicationTables.length,unrecognizedSchemaIdentifiers,
       countsCapped:counts.some(n=>n>snapshotMaxRows),
       tables:tables.map((name,i)=>({name,rows:counts[i],wireBytes:null,largestRowBytes:null,countCapped:counts[i]>snapshotMaxRows}))};
   }
