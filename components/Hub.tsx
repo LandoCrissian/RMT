@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowDownToLine, ArrowLeft, ArrowRight, ArrowUpRight, Bookmark, Check, ChevronRight,
+  ArrowDownToLine, ArrowRight, ArrowUpRight, Bookmark, Check, ChevronRight,
   Compass, Gamepad2, Grid2X2, LayoutGrid, Library, ListFilter, Menu,
   Music2, Plus, Search, ShieldCheck, Terminal, Wrench, X, Copy, Share2, Layers3,
   UserRound, Cloud, LoaderCircle, RefreshCw, AlertCircle, List, ChevronLeft, ChevronDown, Megaphone, Radio,
@@ -30,6 +30,7 @@ import thumbnails from '@/lib/project-thumbnails.json';
 import dynamic from 'next/dynamic';
 import {enrichProject, isExperience} from '@/lib/project-enrichment';
 import {ShowcaseHero, ShowcaseExperiences} from './EnrichedShowcase';
+import {projectAccent} from '@/lib/showcase-artwork';
 import { FirebaseSessionBridge } from './FirebaseAccount';
 import {observeRmtSession} from '@/lib/firebase-client';
 import Account, { LibrarySyncStatus, signInHref } from './Account';
@@ -37,6 +38,7 @@ import { useProjectLibrary, type SessionStatus } from './use-project-library';
 import { DestinationDialog, type DestinationLink, LinkOptions, ManualCopyDialog } from './LinkOptions';
 import ProjectUpdates from './ProjectUpdates';
 import DiscoveryEntry from './DiscoveryEntry';
+import {UpcomingProjectEvents,ProjectMomentumRail} from './DiscoveryPulse';
 import ActivityFeed, {type View as ActivityView} from './ActivityFeed';
 import PublicProfilePage from './PublicProfilePage';
 import ProjectBuilders from './ProjectBuilders';
@@ -49,6 +51,7 @@ import './site-status.css';
 import './discovery.css';
 import './navigation.css';
 import './platform.css';
+import './project-art-direction.css';
 
 function WorkspaceLoading() {
   return <p className="workspace-loading" role="status"><LoaderCircle size={18} className="rmt-spin" /> Opening workspace…</p>;
@@ -93,7 +96,7 @@ function Cover({ project, className = '', thumbnail = false, priority = false }:
   const coverBackground = approvedCover ? undefined : project.coverBackground;
   const panoramic = !logo && (project.coverAspectRatio ?? 0) > 2.2;
   const complete = !!logo || project.coverFit === 'contain' || panoramic;
-  return <div className={'project-art art-' + (approvedCover ? 'owner-upload' : logo ? 'thumbnail' : project.slug) + (complete ? ' art-contained' : '') + (panoramic ? ' art-panoramic' : '') + (coverBackground ? ' art-branded' : '') + ' ' + className} style={{ '--accent': project.accent, '--art-background': coverBackground } as React.CSSProperties}>
+  return <div className={'project-art art-' + (approvedCover ? 'owner-upload' : logo ? 'thumbnail' : project.slug) + (complete ? ' art-contained' : '') + (panoramic ? ' art-panoramic' : '') + (coverBackground ? ' art-branded' : '') + ' ' + className} style={{ '--accent': projectAccent(project), '--art-background': coverBackground } as React.CSSProperties}>
     {source.startsWith('/') && !failed
       ? <><span className="art-ambient" aria-hidden="true" /><img className="art-foreground" src={source} alt={project.name + ' project artwork'} onError={() => setFailed(true)} loading={priority ? "eager" : "lazy"} fetchPriority={priority ? "high" : undefined} decoding="async" /></>
       : <span className="art-monogram">{project.initials}</span>}
@@ -438,7 +441,6 @@ function HubContent({ initialProjectId, initialProjects = [], initialCategories,
 
   const openProjectId = selected?.id;
   const standaloneShowcase = !!initialProjectId && !!openProjectId && !maintenance;
-  const ProjectHeading = standaloneShowcase ? 'h1' : 'h2';
   useEffect(() => {
     if (standaloneShowcase) {
       window.scrollTo({top: 0, behavior: "instant"});
@@ -535,7 +537,6 @@ function HubContent({ initialProjectId, initialProjects = [], initialCategories,
   const returnTo = selected ? projectUrl(selected) + (showcaseTab === 'updates' ? '#updates' : '') : section === 'member' && memberHandle ? '/u/' + encodeURIComponent(memberHandle) : path('/#' + (claimProject ? 'claim/' + encodeURIComponent(claimProject.id) : section));
   const enrichment = useMemo(() => selected ? enrichProject(selected) : null, [selected]);
   const enhancedLayout = Boolean(selected && enrichment && (selected.presentation || enrichment.hasVerifiedEvidence || selected.source === 'community' || selected.contentOrigin));
-  const enrichedHero = enhancedLayout && (selected?.presentation?.hero || selected?.cover || '').startsWith('/');
   const aboutCopy = enhancedLayout ? enrichment?.shortDescription : selected?.description;
   const uniqueLinks = enrichment?.destinations ?? [];
   const selectedExperiences = uniqueLinks.filter(isExperience);
@@ -568,17 +569,8 @@ function HubContent({ initialProjectId, initialProjects = [], initialCategories,
     focusDirectory();
   }
 
-  const showcase = selected && enrichment && !maintenance && <div className={'detail-inner' + (enhancedLayout ? ' enriched-project' : '')} onClickCapture={event=>{const anchor=(event.target as Element).closest<HTMLAnchorElement>('a[href]');if(anchor&&selected&&!session.isAdmin&&!maintenance){try{const target=new URL(anchor.href);if(target.origin!==window.location.origin && target.protocol==='https:' && !anchor.closest('.showcase-share-actions'))recordSiteMetric('outbound',selected.id,target.hostname);}catch{}}}} style={{ '--project-accent': enrichment.accent } as React.CSSProperties}>
-        {enrichedHero ? <ShowcaseHero project={selected} enrichment={enrichment} experiences={selectedExperiences} logo={<ProjectLogo project={selected}/>} onBack={closeProject} standalone={standaloneShowcase}/> : <div className="detail-cover showcase-cover">
-          <Cover project={selected} priority />
-          <div className="detail-cover-shade" />
-          <div className="showcase-toolbar"><a href={path('/')} onClick={event => followPublicLink(event, closeProject)} className="showcase-back"><ArrowLeft size={15} /> {t("Back to RMT")}</a></div>
-          <div className="showcase-title">
-            <div className="showcase-badges">{selected.id === 'lammbs' && <span>{t("RMT creator project")}</span>}<span className="showcase-category"><Compass size={13} />{t(projectCategoryLabels(selected)[0])}</span>{selected.stage && <span>{t(stageLabel(selected.stage))}</span>}</div>
-            <ProjectHeading id="project-title" tabIndex={-1}><ProjectLogo project={selected} />{selected.name}</ProjectHeading>
-            {selected.tagline && selected.tagline !== aboutCopy && <p lang={language==='es'&&!translatedProjectCopy(selected,'tagline')?'en':undefined}>{projectCopy(selected,'tagline',language)}</p>}
-          </div>
-        </div>}
+  const showcase = selected && enrichment && !maintenance && <div className={'detail-inner' + (enhancedLayout ? ' enriched-project' : '')} onClickCapture={event=>{const anchor=(event.target as Element).closest<HTMLAnchorElement>('a[href]');if(anchor&&selected&&!session.isAdmin&&!maintenance){try{const target=new URL(anchor.href);if(target.origin!==window.location.origin && target.protocol==='https:' && !anchor.closest('.showcase-share-actions'))recordSiteMetric('outbound',selected.id,target.hostname);}catch{}}}} style={{ '--project-accent': projectAccent(selected) } as React.CSSProperties}>
+        <ShowcaseHero project={selected} enrichment={enrichment} experiences={selectedExperiences} logo={<ProjectLogo project={selected}/>} onBack={closeProject} standalone={standaloneShowcase}/>
         <div className="detail-body showcase-body">
           {selected.classification && selected.classification.secondary.length > 0 && <ul className="showcase-secondary-categories" aria-label={t("Additional project categories")}>{projectCategoryLabels(selected).slice(1).map(label => <li key={label}>{t(label)}</li>)}</ul>}
           <div className="showcase-actionbar">
@@ -589,6 +581,7 @@ function HubContent({ initialProjectId, initialProjects = [], initialCategories,
             <button className="button button-outline showcase-share" onClick={() => void shareProject(selected)}><Share2 size={16} /><span>{t("Share")}</span></button>
           </div>
 
+          <UpcomingProjectEvents projects={[selected]} compact/>
           <ProjectFollow key={JSON.stringify([selected.id,followAccount])} id={selected.id} account={followAccount} canSignIn={sessionStatus==='ready'&&!session.authenticated} signIn={signInHref(projectUrl(selected))}/>
           <div className="showcase-columns">
             <div className="showcase-main">
@@ -681,6 +674,7 @@ function HubContent({ initialProjectId, initialProjects = [], initialCategories,
               <button className="arrivals-more" onClick={browseNewest}>{t("Browse newest additions")} <ArrowRight size={14} /></button>
             </aside>
           </section>}
+          {section === 'discover' && !hasSearch && activeCategories.length === 0 && <><UpcomingProjectEvents projects={projects}/><ProjectMomentumRail projects={projects}/></>}
           {PUBLIC_SPONSORSHIPS_ENABLED && section === 'discover' && !hasSearch && activeCategories.length === 0 && <SponsoredPlacements/>}
           {section === 'discover' && !hasSearch && <DiscoveryEntry key={followAccount ?? 'visitor'} account={followAccount} onActivity={()=>go('activity')}/>}
           {section === 'discover' && !hasSearch && activeCategories.length === 0 && <section className="quick-return" aria-label={t("Your saved projects")}><span className="quick-return-label"><Bookmark size={16} />{t("Your shortcuts")}</span><div className="quick-return-projects">{savedProjects.slice(0, 4).map(project => <button key={project.id} onClick={() => openProject(project)} aria-haspopup="dialog">{project.name}<ArrowUpRight size={12} /></button>)}{!savedProjects.length && <span>{t("Save a project to keep it one tap away.")}</span>}</div><button className="quick-return-library" onClick={() => go('library')}>{t("My library")} <ArrowRight size={14} /></button></section>}
@@ -704,7 +698,7 @@ function HubContent({ initialProjectId, initialProjects = [], initialCategories,
             </div>
             {hasSearch && (section !== 'library' || library.status === 'ready') && <div className="search-feedback"><div role="status" aria-live="polite" aria-atomic="true"><p><strong>{page.total} {t(page.total === 1 ? 'result' : 'results')}</strong> {t('for')} “{query.trim()}” {t('in')} <strong>{searchScope}</strong>.</p>{matchesOutsideScope > 0 && <span>{matchesOutsideScope} more {matchesOutsideScope === 1 ? 'match is' : 'matches are'} outside this view.</span>}</div>{isSearchScoped && page.total > 0 && <button type="button" onClick={searchAllProjects}>{t("Search all projects")} <ArrowRight size={14} /></button>}</div>}
             {catalogError && <p className="inline-notice" role="status">The directory could not be loaded. Your saved projects are unchanged. <button className='text-link' onClick={()=>void refreshCatalog()}>{t("Try again")}</button></p>}
-            {section === 'library' && library.status !== 'ready' ? null : page.total ? <><div className={'project-grid browse-grid' + (directoryView === 'list' ? ' browse-list' : '')} data-view={directoryView}>{page.items.map(project => <article className="project-card browse-card" data-metric-project={section==='discover'?project.id:undefined} key={project.id}>
+            {section === 'library' && library.status !== 'ready' ? null : page.total ? <><div className={'project-grid browse-grid' + (directoryView === 'list' ? ' browse-list' : '')} data-view={directoryView}>{page.items.map(project => <article className="project-card browse-card" style={{'--card-accent':projectAccent(project)} as React.CSSProperties} data-metric-project={section==='discover'?project.id:undefined} key={project.id}>
               <div className="project-image-button"><Cover project={project} className="directory-art" thumbnail={directoryView === 'list'} /></div>
               <div className="project-card-body"><div className="browse-card-kicker"><span>{t(projectCategoryLabels(project)[0])}</span>{project.stage && project.stage !== 'live' && <span>{t(stageLabel(project.stage))}</span>}</div><div className="project-card-heading"><div className="project-name-button"><h3><a className="project-card-trigger" href={projectUrl(project)} onClick={event => followPublicLink(event, () => {if(section==='discover'&&sessionStatus==='ready'&&!session.isAdmin&&!maintenance)recordSiteMetric('discovery_click',project.id);openProject(project);})} aria-label={t('Explore') + ' ' + project.name}>{project.name}</a></h3></div></div><p lang={language==='es'&&!translatedProjectCopy(project,'tagline')?'en':undefined}>{projectCopy(project,'tagline',language)}</p><div className="project-card-footer"><span className="project-card-explore" aria-hidden="true">{t("Explore")} <ArrowUpRight size={13} /></span><span className="browse-destinations">{destinationCount(project)} {t("links")}</span><button type="button" className={'save-button ' + (saved.includes(project.id) ? 'saved' : '')} aria-label={(saved.includes(project.id) ? 'Remove ' : 'Save ') + project.name + (saved.includes(project.id) ? ' from library' : ' to library')} aria-pressed={saved.includes(project.id)} disabled={!library.canSave} onClick={() => void toggleSave(project)}><Bookmark size={17} fill={saved.includes(project.id) ? 'currentColor' : 'none'} /></button></div></div>
             </article>)}</div><div className="browse-pagination"><p>{t(page.total > 8 ? 'A little at a time. There’s more to discover.' : 'You’re all caught up in this view.')}</p>{page.pageCount > 1 && <nav className="pagination-controls" aria-label={t("Project pages")}><button className="pagination-direction" disabled={page.page === 1} onClick={() => changePage(page.page - 1)} aria-label={t("Previous project page")}><ChevronLeft size={17} /><span>{t("Previous")}</span></button><span className="mobile-page-summary">{page.page} / {page.pageCount}</span><div className="page-numbers">{pageNumbers.map((number, index) => <span className="page-slot" key={number}>{index > 0 && number - pageNumbers[index - 1] > 1 && <span className="page-ellipsis" aria-hidden="true">…</span>}<button className={number === page.page ? 'page-active' : ''} aria-current={number === page.page ? 'page' : undefined} aria-label={'Project page ' + number} onClick={() => changePage(number)}>{number}</button></span>)}</div><button className="pagination-direction" disabled={page.page === page.pageCount} onClick={() => changePage(page.page + 1)} aria-label={t("Next project page")}><span>{t("Next")}</span><ChevronRight size={17} /></button></nav>}</div></> : <div className="empty-state"><div className="empty-state-icon">{section === 'library' ? <Library size={29} /> : section === 'music' ? <Music2 size={29} /> : <Search size={29} />}</div><h3>{hasSearch ? (matchesOutsideScope > 0 ? 'There’s more beyond this view.' : 'No projects found.') : section === 'library' ? 'Your next favorite belongs here.' : 'The first spot could be yours.'}</h3><p>{hasSearch ? (matchesOutsideScope > 0 ? 'Your search matches projects elsewhere in the directory. Open all projects to see them without changing your search.' : isSearchScoped ? 'Try a shorter name, or search all projects to look beyond your current filters.' : 'Try a project name, part of a name, a game, or a website.') : section === 'library' ? (library.isCloud ? 'Tap the bookmark on any project to save it to your account. Your favorites will be ready here on any device.' : 'Tap the bookmark on any project to keep it here. Sign in to take your library to another device.') : 'We’re opening this part of the directory to builders. Have an experience people should discover?'}</p><button className="button button-lime" onClick={() => hasSearch ? (isSearchScoped ? searchAllProjects() : setQuery('')) : go(section === 'library' ? 'discover' : 'studio')}>{hasSearch ? (isSearchScoped ? 'Search all projects' : 'Clear search') : section === 'library' ? 'Find a project' : 'Submit your project'}<ArrowRight size={16} /></button></div>}

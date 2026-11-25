@@ -1,0 +1,66 @@
+/* One showcase composition across scenic banners, wordmarks and original cover art. */
+.project-hero {
+  position:relative; isolation:isolate; overflow:hidden; display:grid;
+  grid-template-rows:auto minmax(0,1fr); align-items:end; min-height:clamp(300px,42vw,495px);
+  background:radial-gradient(ellipse at 70% 30%,color-mix(in srgb,var(--project-accent) 28%,#161b20),#101419 77%);
+  color:#f7faf6; border-bottom:1px solid color-mix(in srgb,var(--project-accent) 27%,#353a3f);
+}
+.project-hero-art,.project-hero-shade {position:absolute; inset:0; z-index:-1; pointer-events:none}
+.project-hero-image,.project-hero-ambient {position:absolute; display:block; width:100%; height:100%; inset:0}
+.project-hero-image {object-fit:cover; object-position:50% 38%}
+.project-hero-shade {background:linear-gradient(0deg,#101419 0%,#101419e8 13%,#0d12166b 47%,transparent 76%),linear-gradient(90deg,#090d1369,transparent 74%),linear-gradient(180deg,#080b11a6,transparent 28%)}
+.project-hero-toolbar {grid-row:1; display:flex; justify-content:space-between; gap:12px; align-items:center; padding:clamp(12px,2vw,24px) clamp(17px,4vw,44px)}
+.project-hero-toolbar>a {min-height:44px;color:#f6f8f3;background:#10151de0;border:1px solid #c5d1cb42}
+.project-hero-toolbar>span {display:inline-flex;align-items:center;gap:6px;border:1px solid #ffffff35;border-radius:7px;background:#10151de0;padding:7px 9px;font-size:11px;color:#e1e9e1}
+.project-hero-toolbar>span svg {color:var(--project-accent)}
+.project-hero-heading {grid-row:2;align-self:end;min-width:0;padding:18px clamp(17px,4vw,44px) clamp(22px,4vw,40px)}
+.project-hero-heading .enriched-meta {color:color-mix(in srgb,var(--project-accent) 64%,white)}
+.project-hero-heading .enriched-meta>span {padding:4px 7px;border:1px solid #ffffff24;background:#11171dcc;border-radius:5px}
+.project-hero-heading .approved-project-logo {--hero-line:#ffffff38; margin:0}
+.project-hero-heading :is(h1,h2) {font-size:clamp(2.05rem,5.7vw,4.3rem);font-weight:760;line-height:1.02;letter-spacing:-.05em;margin:10px 0 0;overflow-wrap:anywhere;text-wrap:balance;text-shadow:0 2px 18px #0009}
+.project-hero-heading :is(h1,h2):focus {outline:none}
+.project-hero-heading>p {max-width:42rem;color:#e2e8e3;font-size:clamp(.82rem,1.6vw,1.04rem);margin:8px 0 0;line-height:1.55;text-shadow:0 1px 12px #000}
+.project-hero-preserve .project-hero-ambient {object-fit:cover;filter:blur(28px) saturate(.9);opacity:.58;transform:scale(1.12)}
+.project-hero-preserve .project-hero-image {inset:36px 4% 19px 40%;width:56%;height:calc(100% - 55px);object-fit:contain;object-position:center}
+.project-hero-preserve .project-hero-shade {background:linear-gradient(0deg,#101419 0%,#101419bb 18%,transparent 61%),linear-gradient(90deg,#0c1118f5,#0e141ac7 29%,transparent 76%),linear-gradient(180deg,#090d128f,transparent 27%)}
+.project-hero-gallery .project-hero-image {height:19%;inset:18% 6% auto 47%;width:47%}
+.project-hero-specimen {position:absolute;width:48%;height:59%;right:5%;top:36%;object-fit:contain}
+.project-hero-none {min-height:225px}
+.showcase-dialog .project-hero-toolbar {padding-right:68px}
+@media(max-width:700px) {
+  .project-hero {min-height:clamp(320px,91vw,440px)}
+  .project-hero-image {object-position:53% 33%}
+  .project-hero-preserve .project-hero-image {inset:52px 7% auto;width:86%;height:calc(100% - 150px)}
+  .project-hero-preserve .project-hero-shade {background:linear-gradient(0deg,#101419 0%,#101419d9 14%,transparent 51%),linear-gradient(180deg,#090d1292,transparent 31%)}
+  .project-hero-gallery .project-hero-image {width:86%;height:13%;inset:17% 7% auto}
+  .project-hero-specimen {width:86%;height:43%;right:7%;top:30%}
+  .project-hero-none {min-height:210px}
+}
+@media(max-width:365px) {
+  .project-hero-toolbar>span {font-size:9px;gap:4px;padding:6px}
+}
+
+/* Project color belongs to the entire tile, not just the thumbnail. */
+.hub .browse-card {
+  --card-border:color-mix(in srgb,var(--card-accent) 29%,#333a42);
+  border-color:var(--card-border);
+  background:linear-gradient(152deg,color-mix(in srgb,var(--card-accent) 13%,#171d23),#161c22 76%);
+}
+.hub .browse-card:is(:hover,:focus-within){border-color:color-mix(in srgb,var(--card-accent) 67%,#343c45);background:linear-gradient(152deg,color-mix(in srgb,var(--card-accent) 20%,#171d23),#181e24 76%)}
+.hub .browse-card .project-image-button {border-color:var(--card-border)}
+.hub .browse-card .project-art.art-contained .art-ambient {
+  background:radial-gradient(ellipse at 52% 42%,color-mix(in srgb,var(--card-accent) 32%,var(--art-background,#232b2f)),color-mix(in srgb,var(--card-accent) 13%,#131820) 89%);
+}
+.hub .browse-card .browse-card-kicker,.hub .browse-card .project-card-explore,
+.hub .browse-card .browse-destinations {color:color-mix(in srgb,var(--card-accent) 62%,#ced7de)}
+.hub .browse-card .project-card-body>p {color:#bec8ce}
+.hub .browse-card .project-card-footer {border-top-color:color-mix(in srgb,var(--card-accent) 16%,transparent)}
+.hub .browse-list .project-card-footer {border-top:0}
+@media (forced-colors: active) {
+  .project-hero-heading .enriched-meta>span,.hub .browse-card {border:1px solid CanvasText}
+}
+@media(min-width:701px){
+  .project-hero-preserve .project-hero-heading{max-width:62%}
+  .project-hero-preserve .project-hero-heading :is(h1,h2){font-size:clamp(2.1rem,4.6vw,3.65rem)}
+  .project-hero-preserve .project-hero-image{mask-image:radial-gradient(ellipse at 56% 49%,#000 48%,#000d 69%,transparent 94%)}
+}

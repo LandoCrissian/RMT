@@ -1,5 +1,6 @@
 import type {Project} from '@/lib/catalog';
 import {reminderDue} from '@/lib/calendar';
+import {editorialCalendar,editorialEvents} from '@/lib/editorial-events';
 import type {CalendarType,CalendarEvent,EventFields} from '@/lib/calendar';
 import {InputError} from '@/lib/submission-validation';
 import {catalog,findPublicProject} from './repository';
@@ -37,7 +38,11 @@ function projectEvent(row:Row,p:Project,privateView=false):CalendarEvent{
 }
 export async function publicEvent(db:D1Database,id:string){
   const row=await db.prepare('SELECT * FROM calendar_events WHERE id=? AND '+publicRows).bind(id).first<Row>();
-  if(!row)throw new InputError('Event not found.',404);return projectEvent(row,await findPublicProject(db,row.project_id));
+  if(row)return projectEvent(row,await findPublicProject(db,row.project_id));
+  const entry=editorialEvents.find(event=>event.id===id);
+  if(!entry || await db.prepare('SELECT 1 FROM calendar_events WHERE id=?').bind(id).first())throw new InputError('Event not found.',404);
+  const [editorial]=editorialCalendar([await findPublicProject(db,entry.projectId)]);
+  return editorial;
 }
 export async function discoveryEvents(db:D1Database,projects:Project[],reminderUser:string|null,now=Date.now()){
   if(!projects.length)return [];
@@ -48,13 +53,18 @@ export async function discoveryEvents(db:D1Database,projects:Project[],reminderU
     FROM calendar_events WHERE project_id IN(SELECT value FROM json_each(?)) AND ${publicRows}
     AND status<>'cancelled' AND json_extract(published,'$.startsAt')>=?${savedReminder}
     ORDER BY startsAt,id LIMIT 3`).bind(...values).all<{id:string;project_id:string;title:string;startsAt:number}>();
-  return rows.results.filter(e=>!reminderUser||reminderDue({status:'published',startsAt:e.startsAt},now))
+  const stored=rows.results.filter(e=>!reminderUser||reminderDue({status:'published',startsAt:e.startsAt},now))
     .map(e=>({id:e.id,title:e.title,projectName:names.get(e.project_id)!,startsAt:e.startsAt}));
+  if(reminderUser)return stored;
+  return [...stored,...editorialCalendar(projects,now).filter(e=>!stored.some(row=>row.id===e.id || (row.projectName===e.projectName && row.startsAt===e.startsAt)))]
+    .sort((a,b)=>a.startsAt-b.startsAt||a.id.localeCompare(b.id)).slice(0,3);
 }
 export async function agenda(db:D1Database){
   const [directory,rows,eventTypes]=await Promise.all([catalog(db),db.prepare('SELECT * FROM calendar_events WHERE '+publicRows+" ORDER BY json_extract(published,'$.startsAt'),id").all<Row>(),types(db)]);
   const projects=new Map(directory.projects.map(p=>[p.id,p]));
-  return {events:rows.results.flatMap(r=>projects.has(r.project_id)?[projectEvent(r,projects.get(r.project_id)!)]:[]),types:eventTypes,categories:directory.categories,projects:directory.projects.map(({id,name})=>({id,name}))};
+  const stored=rows.results.flatMap(r=>projects.has(r.project_id)?[projectEvent(r,projects.get(r.project_id)!)]:[]);
+  const editorial=editorialCalendar(directory.projects).filter(e=>!stored.some(row=>row.id===e.id || (row.projectId===e.projectId && row.startsAt===e.startsAt)));
+  return {events:[...stored,...editorial].sort((a,b)=>a.startsAt-b.startsAt||a.id.localeCompare(b.id)),types:eventTypes,categories:directory.categories,projects:directory.projects.map(({id,name})=>({id,name}))};
 }
 export async function management(db:D1Database,projectId:string,user:string){
   if(!await db.prepare('SELECT 1 WHERE '+authorizedOwner).bind(projectId,user).first())throw new InputError('Project manager access required.',403);

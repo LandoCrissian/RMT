@@ -1,6 +1,7 @@
 import {usePublicLocale} from './PublicLocaleContext';
 import {ArrowLeft, ArrowUpRight, Layers3} from 'lucide-react';
-import type {ReactNode} from 'react';
+import {useState,type ReactNode} from 'react';
+import {showcaseArtwork} from '@/lib/showcase-artwork';
 import {projectCopy,translatedProjectCopy} from '@/lib/spanish-project-copy';
 import type {Project} from '@/lib/catalog';
 import {projectCategoryLabels} from '@/lib/project-search';
@@ -18,31 +19,30 @@ export function ShowcaseHero({project, enrichment, experiences, logo, onBack, st
 }) {
   const Heading = standalone ? 'h1' : 'h2';
   const {language,t,path}=usePublicLocale();
-  const cover = project.presentation?.hero || project.cover;
-  const illustrated = experiences.filter(link => link.image);
-  // A wordmark with a companion portrait needs a different canvas from a
-  // cinematic banner or a directory with several illustrated destinations.
-  const specimen = !project.presentation?.hero && (project.coverAspectRatio ?? 0) > 4 && illustrated.find(link => /gallery/i.test(link.type || ''));
-  const layout = specimen ? 'gallery' : illustrated.length > 1 ? 'atlas' : 'panorama';
+  const {image,mode}=showcaseArtwork(project);
+  const [failed,setFailed]=useState<string>();
+  const cover=image!==failed?image:undefined;
+  const specimen = cover && !project.presentation?.hero && (project.coverAspectRatio ?? 0) > 4
+    ? experiences.find(link=>link.image && /gallery/i.test(link.type || '')) : undefined;
   const chain = project.collections?.[0]?.chain;
-  return <header className={'enriched-hero enriched-' + layout}>
-    <div className="enriched-toolbar">
+  return <header className={'project-hero project-hero-'+(cover?mode:'none')+(specimen?' project-hero-gallery':'')}>
+    {cover && <div className="project-hero-art">
+      {mode==='preserve' && <img className="project-hero-ambient" src={cover} alt="" aria-hidden="true" decoding="async"/>}
+      <img className="project-hero-image" src={cover} alt={project.name+' project artwork'} loading="eager" fetchPriority="high" decoding="async" onError={()=>setFailed(cover)}/>
+      {specimen && <img className="project-hero-specimen" src={specimen.image} alt={specimen.alt||''} decoding="async"/>}
+    </div>}
+    <div className="project-hero-shade" aria-hidden="true"/>
+    <div className="project-hero-toolbar">
       <a href={path('/')} className="showcase-back" onClick={event => followPublicLink(event, onBack)}><ArrowLeft size={16}/> {t("Back to RMT")}</a>
       {chain && <span><Layers3 size={14}/>{chain}</span>}
     </div>
-    <div className="enriched-hero-grid">
-      <div className="enriched-heading">
-        <div className="enriched-meta">{logo}<span>{project.classification ? t(projectCategoryLabels(project)[0]) : t(enrichment.categoryLabel || project.category)}</span>
+    <div className="project-hero-heading">
+      <div className="enriched-meta">{logo}<span>{project.classification ? t(projectCategoryLabels(project)[0]) : t(enrichment.categoryLabel || project.category)}</span>
           {project.id === 'lammbs' && <span>{t("RMT creator project")}</span>}
           {project.stage && <span>{t(stageLabel(project.stage))}</span>}
-        </div>
-        <Heading id="project-title" tabIndex={-1}>{project.name}</Heading>
-        {project.tagline && project.tagline !== enrichment.shortDescription && <p lang={language==='es'&&!translatedProjectCopy(project,'tagline')?'en':undefined}>{projectCopy(project,'tagline',language)}</p>}
       </div>
-      <div className="enriched-key-art">
-        <img className="enriched-banner" src={cover} alt={project.name + ' project artwork'} loading="eager" fetchPriority="high" decoding="async"/>
-        {specimen && <img className="enriched-specimen" src={specimen.image} alt={specimen.alt || ''} decoding="async"/>}
-      </div>
+      <Heading id="project-title" tabIndex={-1}>{project.name}</Heading>
+      {project.tagline && project.tagline !== enrichment.shortDescription && <p lang={language==='es'&&!translatedProjectCopy(project,'tagline')?'en':undefined}>{projectCopy(project,'tagline',language)}</p>}
     </div>
   </header>;
 }

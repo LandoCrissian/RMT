@@ -19,7 +19,7 @@ export function publicPageAlternates(page: PublicSurface, language: PublicLangua
 export function publicRouteLanguage(pathname: string): PublicLanguage {
   let path: string;
   try {path = decodeURIComponent(pathname).replace(/\/$/, '') || '/';} catch {return 'en';}
-  return Object.values(localizedPublicPaths).some(pair => pair.es === path) || /^\/es\/projects\/[A-Za-z0-9_-]+$/.test(path) ? 'es' : 'en';
+  return Object.values(localizedPublicPaths).some(pair => pair.es === path) || /^\/es\/(?:projects|events)\/[A-Za-z0-9_-]+$/.test(path) ? 'es' : 'en';
 }
 
 /** Browser language only suggests an available translation. It never changes the route. */
@@ -42,8 +42,8 @@ export function localizedPath(url: string, language: PublicLanguage): string {
   if (path === '/' || path === '/es') return localizedPublicPaths.directory[language] + tail;
   if (path === '/guide' || path === '/es/guia') return localizedPublicPaths.guide[language] + tail;
   if (path === '/calendar' || path === '/es/calendar') return localizedPublicPaths.calendar[language] + tail;
-  const project = path.match(/^\/(?:es\/)?projects\/([A-Za-z0-9_%.-]+)\/?$/);
-  return project ? (language === 'es' ? '/es' : '') + '/projects/' + project[1] + tail : url;
+  const project = path.match(/^\/(?:es\/)?(projects|events)\/([A-Za-z0-9_%.-]+)\/?$/);
+  return project ? (language === 'es' ? '/es' : '') + '/' + project[1] + '/' + project[2] + tail : url;
 }
 export function projectAlternates(slug: string, language: PublicLanguage) {
   const en = origin + '/projects/' + encodeURIComponent(slug);
