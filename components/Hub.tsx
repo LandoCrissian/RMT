@@ -53,7 +53,8 @@ import './navigation.css';
 import './platform.css';
 import './project-art-direction.css';
 import './mobile-refinement.css';
-import DiscoveryWidgets from './DiscoveryWidgets';
+import DiscoveryWidgets, {useDiscoveryWidgetOrder} from './DiscoveryWidgets';
+import DiscoveryCarousel from './DiscoveryCarousel';
 import {parseDensity,directoryPageSize,pageForItem,type DirectoryDensity} from '@/lib/mobile-discovery';
 
 function WorkspaceLoading() {
@@ -573,6 +574,7 @@ function HubContent({ initialNow,initialProjectId, initialProjects = [], initial
   },[isDirectory]);
   const featuredProjects = orderedSpotlights(projects);
   const discoveryLanding=section==='discover'&&!hasSearch&&!activeCategories.length;
+  const discoveryWidgets=useDiscoveryWidgetOrder();
   const publicPaused=maintenance&&!['account','control'].includes(section);
   useEffect(()=>{if(section==='control')setControlOpened(true);},[section]);
   const visibleCardIds=page.items.map(project=>project.id).join('|');
@@ -727,6 +729,17 @@ function HubContent({ initialNow,initialProjectId, initialProjects = [], initial
         {section==='claim'&&!site.settings.claimsOpen&&<p className='site-intake-notice'>New ownership claims are temporarily paused. Your existing claim remains saved.</p>}
         {standaloneShowcase ? <article className="standalone-showcase" aria-labelledby="project-title">{showcase}</article> : publicPaused?<section className='site-pause'><Wrench size={34}/><h1>A little work behind the scenes.</h1><p>{site.settings.maintenance.message}</p><div className='site-pause-actions'><button className='button button-lime' onClick={()=>{void site.refresh();void refreshCatalog();}}>{t("Check again")} <RefreshCw size={16}/></button><button className='button button-outline' onClick={()=>go('account')}>{t("My account")} <UserRound size={16}/></button></div></section>:isDirectory ? <>
           {!hasSearch && <div className="page-heading"><div><div className="eyebrow">{t(heading.eyebrow)}</div><h1>{t(heading.title)}</h1><p>{t(heading.description)}</p></div><button className="directory-jump" onClick={focusDirectory}>{t("Browse projects")} <span>{page.total}</span><ArrowRight size={15} /></button></div>}
+          {discoveryLanding&&<div className="fresh-discovery" aria-label={t('What’s new on RMT')}>
+            {discoveryWidgets.primary.map(item=>item==='arrivals'
+              ?<DiscoveryCarousel key={item} kind="arrivals" title={t("New to RMT")}
+                action={<button className="fresh-see-all" type="button" onClick={browseNewest}>{t("See all")}<ArrowRight size={13}/></button>}
+                empty={<p className="discovery-shelf-note">{t("No recent additions yet.")}</p>}
+                slides={latest.map(project=>({id:project.id,content:<a className="fresh-card fresh-project" href={projectUrl(project)} aria-label={t('Explore')+' '+project.name} onClick={event=>followPublicLink(event,()=>openProject(project))}>
+                  <div className="fresh-art" aria-hidden="true"><Cover project={project}/></div>
+                  <span className="fresh-card-copy"><strong>{project.name}</strong><small>{t(projectCategoryLabels(project)[0])}</small></span><ArrowUpRight size={16} aria-hidden="true"/>
+                </a>}))}/>
+              :<UpcomingProjectEvents key={item} projects={projects} widget initialNow={initialNow}/>)}
+          </div>}
           {discoveryLanding&&featuredProjects.length>0&&<section className="mobile-refine-spotlight"><ProjectSpotlights projects={featuredProjects} saved={saved} canSave={library.canSave} onOpen={openProject} onSave={toggleSave}/></section>}
           {section === 'library' && <>
             {!hasSearch && <section className="library-home" aria-label={t("Your personal launchpad")}>
@@ -756,13 +769,7 @@ function HubContent({ initialNow,initialProjectId, initialProjects = [], initial
             </article>)}</div><div className="browse-pagination"><p>{t(page.pageCount > 1 ? 'A little at a time. There’s more to discover.' : 'You’re all caught up in this view.')}</p>{page.pageCount > 1 && <nav className="pagination-controls" aria-label={t("Project pages")}><button className="pagination-direction" disabled={page.page === 1} onClick={() => changePage(page.page - 1)} aria-label={t("Previous project page")}><ChevronLeft size={17} /><span>{t("Previous")}</span></button><span className="mobile-page-summary">{page.page} / {page.pageCount}</span><div className="page-numbers">{pageNumbers.map((number, index) => <span className="page-slot" key={number}>{index > 0 && number - pageNumbers[index - 1] > 1 && <span className="page-ellipsis" aria-hidden="true">…</span>}<button className={number === page.page ? 'page-active' : ''} aria-current={number === page.page ? 'page' : undefined} aria-label={t('Project page {page}').replace('{page}',String(number))} onClick={() => changePage(number)}>{number}</button></span>)}</div><button className="pagination-direction" disabled={page.page === page.pageCount} onClick={() => changePage(page.page + 1)} aria-label={t("Next project page")}><span>{t("Next")}</span><ChevronRight size={17} /></button></nav>}</div></> : <div className="empty-state"><div className="empty-state-icon">{section === 'library' ? <Library size={29} /> : section === 'music' ? <Music2 size={29} /> : <Search size={29} />}</div><h3>{hasSearch ? (matchesOutsideScope > 0 ? 'There’s more beyond this view.' : 'No projects found.') : section === 'library' ? 'Your next favorite belongs here.' : 'The first spot could be yours.'}</h3><p>{hasSearch ? (matchesOutsideScope > 0 ? 'Your search matches projects elsewhere in the directory. Open all projects to see them without changing your search.' : isSearchScoped ? 'Try a shorter name, or search all projects to look beyond your current filters.' : 'Try a project name, part of a name, a game, or a website.') : section === 'library' ? (library.isCloud ? 'Tap the bookmark on any project to save it to your account. Your favorites will be ready here on any device.' : 'Tap the bookmark on any project to keep it here. Sign in to take your library to another device.') : 'We’re opening this part of the directory to builders. Have an experience people should discover?'}</p><button className="button button-lime" onClick={() => hasSearch ? (isSearchScoped ? searchAllProjects() : setQuery('')) : go(section === 'library' ? 'discover' : 'studio')}>{hasSearch ? (isSearchScoped ? 'Search all projects' : 'Clear search') : section === 'library' ? 'Find a project' : 'Submit your project'}<ArrowRight size={16} /></button></div>}
           </section>
           {discoveryLanding && <>
-            <DiscoveryWidgets widgets={{
-              arrivals: <section className="arrivals-shelf" aria-labelledby="arrivals-title">
-                <div className="discovery-shelf-heading"><h3 id="arrivals-title">{t("New to RMT")}</h3><button type="button" onClick={browseNewest}>{t("See all")} <ArrowRight size={14}/></button></div>
-                <ul className="arrivals-art-rail">{latest.map(project=><li key={project.id}><a href={projectUrl(project)} aria-label={t('Explore')+' '+project.name} onClick={event=>followPublicLink(event,()=>openProject(project))}><div className="arrival-shelf-art" aria-hidden="true"><Cover project={project}/></div><span>{project.name}</span></a></li>)}</ul>
-                {!latest.length&&<p className="discovery-shelf-note">{t("No recent additions yet.")}</p>}
-              </section>,
-              calendar: <UpcomingProjectEvents projects={projects} widget initialNow={initialNow}/>,
+            <DiscoveryWidgets layout={discoveryWidgets} widgets={{
               library: <section className="saved-shelf" aria-labelledby="saved-shelf-title">
                 <div className="discovery-shelf-heading"><h3 id="saved-shelf-title">{t("Your shortcuts")}</h3><button type="button" onClick={()=>go('library')}>{t("My library")} <ArrowRight size={14}/></button></div>
                 {savedProjects.length?<ul className="saved-icon-rail">{savedProjects.slice(0,4).map(project=><li key={project.id}><a href={projectUrl(project)} aria-label={t('Explore')+' '+project.name} onClick={event=>followPublicLink(event,()=>openProject(project))}><div className="saved-project-icon" aria-hidden="true"><Cover project={project} thumbnail/></div><span>{project.name}</span></a></li>)}</ul>:<p className="discovery-shelf-note">{t("Save a project to keep it one tap away.")}</p>}
