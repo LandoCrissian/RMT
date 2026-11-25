@@ -30,20 +30,35 @@ export async function collectionEvents(pin:MarketPin,cut:number,key:string,read:
   throw new MarketSourceError('Market period exceeded the read budget');
 }
 
-export async function collectMarket(key:string,now:number,read:typeof fetch=fetch):Promise<MarketSnapshot>{
-  const cut=Math.floor(now/1000), result=await Promise.allSettled(approvedMarkets.map(async pin=>evaluateMarket(pin,await collectionEvents(pin,cut,key,read),cut)));
-  const valid=result.filter((v):v is PromiseFulfilledResult<MarketTrend|null>=>v.status==='fulfilled');
-  const failures:Record<string,number>={};
-  for(const row of result)if(row.status==='rejected'){
-    const code=row.reason instanceof MarketSourceError?row.reason.message:'network-or-body';
-    failures[code]=(failures[code]??0)+1;
-  }
-  // Never rank a subset after an outage or truncated response.
-  return {asOf:now,source:marketSource,tracked:approvedMarkets.length,covered:valid.length,
-    trends:valid.length===approvedMarkets.length?valid.flatMap(x=>x.value?[x.value]:[]).sort((a,b)=>b.sales-a.sales||b.volumeEth-a.volumeEth||a.projectId.localeCompare(b.projectId)):[],failures};
+export async function collectMarket(key:string,now:number,read:typeof fetch=fetch,spacingMs=300):Promise<MarketSnapshot>{
+  const cut=Math.floor(now/1000), successful:(MarketTrend|null)[]=[],failures:Record<string,number>={};
+  let index=0,nextStart=0,limited=false;
+  const paced:typeof fetch=async(input,init)=>{
+    const at=Math.max(Date.now(),nextStart);
+    nextStart=at+spacingMs;
+    if(at>Date.now())await new Promise(resolve=>setTimeout(resolve,at-Date.now()));
+    if(limited)throw new MarketSourceError('rate-limit-hold');
+    const response=await read(input,init);
+    if(response.status===429)limited=true;
+    return response;
+  };
+  // Limit concurrent connections and stagger every request, including pagination.
+  // A rate-limit response stops new calls for this refresh without switching keys.
+  await Promise.all(Array.from({length:4},async()=>{
+    for(;;){
+      const pin=approvedMarkets[index++];
+      if(!pin)return;
+      try{successful.push(evaluateMarket(pin,await collectionEvents(pin,cut,key,paced),cut));}
+      catch(error){const code=error instanceof MarketSourceError?error.message:'network-or-body';failures[code]=(failures[code]??0)+1;}
+    }
+  }));
+  return {asOf:now,source:marketSource,tracked:approvedMarkets.length,covered:successful.length,
+    trends:successful.length===approvedMarkets.length?successful.flatMap(x=>x?[x]:[]).sort((a,b)=>b.sales-a.sales||b.volumeEth-a.volumeEth||a.projectId.localeCompare(b.projectId)):[],failures};
 }
 const coverageKey='manual-v2:'+approvedMarkets.map(p=>p.slug+':'+p.contract).join(',');
-type Cache={attempt:number;coverageKey?:string;snapshot?:MarketSnapshot};
+type Cache={attempt:number;coverageKey?:string;snapshot?:MarketSnapshot;lastVerified?:MarketSnapshot};
+const complete=(s:MarketSnapshot|undefined,now:number):s is MarketSnapshot=>!!s&&
+  s.asOf<=now&&now-s.asOf<=maxMarketSnapshotAge&&s.tracked===approvedMarkets.length&&s.tracked===s.covered;
 export async function refreshMarket(bucket:R2Bucket|undefined,key:string|undefined,now=Date.now(),rotationKey?:string){
   if(!bucket||!key||!/^[A-Za-z0-9_-]{12,256}$/.test(key))return {status:'not-configured' as const};
   const current=await bucket.get(snapshotKey),previous=current?await current.json<Cache>():{attempt:0};
@@ -51,10 +66,11 @@ export async function refreshMarket(bucket:R2Bucket|undefined,key:string|undefin
     const s=previous.snapshot,fresh=s&&s.asOf<=now&&now-s.asOf<=maxMarketSnapshotAge;
     return {status:'recent' as const,covered:fresh?s.covered:0,tracked:approvedMarkets.length,eligible:fresh?s.trends.length:0};
   }
-  const lock=await bucket.put(snapshotKey,JSON.stringify({attempt:now,coverageKey,snapshot:previous.snapshot}),{onlyIf:current?{etagMatches:current.etag}:{etagDoesNotMatch:'*'}});
+  const lastVerified=previous.coverageKey===coverageKey?(complete(previous.snapshot,now)?previous.snapshot:previous.lastVerified):undefined;
+  const lock=await bucket.put(snapshotKey,JSON.stringify({attempt:now,coverageKey,snapshot:previous.snapshot,lastVerified}),{onlyIf:current?{etagMatches:current.etag}:{etagDoesNotMatch:'*'}});
   if(!lock)return {status:'recent' as const};
   const {snapshot,rotation}=await collectWithOpenSeaRotation(bucket,key,rotationKey,now,token=>collectMarket(token,now));
-  const saved=await bucket.put(snapshotKey,JSON.stringify({attempt:now,coverageKey,snapshot}),{onlyIf:{etagMatches:lock.etag}});
+  const saved=await bucket.put(snapshotKey,JSON.stringify({attempt:now,coverageKey,snapshot,lastVerified:snapshot.covered===snapshot.tracked?undefined:lastVerified}),{onlyIf:{etagMatches:lock.etag}});
   if(saved&&rotation?.status==='rotated'){
     console.info('RMT OpenSea credential replacement verified',{expiresAt:rotation.expiresAt,covered:snapshot.covered,tracked:snapshot.tracked});
   }
@@ -63,6 +79,6 @@ export async function refreshMarket(bucket:R2Bucket|undefined,key:string|undefin
 export async function readMarket(bucket:R2Bucket|undefined,now=Date.now()){
   const object=await bucket?.get(snapshotKey);
   if(!object)return null;
-  const {snapshot}=await object.json<Cache>();
-  return snapshot&&snapshot.asOf<=now&&now-snapshot.asOf<=maxMarketSnapshotAge&&snapshot.tracked===approvedMarkets.length&&snapshot.tracked===snapshot.covered?snapshot:null;
+  const {snapshot,lastVerified,coverageKey:storedKey}=await object.json<Cache>();
+  return complete(snapshot,now)?snapshot:storedKey===coverageKey&&complete(lastVerified,now)?lastVerified:null;
 }

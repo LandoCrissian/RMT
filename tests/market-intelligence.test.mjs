@@ -53,12 +53,12 @@ test('bounded GET requests cover each collection, and a partial response suppres
     assert.equal(url.origin,'https://api.opensea.io');assert.equal(options.method,undefined);assert.equal(options.redirect,'manual');
     assert.equal(options.headers['x-api-key'],key);assert.equal(url.searchParams.get('before'),String(cut));
     const col=approvedMarkets.find(p=>url.pathname.endsWith(p.slug));assert.ok(col);
-    if(down&&col===pin)return Response.json({}, {status:429});
+    if(down&&col===pin)return Response.json({}, {status:503});
     return Response.json({asset_events:col===pin?batch():[],next:null});
   };
-  const full=await collectMarket(key,cut*1000,get);
+  const full=await collectMarket(key,cut*1000,get,0);
   assert.equal(full.covered,approvedMarkets.length);assert.equal(full.trends.length,1);
-  down=true;const fallback=await collectMarket(key,cut*1000,get);
+  down=true;const fallback=await collectMarket(key,cut*1000,get,0);
   assert.equal(fallback.covered,approvedMarkets.length-1);assert.deepEqual(fallback.trends,[]);
   await assert.rejects(collectionEvents(pin,cut,key,async()=>Response.json({asset_events:[],next:'repeat'})),/cursor/);
   await assert.rejects(collectionEvents(pin,cut,key,async()=>Response.json({asset_events:[]})),/Unknown/);
@@ -97,4 +97,15 @@ test('refresh locking preserves the read budget and reports coverage on recent f
  assert.equal((await refreshMarket(bucket,key,cut*1000+2000)).covered,0,'a recent failed attempt is not successful coverage');
  stored.snapshot.covered=approvedMarkets.length;stored.snapshot.asOf-=api.maxMarketSnapshotAge+1;
  assert.equal((await refreshMarket(bucket,key,cut*1000+3000)).covered,0,'old data cannot make an attempted refresh healthy');
+});
+
+test('market collection caps concurrency and stops starting requests after rate limiting',async()=>{
+ let concurrent=0,peak=0,requests=0;
+ const report=await collectMarket(key,cut*1000,async()=>{
+  requests++;concurrent++;peak=Math.max(peak,concurrent);
+  await new Promise(resolve=>setTimeout(resolve,8));concurrent--;
+  return Response.json({}, {status:429});
+ },2);
+ assert.ok(peak<=4);assert.ok(requests<=4);assert.ok(report.failures['http-429']>=1);
+ assert.equal(report.covered,0);assert.deepEqual(report.trends,[]);
 });
