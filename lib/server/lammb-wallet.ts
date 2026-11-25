@@ -83,7 +83,7 @@ export async function confirmVaultWallet(ctx:Context,challengeId:unknown,signatu
   return {result,session};
 }
 
-export async function withVaultMember<T>(ctx:Context,session:string,load:()=>Promise<T>){
+export async function withVaultMember<T>(ctx:Context,session:string,load:(balance:number)=>Promise<T>){
   const {db,browser,origin}=ctx;
   const [browserHash,sessionHash]=await Promise.all([tokenHash('browser',browser),tokenHash('session',session)]);
   const lookup=()=>db.prepare('SELECT address FROM lammb_vault_wallets WHERE browser_hash=? AND origin=? AND session_hash=? AND expires_at>?')
@@ -99,7 +99,7 @@ export async function withVaultMember<T>(ctx:Context,session:string,load:()=>Pro
     await db.prepare('DELETE FROM lammb_vault_wallets WHERE browser_hash=? AND session_hash=?').bind(browserHash,sessionHash).run();
     return {address:row.address.toLowerCase(),...ownership,eligible:false,checkedAt};
   }
-  const member=await load();
+  const member=await load(ownership.balance);
   if(!await lookup())throw expired();
   return {address:row.address.toLowerCase(),...ownership,eligible:true,checkedAt,member};
 }

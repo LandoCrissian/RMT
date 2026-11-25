@@ -318,3 +318,20 @@ test('invalid or unavailable pool data never becomes fake hashrate or earnings',
  assert.deepEqual(await vault.miningStatus(env),{status:'unavailable'});
  assert.equal(rpc.poolCalls,1);
 });
+
+test('the live balance gate remains 5 and the Operator and Founders Circle APIs are checked independently',async t=>{
+ database(t);const rpc=fixture(t);rpc.balance=5;
+ const started=await begin(),session=jar(await verify(started));
+ const market=()=>vault.GET(new Request(uri+'?view=market',{headers:{cookie:session}}));
+ assert.equal((await (await read(session)).json()).member.tier,'Vault');
+ assert.equal((await market()).status,403);
+ rpc.balance=10;
+ assert.equal((await (await read(session)).json()).member.tier,'Operator');
+ const operator=await market();assert.equal(operator.status,200);assert.equal(Object.hasOwn(await operator.json(),'decisions'),false);
+ rpc.balance=25;
+ assert.equal((await (await read(session)).json()).member.tier,'Founders Circle');
+ const founders=await market();assert.equal(founders.status,200);assert.equal(Object.hasOwn(await founders.json(),'decisions'),true);
+ rpc.balance=9;
+ assert.equal((await market()).status,403);
+ assert.equal((await read(session)).status,200);
+});

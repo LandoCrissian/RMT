@@ -5,6 +5,7 @@ import {InputError} from '@/lib/submission-validation';
 import {importRoyalty,royaltySummary} from '@/lib/server/lammb-royalties';
 import {configureTreasury,readTreasuryConfig} from '@/lib/server/lammb-treasury';
 import {miningStatus} from '@/lib/server/lammb-mining';
+import {verifyRoyaltySafe} from '@/lib/server/lammb-safe';
 import {verifyLimit} from '@/lib/server/lammb-wallet';
 export const dynamic='force-dynamic';
 async function requireOwner(request:Request){
@@ -26,6 +27,10 @@ export function POST(request:Request) {
     const body=controlObject(await readMutation(request),['action','hash','address','revision']),db=database();
     if(body.action==='treasury'&&Object.keys(body).length===3&&Object.hasOwn(body,'address')&&Object.hasOwn(body,'revision')){
       return json({treasury:await configureTreasury(db,owner.userId,body.address,body.revision)});
+    }
+    if(body.action==='verify-safe'&&Object.keys(body).length===2&&Object.hasOwn(body,'address')){
+      await verifyLimit(db,'owner-verify-safe',20,60_000);
+      return json({safe:await verifyRoyaltySafe(body.address)});
     }
     if(body.action==='receipt'&&Object.keys(body).length===2&&Object.hasOwn(body,'hash')){
       await verifyLimit(db,'owner-royalty-import',30,60_000);

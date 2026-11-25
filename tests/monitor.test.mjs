@@ -87,9 +87,9 @@ test('MCP discovery exposes schemas without requiring private data or an identit
   const response = await api.POST(request('tools/list'));
   assert.equal(response.headers.get('Cache-Control'), 'no-store');
   const listed = await response.json();
-  assert.deepEqual(listed.result.tools.map(item => item.name), ['rmt_identity', 'rmt_review_digest', 'rmt_acknowledge_review_alerts']);
+  assert.deepEqual(listed.result.tools.map(item => item.name), ['rmt_collect_lammb_market', 'rmt_identity', 'rmt_review_digest', 'rmt_acknowledge_review_alerts']);
   assert.equal(JSON.stringify(listed).includes('private-reviewer'), false);
-  assert.equal(listed.result.tools[2].annotations.readOnlyHint, false);
+  assert.equal(listed.result.tools.find(tool=>tool.name==='rmt_acknowledge_review_alerts').annotations.readOnlyHint, false);
 });
 
 test('identity tool returns only the caller reference and never grants reviewer access', async t => {

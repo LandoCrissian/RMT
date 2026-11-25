@@ -1,3 +1,4 @@
+import {observeMarket} from './lammb-market';
 import {controlRole,capabilitiesForRole} from './control-access';
 import {configuredReviewMonitor,requireReviewMonitor} from './review-monitor-access';
 import { InputError } from "@/lib/submission-validation";
@@ -8,6 +9,12 @@ import { acknowledgeReviewAlerts, reviewDigest, REVIEW_ALERT_BATCH_SIZE } from "
 
 const emptyArguments = {type: "object", properties: {}, additionalProperties: false};
 const toolDefinitions = [
+  {
+    name: "rmt_collect_lammb_market",
+    description: "Record one hourly public Braiins and Bitcoin-network snapshot for LAMMB paper trading. Always simulation only. Requires RMT sign-in, is idempotent, and cannot access money, submit bids, or change royalties.",
+    inputSchema: emptyArguments,
+    annotations: {readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true},
+  },
   {
     name: "rmt_identity",
     description: "Read your authenticated RMT site account reference, reviewer status, and review-alert monitor status. Monitor access is separate from website administration. This does not grant access or expose your email.",
@@ -80,7 +87,9 @@ async function callTool(request: Request, input: unknown) {
       throw new InputError("This tool takes no arguments.");
     }
     let result: unknown;
-    if (params.name === "rmt_identity") {
+    if (params.name === "rmt_collect_lammb_market") {
+      result={observation:await observeMarket(database(),runtime())};
+    } else if (params.name === "rmt_identity") {
       const access=await controlRole(database(),user.userId,runtime().RMT_ADMIN_USER_IDS);
       const linked=await database().prepare('SELECT 1 AS found FROM account_links WHERE legacy_user_id=?').bind(user.userId).first();
       result = {userId: user.userId, displayName: user.displayName, isReviewer: await isAdmin(request),

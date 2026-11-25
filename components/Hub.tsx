@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { type Project } from '@/lib/catalog';
 import {VAULT_PATH} from '@/lib/lammb-vault';
+import SponsoredPlacements from './SponsoredPlacements';
 import {legacyPrimary, type TaxonomyCategory} from '@/lib/taxonomy';
 import { normalizeProjectQuery, projectCategoryLabels, searchProjects } from '@/lib/project-search';
 import { listenForCatalogChanges } from '@/lib/client/catalog-changes';
@@ -669,6 +670,7 @@ export default function Hub({ initialProjectId, initialProjects = [], initialCat
               <button className="arrivals-more" onClick={browseNewest}>Browse newest additions <ArrowRight size={14} /></button>
             </aside>
           </section>}
+          {section === 'discover' && !hasSearch && activeCategories.length === 0 && <SponsoredPlacements/>}
           {section === 'discover' && !hasSearch && <DiscoveryEntry key={followAccount ?? 'visitor'} account={followAccount} onActivity={()=>go('activity')}/>}
           {section === 'discover' && !hasSearch && activeCategories.length === 0 && <section className="quick-return" aria-label="Your saved projects"><span className="quick-return-label"><Bookmark size={16} />Your shortcuts</span><div className="quick-return-projects">{savedProjects.slice(0, 4).map(project => <button key={project.id} onClick={() => openProject(project)} aria-haspopup="dialog">{project.name}<ArrowUpRight size={12} /></button>)}{!savedProjects.length && <span>Save a project to keep it one tap away.</span>}</div><button className="quick-return-library" onClick={() => go('library')}>My library <ArrowRight size={14} /></button></section>}
           {section === 'library' && <>

@@ -27,7 +27,7 @@ export type MiningStatus=
   |{status:'reported';provider:'Braiins Pool';hashrate1hTH:number;hashrate24hTH:number;workersOk:number;cumulativePoolRewardBTC:string;checkedAt:number};
 export type VaultMember={
   address:string;balance:number;eligible:boolean;checkedAt:number;block:number;
-  member?:{receipts:RoyaltyReceipt[];treasuryReceipts:AssetTotals;count:number;mining:MiningStatus};
+  member?:{receipts:RoyaltyReceipt[];treasuryReceipts:AssetTotals;count:number;mining:MiningStatus;tier?:string|null};
 };
 export function formatUnits(amount:string,asset:Asset) {
   const decimals=ASSETS[asset].decimals;

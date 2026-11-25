@@ -4,6 +4,7 @@ import {ArrowUpRight} from 'lucide-react';
 import {BRAIINS_HASHPOWER,BRAIINS_MONITORING_DOCS,ROBINHOOD_EXPLORER,SAFE_WALLET,formatUnits,type AssetTotals,type MiningStatus,type RoyaltyReceipt} from '@/lib/lammb-vault';
 import {Amounts,MiningActivity,VaultTop} from './LammbVault';
 
+type SafeProof={address:string;block:number;threshold:number;owners:string[];royaltiesCurrentlyRouteThere:boolean;observedRoyaltyRecipient:string|null};
 type Treasury={address:string|null;revision:number;updatedAt:number|null};
 type ManagerState={account:string;treasury:Treasury;totals:AssetTotals;count:number;mining:MiningStatus};
 const endpoint='/api/admin/lammb-vault';
@@ -16,7 +17,7 @@ async function call<T>(options:RequestInit={}):Promise<T>{
 export default function LammbVaultManager(){
   const [state,setState]=useState<ManagerState|null>(null),[address,setAddress]=useState(''),[confirmed,setConfirmed]=useState(false);
   const [hash,setHash]=useState(''),[busy,setBusy]=useState(''),[message,setMessage]=useState(''),[error,setError]=useState('');
-  const [loading,setLoading]=useState(true);
+  const [loading,setLoading]=useState(true),[safe,setSafe]=useState<SafeProof|null>(null);
   async function load(signal?:AbortSignal){
     setError('');setLoading(true);
     try{const next=await call<ManagerState>({signal});if(!signal?.aborted){setState(next);setAddress(next.treasury.address??'');setConfirmed(false);}}
@@ -25,6 +26,11 @@ export default function LammbVaultManager(){
   }
   useEffect(()=>{const controller=new AbortController();void load(controller.signal);return()=>controller.abort();},[]);
   const post=<T,>(body:object)=>call<T>({method:'POST',headers:{'Content-Type':'application/json','X-RMT-Account':state?.account??''},body:JSON.stringify(body)});
+  async function verifySafe(){
+    if(!state||busy)return;setBusy('Checking Safe on Robinhood Chain…');setError('');setSafe(null);
+    try{setSafe((await post<{safe:SafeProof}>({action:'verify-safe',address:address.trim()})).safe);}
+    catch(e){setError(e instanceof Error?e.message:'Safe preflight did not pass.');}finally{setBusy('');}
+  }
   async function setTreasury(value:string|null){
     if(!state||!confirmed||busy)return;
     setBusy('Saving…');setError('');setMessage('');
@@ -62,10 +68,15 @@ export default function LammbVaultManager(){
         <h2>Treasury tracking address</h2>
         <p>Use a dedicated Robinhood Chain wallet you control, ideally a multisig. Saving it here only tracks its balances. It does not redirect creator earnings.</p>
         {state.treasury.address&&<a className="lv-long" href={ROBINHOOD_EXPLORER+'/address/'+state.treasury.address} target="_blank" rel="noreferrer">{state.treasury.address}<ArrowUpRight size={14}/></a>}
-        <label className="lv-field">Robinhood Chain address<input value={address} required maxLength={42} pattern="0x[0-9a-fA-F]{40}" spellCheck={false} autoCapitalize="none" onChange={e=>{setAddress(e.target.value);setConfirmed(false);}}/></label>
+        <label className="lv-field">Robinhood Chain address<input value={address} required maxLength={42} pattern="0x[0-9a-fA-F]{40}" spellCheck={false} autoCapitalize="none" onChange={e=>{setAddress(e.target.value);setConfirmed(false);setSafe(null);}}/></label>
         <label className="lv-check"><input type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/> I understand this changes tracking only.</label>
         <div className="lv-inline"><button className="lv-btn primary" type="submit" disabled={!confirmed||!address||Boolean(busy)}>Save tracking address</button>
         {state.treasury.address&&<button className="lv-btn" type="button" disabled={!confirmed||Boolean(busy)} onClick={()=>void setTreasury(null)}>Clear</button>}</div>
+        <button type="button" className="lv-btn" disabled={Boolean(busy)||!/^0x[0-9a-f]{40}$/i.test(address.trim())} onClick={()=>void verifySafe()}>Verify Safe for royalty routing</button>
+        {safe&&<section className="lv-notice"><strong>Safe preflight passed · {safe.threshold} of {safe.owners.length} signers</strong>
+          <p>Robinhood Chain block {safe.block.toLocaleString()} · {safe.royaltiesCurrentlyRouteThere?'Matches the sampled on-chain royalty recipient.':'Does not match the current sampled on-chain recipient.'}</p>
+          <ul>{safe.owners.map(owner=><li key={owner}><code style={{overflowWrap:'anywhere'}}>{owner}</code></li>)}</ul>
+          <p>Confirm these are your intended signer wallets and test receipt before authorizing a new payout address. No wallet setting has changed.</p></section>}
         <a href="https://support.opensea.io/en/articles/8867026-how-do-i-set-creator-earnings-on-opensea" target="_blank" rel="noreferrer">OpenSea creator earnings instructions <ArrowUpRight size={14}/></a>
       </form>
       <form className="lv-card" onSubmit={e=>{e.preventDefault();void importReceipt();}}>
@@ -92,6 +103,7 @@ export default function LammbVaultManager(){
         <a href={SAFE_WALLET} target="_blank" rel="noreferrer">Open Safe Wallet <ArrowUpRight size={14}/></a>
       </article>
     </div>}
+    {state&&<a className="lv-btn" href="/lammb-vault/market">Owner market desk <ArrowUpRight size={15}/></a>}
     {busy&&<p role="status">{busy}</p>}
   </main>;
 }

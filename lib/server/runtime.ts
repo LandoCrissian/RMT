@@ -6,7 +6,7 @@ import {controlRole,capabilitiesForRole,memberSuspended} from './control-access'
 import {observeMember} from './control-members';
 import { verifyFirebaseToken, cookieValue, sessionCookie, checkFirebaseAccount } from "./firebase-auth";
 
-type RmtEnvironment = {DB?: D1Database; BUCKET?: R2Bucket; RMT_ADMIN_USER_IDS?: string; RMT_REVIEW_MONITOR_USER_IDS?: string; RMT_LAMMB_BRAIINS_READ_TOKEN?:string; RMT_LAMMB_BRAIINS_ACCOUNT?:string;};
+type RmtEnvironment = {DB?: D1Database; BUCKET?: R2Bucket; RMT_ADMIN_USER_IDS?: string; RMT_REVIEW_MONITOR_USER_IDS?: string; RMT_LAMMB_BRAIINS_READ_TOKEN?:string; RMT_LAMMB_BRAIINS_ACCOUNT?:string; RMT_AD_MODE?:string;RMT_AD_STRIPE_KEY?:string;RMT_AD_STRIPE_WEBHOOK_SECRET?:string;RMT_AD_METRICS_SECRET?:string;RMT_LAMMB_MARKET_FEE_BPS?:string;RMT_LAMMB_POOL_FEE_BPS?:string;RMT_MARKET_COLLECTOR_KEY?:string;};
 export function runtime(): RmtEnvironment { return env as RmtEnvironment; }
 export function database(): D1Database {
   const db = runtime().DB;

@@ -3,6 +3,7 @@ import {useEffect,useRef,useState} from 'react';
 import {ArrowDown,ArrowLeft,ArrowUpRight,Check,LockKeyhole,ShieldCheck,Wallet} from 'lucide-react';
 import {ASSETS,GENESIS_CONTRACT,GENESIS_OPENSEA,ROBINHOOD_CHAIN_ID,ROBINHOOD_EXPLORER,
   ROBINHOOD_RPC,VAULT_MINIMUM,VAULT_PATH,formatUnits,type Asset,type AssetTotals,type MiningStatus,type VaultMember,type VaultPublic} from '@/lib/lammb-vault';
+import {NONFINANCIAL_TIERS} from '@/lib/rmt-commercial';
 import {MONEY_LAB_PATH} from '@/lib/lammb-money-lab';
 import './lammb-vault.css';
 
@@ -242,6 +243,7 @@ export default function LammbVault(){
       <div className="lv-eyebrow"><ShieldCheck size={17}/> Verified holders</div>
       <h2 id="lv-member-title">Inside the Vault</h2>
       <p>Holdings checked at Robinhood Chain block {member.block.toLocaleString()}. Access follows the NFTs if they leave your wallet.</p>
+      <p>Membership <strong>{member.member.tier??'Vault'}</strong> {member.balance>=10&&<a href="/lammb-vault/market">Open market desk <ArrowUpRight size={14}/></a>}</p>
       <div className="lv-member-grid">
         <article className="lv-card"><h3>Received by the treasury</h3><Amounts totals={member.member.treasuryReceipts} empty="No verified receipts to a configured treasury."/>
           <p>Only separately identified royalty payments logged to the configured address. This is not the wallet balance.</p></article>
@@ -278,6 +280,10 @@ export default function LammbVault(){
         </article>
       </div>
       {publicState==='error'&&<button className="lv-btn" onClick={()=>void refreshOverview()}>Retry treasury check</button>}
+    </section>
+    <section className="lv-public" aria-label="Membership tiers"><div className="lv-eyebrow"><span/> Membership</div><h2>More access, same gate.</h2>
+      <p>The five-LAMMB Vault gate stays in place. Higher tiers unlock read-only tools, not rewards or spending authority.</p>
+      <div className="lv-public-grid">{NONFINANCIAL_TIERS.map(t=><article className="lv-card" key={t.min}><h3>{t.name} · {t.min}+</h3><p>{t.detail}</p></article>)}</div>
     </section>
     <section className="lv-plan" aria-labelledby="lv-plan-title">
       <div><div className="lv-eyebrow"><span/> Project treasury</div><h2 id="lv-plan-title">How funds are handled.</h2></div>

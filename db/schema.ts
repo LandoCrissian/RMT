@@ -357,3 +357,57 @@ export const lammbVaultTreasury = sqliteTable('lammb_vault_treasury', {
   updatedAt:integer('updated_at').notNull(),
   updatedBy:text('updated_by').notNull(),
 },table=>[check('lammb_vault_treasury_singleton',sql`${table.id}=1`)]);
+
+export const adCampaigns = sqliteTable('rmt_ad_campaigns',{
+  id:text('id').primaryKey(),
+  userId:text('user_id').notNull(),
+  projectId:text('project_id').notNull(),
+  ownerRevision:integer('owner_revision').notNull(),
+  tier:text('tier').notNull(),
+  state:text('state').notNull(),
+  mode:text('mode'),
+  subtotal:integer('subtotal').notNull(),
+  created:integer('created').notNull(),
+  updated:integer('updated').notNull(),
+  checkoutStarted:integer('checkout_started'),
+  checkoutOrigin:text('checkout_origin'),
+  session:text('stripe_session'),
+  intent:text('stripe_intent'),
+  charge:text('stripe_charge'),
+  tax:integer('tax').notNull().default(0),
+  gross:integer('gross').notNull().default(0),
+  fee:integer('fee'),
+  refunded:integer('refunded').notNull().default(0),
+  starts:integer('starts'),
+  ends:integer('ends'),
+  reviewer:text('reviewer'),
+  reason:text('reason'),
+},t=>[
+  index('rmt_ad_owner').on(t.userId,t.created),
+  index('rmt_ad_inventory').on(t.tier,t.state,t.ends),
+  uniqueIndex('rmt_ad_stripe_session').on(t.session),
+  uniqueIndex('rmt_ad_stripe_intent').on(t.intent),
+  uniqueIndex('rmt_ad_stripe_charge').on(t.charge),
+  check('rmt_ad_valid_tier',sql`${t.tier} in ('featured','spotlight','premier')`),
+  check('rmt_ad_valid_state',sql`${t.state} in ('requested','approved','checkout','active','rejected','expired','canceled','reversed')`),
+  check('rmt_ad_valid_mode',sql`${t.mode} is null or ${t.mode} in ('live','test')`),
+]);
+export const adMetrics = sqliteTable('rmt_ad_metrics',{
+  campaignId:text('campaign_id').notNull().references(()=>adCampaigns.id,{onDelete:'cascade'}),
+  day:text('day').notNull(),
+  kind:text('kind').notNull(),
+  count:integer('count').notNull(),
+  seen:text('seen').notNull(),
+},t=>[
+  primaryKey({columns:[t.campaignId,t.day,t.kind]}),
+  check('rmt_ad_metric_kind',sql`${t.kind} in ('impression','click')`),
+]);
+export const lammbMarketObservations = sqliteTable('lammb_market_observations',{
+  hour:integer('hour').primaryKey(),
+  observed:integer('observed').notNull(),
+  ask:integer('ask').notNull(),
+  hashvalue:integer('hashvalue').notNull(),
+  depth:integer('depth').notNull(),
+  poolBps:integer('pool_bps').notNull(),
+  marketBps:integer('market_bps').notNull(),
+});
