@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {build} from 'esbuild';
-const {outputFiles}=await build({stdin:{contents:"export * from './lib/server/directory-floors';export * from './lib/directory-floor-label';export * from './lib/market-intelligence';",resolveDir:process.cwd()},bundle:true,platform:'node',format:'esm',write:false});
+const {outputFiles}=await build({stdin:{contents:"export * from './lib/server/directory-floors';export * from './lib/server/directory-usd';export * from './lib/directory-floor-label';export * from './lib/market-intelligence';",resolveDir:process.cwd()},bundle:true,platform:'node',format:'esm',write:false});
 const api=await import('data:text/javascript;base64,'+Buffer.from(outputFiles[0].text).toString('base64'));
 const now=1_800_000_000_000;
 const pin=api.approvedMarkets[0];
@@ -55,4 +55,32 @@ test('a visitor can warm an empty cache but cannot accelerate a recent refresh',
  assert.equal((await api.readDirectoryFloorSnapshot(undefined,now)).backstopDue,true);
  const result=await api.refreshDirectoryFloors(bucket,'fallback-secret',undefined,now+74*60_000,true);
  assert.deepEqual(result,{status:'recent'});
+});
+
+
+test('USD conversions use wei and exact cent rounding, including sub-cent floors',()=>{
+ assert.equal(api.formatFloorUsd('1000000000000000',203000,'en'),'$2.03');
+ assert.equal(api.formatFloorUsd('1000000000000000',203000,'es').replace(/\s/g,''),'2,03$');
+ assert.equal(api.formatFloorUsd('10100000000000000',5000,'en'),'$0.51');
+ assert.equal(api.formatFloorUsd('1',203000,'en'),'< $0.01');
+ assert.equal(api.formatFloorUsd('1000000000000000',Infinity,'en'),null);
+ assert.equal(api.formatFloorUsd('not-a-price',203000,'en'),null);
+});
+
+test('a single USD rate refresh is shared, expires, and is not extended on provider failure',async()=>{
+ let stored,etag='',reads=0;
+ const bucket={get:async()=>stored?{etag,json:async()=>stored}:null,put:async(k,value,{onlyIf})=>{
+  if(onlyIf.etagMatches!==undefined?onlyIf.etagMatches!==etag:!!stored)return null;
+  stored=JSON.parse(value);etag+='x';return {etag};
+ }};
+ const provide=async()=>{reads++;return {rate:'2030.00',cents:203000n};};
+ const results=await Promise.all([api.refreshDirectoryUsd(bucket,now,provide),api.refreshDirectoryUsd(bucket,now,provide)]);
+ assert.equal(reads,1);
+ const rate=results.find(Boolean);
+ assert.equal(rate.centsPerEth,203000);
+ assert.deepEqual(await api.readDirectoryUsdSnapshot(bucket,now+60_000),{rate,due:false});
+ assert.deepEqual(await api.refreshDirectoryUsd(bucket,now+200_000,async()=>{throw Error('down')}),rate);
+ assert.equal(api.validFloorUsdRate(rate,now+300_000),false);
+ assert.equal((await api.readDirectoryUsdSnapshot(bucket,now+300_000)).rate,null);
+ assert.equal(api.validFloorUsdRate({...rate,expiresAt:now+360_000},now),false);
 });

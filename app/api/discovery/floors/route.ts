@@ -1,4 +1,6 @@
 import {waitUntil} from 'cloudflare:workers';
+import {readDirectoryUsdSnapshot,refreshDirectoryUsd} from '@/lib/server/directory-usd';
+import type {FloorUsdRate} from '@/lib/directory-floor-label';
 import {runtime} from '@/lib/server/runtime';
 import {readDirectoryFloorSnapshot,refreshDirectoryFloors} from '@/lib/server/directory-floors';
 export const dynamic='force-dynamic';
@@ -13,6 +15,18 @@ export async function GET(){
       .catch(()=>undefined);
    waitUntil(warmup);
   }
-  return Response.json({source:'OpenSea',quotes},{headers});
+  let usdRate:FloorUsdRate|null=null;
+  if(env.BUCKET&&Object.keys(quotes).length){
+   try{
+    const cached=await readDirectoryUsdSnapshot(env.BUCKET,now);
+    usdRate=cached.rate;
+    if(cached.due){
+     const update=refreshDirectoryUsd(env.BUCKET,now).catch(()=>null);
+     if(usdRate)waitUntil(update);
+     else usdRate=await update;
+    }
+   }catch{/* Keep eligible ETH quotes if the exchange-rate cache fails. */}
+  }
+  return Response.json({source:'OpenSea',quotes,usdRate},{headers});
  }catch{return Response.json({source:'OpenSea',quotes:{}},{headers});}
 }

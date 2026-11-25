@@ -76,6 +76,7 @@ const messages: Record<string,string> = {
   "Your projects, games, and tools. Ready when you are.": "Tus proyectos, juegos y herramientas, siempre a mano.",
   "PROJECT DIRECTORY": "DIRECTORIO DE PROYECTOS",
   "Floor": "Mín.",
+  "USD estimate": "Estimación en USD",
   "OpenSea floor price": "Precio mínimo en OpenSea",
   "Lowest active OpenSea listing": "La oferta de venta activa más baja en OpenSea",
   "Project directory": "Directorio de proyectos",
