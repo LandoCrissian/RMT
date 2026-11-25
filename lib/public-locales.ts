@@ -5,6 +5,7 @@ export const routeLanguageHeader = 'x-rmt-render-language';
 export const localizedPublicPaths = {
   directory: {en:'/', es:'/es'},
   guide: {en:'/guide', es:'/es/guia'},
+  calendar: {en:'/calendar', es:'/es/calendar'},
 } as const;
 
 export type PublicSurface = keyof typeof localizedPublicPaths;
@@ -18,7 +19,7 @@ export function publicPageAlternates(page: PublicSurface, language: PublicLangua
 export function publicRouteLanguage(pathname: string): PublicLanguage {
   let path: string;
   try {path = decodeURIComponent(pathname).replace(/\/$/, '') || '/';} catch {return 'en';}
-  return Object.values(localizedPublicPaths).some(pair => pair.es === path) ? 'es' : 'en';
+  return Object.values(localizedPublicPaths).some(pair => pair.es === path) || /^\/es\/projects\/[A-Za-z0-9_-]+$/.test(path) ? 'es' : 'en';
 }
 
 /** Browser language only suggests an available translation. It never changes the route. */
@@ -32,4 +33,31 @@ export function withPublicRouteLanguage(request: Request): Request {
   const copy = new Request(request);
   copy.headers.set(routeLanguageHeader, language);
   return copy;
+}
+
+/** Only localize paired public URLs. Never change APIs, identity callbacks or official destinations. */
+export function localizedPath(url: string, language: PublicLanguage): string {
+  const path = url.split(/[?#]/,1)[0];
+  const tail = url.slice(path.length);
+  if (path === '/' || path === '/es') return localizedPublicPaths.directory[language] + tail;
+  if (path === '/guide' || path === '/es/guia') return localizedPublicPaths.guide[language] + tail;
+  if (path === '/calendar' || path === '/es/calendar') return localizedPublicPaths.calendar[language] + tail;
+  const project = path.match(/^\/(?:es\/)?projects\/([A-Za-z0-9_%.-]+)\/?$/);
+  return project ? (language === 'es' ? '/es' : '') + '/projects/' + project[1] + tail : url;
+}
+export function projectAlternates(slug: string, language: PublicLanguage) {
+  const en = origin + '/projects/' + encodeURIComponent(slug);
+  const es = origin + '/es/projects/' + encodeURIComponent(slug);
+  return {canonical:language === 'es' ? es : en, languages:{en,es,'x-default':en}};
+}
+
+export const languagePreference = 'rmt_public_language';
+
+/** Restore an explicitly chosen language on a fresh home visit, never for crawlers without a preference. */
+export function preferredPublicHome(request: Request): Response | null {
+  const url=new URL(request.url);
+  if (request.method!=='GET' || url.pathname!=='/' || url.search || !request.headers.get('accept')?.includes('text/html')) return null;
+  const cookie=request.headers.get('cookie')??'';
+  if(!cookie.split(';').some(pair=>pair.trim()===languagePreference+'=es')) return null;
+  return new Response(null,{status:307,headers:{location:'/es','cache-control':'private, no-store',vary:'Cookie, Accept'}});
 }

@@ -1,11 +1,13 @@
 'use client';
 
+import {usePublicLocale} from './PublicLocaleContext';
 import {useEffect, useState, type CSSProperties} from 'react';
 import useEmblaCarousel from 'embla-carousel-react';
 import {ArrowUpRight, Bookmark, Check, ChevronLeft, ChevronRight} from 'lucide-react';
 import type {Project} from '@/lib/catalog';
 import {spotlightFor, spotlightImage} from '@/lib/spotlight';
 import './spotlight.css';
+import {projectCopy} from '@/lib/spanish-project-copy';
 import {projectPath} from '@/lib/project-sharing';
 import {followPublicLink} from './public-link';
 
@@ -18,6 +20,7 @@ type Props = {
 };
 
 export default function ProjectSpotlights({projects, saved, canSave, onOpen, onSave}: Props) {
+  const {language,t,path}=usePublicLocale();
   const [viewport, carousel] = useEmblaCarousel({align: 'start', loop: false});
   const [index, setIndex] = useState(0);
   useEffect(() => {
@@ -30,7 +33,7 @@ export default function ProjectSpotlights({projects, saved, canSave, onOpen, onS
   function go(to: number) {
     carousel?.scrollTo(to, window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   }
-  return <section className="spotlights" aria-label="Project spotlight" aria-roledescription="carousel">
+  return <section className="spotlights" aria-label={t("Project spotlight")} aria-roledescription="carousel">
     <div ref={viewport} className="spot-viewport"><div className="spot-track">
       {projects.map((project, at) => {
         const settings = spotlightFor(project);
@@ -47,27 +50,27 @@ export default function ProjectSpotlights({projects, saved, canSave, onOpen, onS
             <div className="spot-shade" />
             <div className="spot-copy">
               <span className="spot-label">{project.name}</span>
-              <h2>{settings.headline}</h2>
-              <p>{settings.description}</p>
+              <h2>{t(settings.headline)}</h2>
+              <p>{settings.description===project.tagline?projectCopy(project,'tagline',language):t(settings.description)}</p>
               <div className="spot-actions">
-                <a className="button button-lime hero-project-trigger" href={projectPath(project)} onClick={event => followPublicLink(event, () => onOpen(project))}>{settings.cta} <ArrowUpRight size={17}/></a>
+                <a className="button button-lime hero-project-trigger" href={path(projectPath(project))} onClick={event => followPublicLink(event, () => onOpen(project))}>{settings.cta==='Explore '+project.name?t('Explore')+' '+project.name:t(settings.cta)} <ArrowUpRight size={17}/></a>
                 <button type="button" className={'button hero-save' + (bookmarked ? ' is-saved' : '')} disabled={!canSave} aria-pressed={bookmarked}
                   aria-label={(bookmarked ? 'Remove ' : 'Save ') + project.name + (bookmarked ? ' from library' : ' to library')} onClick={() => onSave(project)}>
                   {bookmarked ? <Check size={17}/> : <Bookmark size={17}/>}
                 </button>
               </div>
             </div>
-            {project.id === 'lammbs' && <span className="spot-disclosure">RMT creator project</span>}
+            {project.id === 'lammbs' && <span className="spot-disclosure">{t("RMT creator project")}</span>}
           </article>
         </div>;
       })}
     </div></div>
-    {projects.length > 1 && <nav className="spot-navigation" aria-label="Spotlight navigation">
-      <span aria-live="polite" aria-atomic="true">Spotlight {index + 1} of {projects.length}</span>
+    {projects.length > 1 && <nav className="spot-navigation" aria-label={t("Spotlight navigation")}>
+      <span aria-live="polite" aria-atomic="true">{t("Spotlight")} {index + 1} {t("of")} {projects.length}</span>
       <div className="spot-indicators">{projects.map((project, at) => <button key={project.id} type="button"
         aria-label={'Show ' + project.name + ' spotlight'} aria-current={index === at ? 'true' : undefined} onClick={() => go(at)}><span /></button>)}</div>
-      <button type="button" className="spot-arrow" aria-label="Previous spotlight" disabled={index === 0} onClick={() => go(index - 1)}><ChevronLeft size={18}/></button>
-      <button type="button" className="spot-arrow" aria-label="Next spotlight" disabled={index >= projects.length - 1} onClick={() => go(index + 1)}><ChevronRight size={18}/></button>
+      <button type="button" className="spot-arrow" aria-label={t("Previous spotlight")} disabled={index === 0} onClick={() => go(index - 1)}><ChevronLeft size={18}/></button>
+      <button type="button" className="spot-arrow" aria-label={t("Next spotlight")} disabled={index >= projects.length - 1} onClick={() => go(index + 1)}><ChevronRight size={18}/></button>
     </nav>}
   </section>;
 }

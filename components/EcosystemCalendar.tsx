@@ -1,4 +1,6 @@
 'use client';
+import {usePublicLocale} from './PublicLocaleContext';
+import PublicLanguageLink from './PublicLanguageLink';
 import {useEffect,useState} from 'react';
 import {CalendarDays,ArrowLeft,ArrowUpRight,Bookmark,Bell,Share2,Download} from 'lucide-react';
 import type {CalendarEvent,CalendarType} from '@/lib/calendar';
@@ -6,10 +8,11 @@ import './ecosystem-calendar.css';
 
 type Option={id:string;name:string};
 export function EventTime({ms}:{ms:number}){
+  const {language}=usePublicLocale();
   const [local,setLocal]=useState(false);useEffect(()=>setLocal(true),[]);
-  return <time dateTime={new Date(ms).toISOString()}>{new Intl.DateTimeFormat(local?undefined:'en-US',{day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit',timeZoneName:'short',...(local?{}:{timeZone:'UTC'})}).format(ms)}</time>;
+  return <time dateTime={new Date(ms).toISOString()}>{new Intl.DateTimeFormat(language==='es'?'es':local?undefined:'en-US',{day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit',timeZoneName:'short',...(local?{}:{timeZone:'UTC'})}).format(ms)}</time>;
 }
-function Header(){return <header className="ec-top"><a href="/"><img src="/icons/rmt-mark-v5.png" width="32" height="32" alt=""/> RMT<span>.</span></a><a href="/"><ArrowLeft size={15}/> Directory</a></header>;}
+function Header(){const {t,path,language}=usePublicLocale();return <header className="ec-top"><a href={path('/')}><img src="/icons/rmt-mark-v5.png" width="32" height="32" alt=""/> RMT<span>.</span></a><a href={path('/')}><ArrowLeft size={15}/> {t('Directory')}</a><PublicLanguageLink to={language==='es'?'en':'es'} surface="calendar" /></header>;}
 type MemberRow={id:string;reminder:number};
 function useCalendarAccount(){
   const [user,setUser]=useState(''),[rows,setRows]=useState<MemberRow[]>([]),[error,setError]=useState(''),[ready,setReady]=useState(false);
@@ -39,16 +42,17 @@ function useCalendarAccount(){
   return {user,rows,setRows,error,ready};
 }
 export function Calendar({events,projects,categories,types,initialNow}:{initialNow:number;events:CalendarEvent[];projects:Option[];categories:Option[];types:CalendarType[]}){
+  const {t,path}=usePublicLocale();
   const [view,setView]=useState('Upcoming'),[project,setProject]=useState(''),[category,setCategory]=useState(''),[type,setType]=useState(''),[now,setNow]=useState(initialNow);
   const member=useCalendarAccount();useEffect(()=>{setNow(Date.now());const timer=setInterval(()=>setNow(Date.now()),60000);return()=>clearInterval(timer);},[]);
   const list=events.filter(e=>(!project||e.projectId===project)&&(!category||e.categories.includes(category))&&(!type||e.typeId===type)&&
     (view==='Saved'?member.rows.some(r=>r.id===e.id):view==='Agenda'?true:now!==null&&(view==='Past'?(e.endsAt??e.startsAt)<now:e.status!=='cancelled'&&(e.endsAt??e.startsAt)>=now)));
   if(view==='Past')list.reverse();
-  return <main className="ec"><Header/><header className="ec-intro"><CalendarDays/><h1>Ecosystem calendar</h1><p>Find launches, community sessions and events across Robinhood Chain.</p></header>
-    <nav className="ec-tabs" aria-label="Calendar views">{['Upcoming','Past','Agenda',...(member.user?['Saved']:[])].map(v=><button key={v} aria-pressed={v===view} onClick={()=>setView(v)}>{v}</button>)}</nav>
-    <details className="ec-filter"><summary>Filter events{[project,category,type].filter(Boolean).length?' · '+[project,category,type].filter(Boolean).length:''}</summary><div>{([['Project',projects,project,setProject],['Category',categories,category,setCategory],['Event type',types,type,setType]] as const).map(([label,options,val,set])=><label key={label}>{label}<select value={val} onChange={e=>set(e.target.value)}><option value="">All</option>{options.map(o=><option key={o.id} value={o.id}>{o.name}</option>)}</select></label>)}</div></details>
+  return <main className="ec"><Header/><header className="ec-intro"><CalendarDays/><h1>{t('Ecosystem calendar')}</h1><p>{t('Find launches, community sessions and events across Robinhood Chain.')}</p></header>
+    <nav className="ec-tabs" aria-label={t('Calendar views')}>{['Upcoming','Past','Agenda',...(member.user?['Saved']:[])].map(v=><button key={v} aria-pressed={v===view} onClick={()=>setView(v)}>{t(v)}</button>)}</nav>
+    <details className="ec-filter"><summary>{t('Filter events')}{[project,category,type].filter(Boolean).length?' · '+[project,category,type].filter(Boolean).length:''}</summary><div>{([['Project',projects,project,setProject],['Category',categories,category,setCategory],['Event type',types,type,setType]] as const).map(([label,options,val,set])=><label key={label}>{t(label)}<select value={val} onChange={e=>set(e.target.value)}><option value="">{t('All')}</option>{options.map(o=><option key={o.id} value={o.id}>{o.name}</option>)}</select></label>)}</div></details>
     {member.error&&<p role="alert">{member.error}</p>}{list.length?<ol className="ec-list">{list.map(e=><li key={e.id}><a href={'/events/'+e.id}>{e.artwork&&<img src={e.artwork} alt=""/>}<div><small>{e.projectName}{e.featured?' · Editorial pick':''}</small><h2>{e.title}</h2><EventTime ms={e.startsAt}/>{e.status==='cancelled'&&<em>Cancelled</em>}</div><ArrowUpRight size={18}/></a></li>)}</ol>:
-    <section className="ec-empty"><CalendarDays/><h2>{now===null?'Loading agenda…':view==='Saved'?'No saved events':project||category||type?'No matching events':view==='Upcoming'?'No upcoming events published':view==='Past'?'No past events published':'No events published'}</h2><a href="/">Explore projects →</a></section>}</main>;
+    <section className="ec-empty"><CalendarDays/><h2>{now===null?'Loading agenda…':view==='Saved'?'No saved events':project||category||type?'No matching events':view==='Upcoming'?'No upcoming events published':view==='Past'?'No past events published':'No events published'}</h2><a href={path('/')}>{t('Explore projects →')}</a></section>}</main>;
 }
 export function EventDetail({event:e}:{event:CalendarEvent}){
  const member=useCalendarAccount(),row=member.rows.find(r=>r.id===e.id),[busy,setBusy]=useState(false),[msg,setMsg]=useState('');

@@ -1,5 +1,6 @@
 'use client';
 
+import {usePublicLocale} from './PublicLocaleContext';
 import {useEffect, useRef, useState} from 'react';
 import {ArrowLeft, ArrowRight, ArrowUpRight, ChevronDown, ChevronUp, Bell, CalendarDays, CircleAlert, Compass, Hammer, Megaphone, Radio, RefreshCw, Rocket, Terminal, UserRound} from 'lucide-react';
 import type {ActivityItem} from '@/lib/activity';
@@ -29,6 +30,7 @@ function Artwork({project, banner = false}: {project: ActivityItem['project']; b
 }
 
 function ActivityCard({item, onProject}: {item: ActivityItem; onProject: (id: string, updates: boolean) => boolean}) {
+  const {t}=usePublicLocale();
   const [expanded, setExpanded] = useState(false);
   const KindIcon = icons[item.kind];
   const date = new Date(item.publishedAt);
@@ -49,7 +51,7 @@ function ActivityCard({item, onProject}: {item: ActivityItem; onProject: (id: st
       <h2 id={'activity-title-' + item.id}>{item.kind === 'listing' ? item.project.name + ' has a home here.' : item.title}</h2>
       <p id={'activity-body-' + item.id} className={'activity-copy' + (long && !expanded ? ' activity-copy-collapsed' : '')}>{item.body}</p>
       {long && <button type="button" className="activity-read-more" aria-expanded={expanded} aria-controls={'activity-body-' + item.id} onClick={()=>{if(!expanded&&item.updateId)recordSiteMetric('announcement',item.project.id,item.updateId);setExpanded(value=>!value);}}>{expanded ? 'Show less' : 'Read full update'}{expanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}</button>}
-      <div className="activity-card-actions"><a href={href} onClick={open}>{item.kind === 'listing' ? 'Explore project' : 'View project updates'} <ArrowRight size={15} /></a>{item.linkUrl && <a href={item.linkUrl} onClick={()=>{if(item.updateId)recordSiteMetric('announcement',item.project.id,item.updateId);recordSiteMetric('outbound',item.project.id,new URL(item.linkUrl).hostname);}} target="_blank" rel="noopener noreferrer">{item.linkLabel}<ArrowUpRight size={15} /><span className="sr-only"> (opens in a new tab)</span></a>}</div>
+      <div className="activity-card-actions"><a href={href} onClick={open}>{item.kind === 'listing' ? 'Explore project' : 'View project updates'} <ArrowRight size={15} /></a>{item.linkUrl && <a href={item.linkUrl} onClick={()=>{if(item.updateId)recordSiteMetric('announcement',item.project.id,item.updateId);recordSiteMetric('outbound',item.project.id,new URL(item.linkUrl).hostname);}} target="_blank" rel="noopener noreferrer">{item.linkLabel}<ArrowUpRight size={15} /><span className="sr-only"> {t("(opens in a new tab)")}</span></a>}</div>
     </div>
   </article>;
 }
@@ -66,6 +68,7 @@ const criteria: Record<View,string> = {
 export default function ActivityFeed({account,requestedView,onView,signIn,onProject,onBuilder,onProfile}:{
   account:string|null;requestedView:View|null;onView:(view:View)=>void;signIn:string;onProject:(id:string,updates:boolean)=>boolean;onBuilder:()=>void;onProfile:()=>void
 }) {
+  const {t}=usePublicLocale();
   const view=requestedView??(account?'for-you':'all');
   const [filter,setFilter]=useState<Filter>('all');
   const [cursors,setCursors]=useState<(string|null)[]>([null]);
@@ -109,37 +112,37 @@ export default function ActivityFeed({account,requestedView,onView,signIn,onProj
     finally{lock.current=false;setSaving(false);}
   }
   return <div className="activity-page">
-    <header className="activity-heading"><div><h1 ref={heading} tabIndex={-1}>Activity</h1><p>Announcements, releases and events from the projects on RMT.</p></div>
-      <button type="button" className="inbox-toggle" aria-pressed={view==='notifications'} onClick={()=>choose(view==='notifications'?(account?'for-you':'all'):'notifications')}><Bell size={18}/> Notifications{Boolean(page?.unreadCount)&&<span aria-label={page!.unreadCount+' unread'}>{page!.unreadCount}</span>}</button></header>
-    <div className="activity-layout"><section className="activity-main" aria-label="Ecosystem activity">
-      <div className="discovery-tabs" role="group" aria-label="Activity views">{tabs.map(tab=><button type="button" key={tab.id} aria-pressed={view===tab.id} onClick={()=>choose(tab.id)}>{tab.label}</button>)}</div>
-      {view==='notifications'&&<h2 className="inbox-title">Notifications</h2>}
+    <header className="activity-heading"><div><h1 ref={heading} tabIndex={-1}>{t("Activity")}</h1><p>Announcements, releases and events from the projects on RMT.</p></div>
+      <button type="button" className="inbox-toggle" aria-pressed={view==='notifications'} onClick={()=>choose(view==='notifications'?(account?'for-you':'all'):'notifications')}><Bell size={18}/> {t("Notifications")}{Boolean(page?.unreadCount)&&<span aria-label={page!.unreadCount+' unread'}>{page!.unreadCount}</span>}</button></header>
+    <div className="activity-layout"><section className="activity-main" aria-label={t("Ecosystem activity")}>
+      <div className="discovery-tabs" role="group" aria-label={t("Activity views")}>{tabs.map(tab=><button type="button" key={tab.id} aria-pressed={view===tab.id} onClick={()=>choose(tab.id)}>{tab.label}</button>)}</div>
+      {view==='notifications'&&<h2 className="inbox-title">{t("Notifications")}</h2>}
       <p className="feed-criteria">{view==='for-you'&&!account?'RMT’s editorial picks, newest first. Sign in to personalize this feed.':criteria[view]}</p>
-      {view==='all'&&<div className="activity-filterbar"><div className="activity-filters" role="group" aria-label="Filter activity">{filters.map(item=><button key={item.id} type="button" aria-pressed={filter===item.id} onClick={()=>{setPage(null);setCursors([null]);setFilter(item.id);setRefresh(v=>v+1);}}>{item.label}</button>)}</div></div>}
+      {view==='all'&&<div className="activity-filterbar"><div className="activity-filters" role="group" aria-label={t("Filter activity")}>{filters.map(item=><button key={item.id} type="button" aria-pressed={filter===item.id} onClick={()=>{setPage(null);setCursors([null]);setFilter(item.id);setRefresh(v=>v+1);}}>{item.label}</button>)}</div></div>}
       {view==='notifications'&&page?.member&&account&&<WeeklyDigestPreview key={account} account={account}/>}
       {view==='notifications'&&page?.member&&<label className="inbox-preference"><input type="checkbox" role="switch" checked={page.notificationsEnabled} disabled={saving} onChange={event=>void change({action:'notifications',enabled:event.target.checked},'Notification preference saved.')}/> Followed-project notifications</label>}
       <div className="feed-messages"><p role="status">{saving?'Saving…':feedback}</p>{!mustSignIn&&<button className="activity-refresh" type="button" aria-label="Refresh activity" onClick={()=>setRefresh(value=>value+1)} disabled={!page&&!error}><RefreshCw size={16}/></button>}</div>
       {!!page?.calendarEvents?.length && <section className="feed-calendar" aria-label={view==='notifications'?'Event reminders':'Upcoming events'}>
-        <header><h2>{view==='notifications'?'Event reminders':'Upcoming events'}</h2><a href="/calendar">Calendar <ArrowRight size={14}/></a></header>
+        <header><h2>{view==='notifications'?'Event reminders':'Upcoming events'}</h2><a href="/calendar">{t("Calendar")} <ArrowRight size={14}/></a></header>
         {page.calendarEvents.map(event=><a className="feed-calendar-row" key={event.id} href={'/events/'+encodeURIComponent(event.id)}>
           <span><strong>{event.title}</strong><small>{event.projectName}</small></span><time dateTime={new Date(event.startsAt).toISOString()}>{new Date(event.startsAt).toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit',timeZoneName:'short'})}</time>
         </a>)}
       </section>}
-      {mustSignIn?<div className="activity-feedback"><h2>{view==='following'?'Follow your first project':'Your notification center'}</h2><p>Sign in with Google or email to see updates from the projects you follow. You can browse All Activity without an account.</p><a className="button button-outline" href={signIn} target="_top">Sign in</a><button type="button" className="text-link" onClick={()=>choose('all')}>Browse All Activity</button></div>
-      :error?<div className="activity-feedback" role="alert"><CircleAlert size={26}/><h2>Activity is unavailable</h2><p>{error}</p><button className="button button-outline" type="button" onClick={()=>setRefresh(value=>value+1)}>Try again</button></div>
-      :!page?<div className="activity-loading" role="status"><span className="sr-only">Loading activity…</span><div className="activity-skeleton" aria-hidden="true"><span/><strong/><p/><p/></div></div>
+      {mustSignIn?<div className="activity-feedback"><h2>{view==='following'?'Follow your first project':'Your notification center'}</h2><p>Sign in with Google or email to see updates from the projects you follow. You can browse All Activity without an account.</p><a className="button button-outline" href={signIn} target="_top">{t("Sign in")}</a><button type="button" className="text-link" onClick={()=>choose('all')}>Browse All Activity</button></div>
+      :error?<div className="activity-feedback" role="alert"><CircleAlert size={26}/><h2>{t("Activity is unavailable")}</h2><p>{error}</p><button className="button button-outline" type="button" onClick={()=>setRefresh(value=>value+1)}>{t("Try again")}</button></div>
+      :!page?<div className="activity-loading" role="status"><span className="sr-only">{t("Loading activity…")}</span><div className="activity-skeleton" aria-hidden="true"><span/><strong/><p/><p/></div></div>
       :page.items.length?<div className="activity-list">{page.items.map(item=><div key={item.id}>
-        {view==='notifications'&&item.updateId&&<div className="notification-state"><span>{page.readIds.includes(item.updateId)?'Read':'Unread'}</span>{!page.readIds.includes(item.updateId)&&<button type="button" disabled={saving} aria-label={'Mark '+item.title+' as read'} onClick={()=>void change({action:'read',id:item.updateId!},'Notification marked as read.')}>Mark as read</button>}</div>}
+        {view==='notifications'&&item.updateId&&<div className="notification-state"><span>{page.readIds.includes(item.updateId)?'Read':'Unread'}</span>{!page.readIds.includes(item.updateId)&&<button type="button" disabled={saving} aria-label={'Mark '+item.title+' as read'} onClick={()=>void change({action:'read',id:item.updateId!},'Notification marked as read.')}>{t("Mark as read")}</button>}</div>}
         <ActivityCard item={item} onProject={onProject}/></div>)}</div>
       :page.calendarEvents?.length?null:<div className="activity-feedback"><Radio size={27}/><h2>{view==='notifications'?(page.notificationsEnabled?'No notifications yet':'Notifications are off'):view==='following'?'No updates from followed projects yet':view==='for-you'?'No matching updates yet':'No activity in this view yet'}</h2>
         <p>{view==='notifications'?'Enable followed-project notifications to see new, reviewed updates here.':view==='following'?'Follow a project from its page. Its reviewed updates appear here.':view==='for-you'?'Browse All Activity to see what projects have shared.':'Updates appear when a builder publishes through RMT’s review process.'}</p>
         {view!=='all'&&<button className="button button-outline" type="button" onClick={()=>choose('all')}>Browse All Activity</button>}</div>}
-      {page&&(cursors.length>1||page.nextCursor)&&<nav className="activity-pagination" aria-label="Activity pages"><button type="button" className="button button-outline" disabled={cursors.length<=1} onClick={()=>move(cursors.slice(0,-1))}><ArrowLeft size={15}/> Newer</button><span>Page {cursors.length}</span><button type="button" className="button button-outline" disabled={!page.nextCursor} onClick={()=>{if(page.nextCursor)move([...cursors,page.nextCursor]);}}>Older <ArrowRight size={15}/></button></nav>}
+      {page&&(cursors.length>1||page.nextCursor)&&<nav className="activity-pagination" aria-label="Activity pages"><button type="button" className="button button-outline" disabled={cursors.length<=1} onClick={()=>move(cursors.slice(0,-1))}><ArrowLeft size={15}/> {t("Newer")}</button><span>{t("Page")} {cursors.length}</span><button type="button" className="button button-outline" disabled={!page.nextCursor} onClick={()=>{if(page.nextCursor)move([...cursors,page.nextCursor]);}}>{t("Older")} <ArrowRight size={15}/></button></nav>}
     </section>
     <aside className="activity-sidebar" aria-label="Discovery preferences and projects">
       {page?.member&&<InterestPicker page={page} busy={saving} onSave={interests=>change({action:'interests',interests},interests.length?'Interests saved.':'Interests reset.')}/>}
       {view==='for-you'&&!!page?.recommendedProjects.length&&<section className="activity-profile-card discovery-projects"><h2>Projects to explore</h2><p>From your interests and RMT’s editorial picks.</p>{page.recommendedProjects.map(project=><button key={project.id} type="button" onClick={()=>onProject(project.id,false)}>{project.name}<ArrowUpRight size={15}/></button>)}</section>}
-      <section className="activity-builder-card"><Terminal size={22}/><h2>Share a project update</h2><p>Confirmed builders can submit an announcement, release, event or progress update for review.</p><button type="button" className="button button-lime" onClick={onBuilder}>Open Builder Studio <ArrowUpRight size={16}/></button></section>
+      <section className="activity-builder-card"><Terminal size={22}/><h2>Share a project update</h2><p>Confirmed builders can submit an announcement, release, event or progress update for review.</p><button type="button" className="button button-lime" onClick={onBuilder}>{t("Open Builder Studio")} <ArrowUpRight size={16}/></button></section>
       <section className="activity-profile-card"><UserRound size={20}/><h2>Your RMT profile</h2><button type="button" onClick={onProfile}>Open profile <ArrowRight size={15}/></button></section>
     </aside></div>
   </div>;

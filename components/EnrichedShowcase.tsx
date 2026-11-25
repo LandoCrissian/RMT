@@ -1,5 +1,7 @@
+import {usePublicLocale} from './PublicLocaleContext';
 import {ArrowLeft, ArrowUpRight, Layers3} from 'lucide-react';
 import type {ReactNode} from 'react';
+import {projectCopy,translatedProjectCopy} from '@/lib/spanish-project-copy';
 import type {Project} from '@/lib/catalog';
 import {projectCategoryLabels} from '@/lib/project-search';
 import type {enrichProject} from '@/lib/project-enrichment';
@@ -15,6 +17,7 @@ export function ShowcaseHero({project, enrichment, experiences, logo, onBack, st
   project: Project; enrichment: Enrichment; experiences: Destination[]; logo: ReactNode; onBack: () => void; standalone: boolean;
 }) {
   const Heading = standalone ? 'h1' : 'h2';
+  const {language,t,path}=usePublicLocale();
   const cover = project.presentation?.hero || project.cover;
   const illustrated = experiences.filter(link => link.image);
   // A wordmark with a companion portrait needs a different canvas from a
@@ -24,17 +27,17 @@ export function ShowcaseHero({project, enrichment, experiences, logo, onBack, st
   const chain = project.collections?.[0]?.chain;
   return <header className={'enriched-hero enriched-' + layout}>
     <div className="enriched-toolbar">
-      <a href="/" className="showcase-back" onClick={event => followPublicLink(event, onBack)}><ArrowLeft size={16}/> Back to RMT</a>
+      <a href={path('/')} className="showcase-back" onClick={event => followPublicLink(event, onBack)}><ArrowLeft size={16}/> {t("Back to RMT")}</a>
       {chain && <span><Layers3 size={14}/>{chain}</span>}
     </div>
     <div className="enriched-hero-grid">
       <div className="enriched-heading">
-        <div className="enriched-meta">{logo}<span>{project.classification ? projectCategoryLabels(project)[0] : enrichment.categoryLabel || project.category}</span>
-          {project.id === 'lammbs' && <span>RMT creator project</span>}
-          {project.stage && <span>{stageLabel(project.stage)}</span>}
+        <div className="enriched-meta">{logo}<span>{project.classification ? t(projectCategoryLabels(project)[0]) : t(enrichment.categoryLabel || project.category)}</span>
+          {project.id === 'lammbs' && <span>{t("RMT creator project")}</span>}
+          {project.stage && <span>{t(stageLabel(project.stage))}</span>}
         </div>
         <Heading id="project-title" tabIndex={-1}>{project.name}</Heading>
-        {project.tagline && project.tagline !== enrichment.shortDescription && <p>{project.tagline}</p>}
+        {project.tagline && project.tagline !== enrichment.shortDescription && <p lang={language==='es'&&!translatedProjectCopy(project,'tagline')?'en':undefined}>{projectCopy(project,'tagline',language)}</p>}
       </div>
       <div className="enriched-key-art">
         <img className="enriched-banner" src={cover} alt={project.name + ' project artwork'} loading="eager" fetchPriority="high" decoding="async"/>

@@ -1,5 +1,6 @@
 'use client';
 
+import {usePublicLocale} from './PublicLocaleContext';
 import {useEffect, useState} from 'react';
 import {ArrowUpRight, UserRound} from 'lucide-react';
 import {PROFILE_HANDLE_PATTERN} from '@/lib/profiles';
@@ -23,6 +24,7 @@ function buildersResponse(value: unknown): Builder[] {
 }
 
 export default function ProjectBuilders({projectId}: {projectId: string}) {
+  const {t}=usePublicLocale();
   const [builders, setBuilders] = useState<Builder[]>([]);
   const [refresh, setRefresh] = useState(0);
   useEffect(() => {
@@ -43,5 +45,5 @@ export default function ProjectBuilders({projectId}: {projectId: string}) {
     return () => {window.removeEventListener('focus', recheck); document.removeEventListener('visibilitychange', recheck); window.removeEventListener('pagehide', hide); window.removeEventListener('pageshow', restore);};
   }, []);
   if (!builders.length) return null;
-  return <section className="project-builders" aria-label="Meet the builders"><h3>Meet the builders</h3><p>RMT members with an approved claim to this project.</p><div>{builders.map(builder => <a key={builder.handle} href={builder.href}><span className="project-builder-avatar">{builder.avatar ? <img src={builder.avatar.url} alt="" loading="lazy" /> : <UserRound size={18} />}</span><span><strong>{builder.displayName}</strong><small>@{builder.handle}</small></span><ArrowUpRight size={15} /></a>)}</div></section>;
+  return <section className="project-builders" aria-label={t("Meet the builders")}><h3>{t("Meet the builders")}</h3><p>{t("RMT members with an approved claim to this project.")}</p><div>{builders.map(builder => <a key={builder.handle} href={builder.href}><span className="project-builder-avatar">{builder.avatar ? <img src={builder.avatar.url} alt="" loading="lazy" /> : <UserRound size={18} />}</span><span><strong>{builder.displayName}</strong><small>@{builder.handle}</small></span><ArrowUpRight size={15} /></a>)}</div></section>;
 }

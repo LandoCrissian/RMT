@@ -1,5 +1,5 @@
 import {RMT_PUBLIC_ORIGIN, projectShareUrl} from '../project-sharing';
-import {localizedPublicPaths, publicPageAlternates, type PublicSurface} from '../public-locales';
+import {localizedPublicPaths, publicPageAlternates, projectAlternates, type PublicSurface} from '../public-locales';
 
 const uncached = {
   'Cache-Control': 'no-store',
@@ -14,8 +14,11 @@ export async function availableSitemap(loadPublicCatalog: () => Promise<{project
   try {
     const {projects} = await loadPublicCatalog();
     const alternateLinks = new Map<string, string>();
-    for (const surface of Object.keys(localizedPublicPaths) as PublicSurface[]) {
-      const pair = publicPageAlternates(surface,'en').languages as Record<string,string>;
+    const pairs = [
+      ...(Object.keys(localizedPublicPaths) as PublicSurface[]).map(surface=>publicPageAlternates(surface,'en').languages as Record<string,string>),
+      ...projects.map(({slug})=>projectAlternates(slug,'en').languages),
+    ];
+    for (const pair of pairs) {
       const links = Object.entries(pair).map(([lang,url]) =>
         `<xhtml:link rel="alternate" hreflang="${lang}" href="${escapeXml(url)}" />`).join('');
       for (const url of Object.values(pair)) alternateLinks.set(url, links);

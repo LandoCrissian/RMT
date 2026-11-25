@@ -1,5 +1,6 @@
 'use client';
 
+import {usePublicLocale} from './PublicLocaleContext';
 import { useEffect, useRef } from 'react';
 import { ArrowUpRight, Copy, Ellipsis, MousePointer2, X } from 'lucide-react';
 
@@ -18,6 +19,7 @@ export function DestinationDialog({ link, onClose, onCopy, onNavigate }: {
   onClose: () => void;
   onCopy: (value: string, message: string) => Promise<void>;
 }) {
+  const {t}=usePublicLocale();
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     if (link && !ref.current?.open) ref.current?.showModal();
@@ -27,16 +29,17 @@ export function DestinationDialog({ link, onClose, onCopy, onNavigate }: {
   return <dialog ref={ref} className="destination-dialog" aria-labelledby="link-options-title"
     onCancel={onClose} onClick={event => { if (event.target === event.currentTarget) onClose(); }}>
     {link && <div>
-      <button type="button" className="dialog-close" aria-label="Close link options" onClick={onClose}><X size={18} /></button>
+      <button type="button" className="dialog-close" aria-label={t("Close link options")} onClick={onClose}><X size={18} /></button>
       <h2 id="link-options-title">{link.label}</h2>
       <p>{link.href}</p>
-      <a className="button button-outline" href={link.href} target="_blank" rel="noopener noreferrer" onClick={()=>{onNavigate?.(link);onClose();}}><ArrowUpRight size={16} /> Open in new tab</a>
-      <button className="button button-outline" onClick={() => {onClose(); void onCopy(link.href, 'Destination link copied.');}}><Copy size={16} /> Copy link</button>
+      <a className="button button-outline" href={link.href} target="_blank" rel="noopener noreferrer" onClick={()=>{onNavigate?.(link);onClose();}}><ArrowUpRight size={16} /> {t("Open in new tab")}</a>
+      <button className="button button-outline" onClick={() => {onClose(); void onCopy(link.href, 'Destination link copied.');}}><Copy size={16} /> {t("Copy link")}</button>
     </div>}
   </dialog>;
 }
 
 export function ManualCopyDialog({ value, onClose }: { value: string | null; onClose: () => void }) {
+  const {t}=usePublicLocale();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const linkRef = useRef<HTMLTextAreaElement>(null);
 
@@ -55,15 +58,15 @@ export function ManualCopyDialog({ value, onClose }: { value: string | null; onC
   }, [value]);
 
   return <dialog ref={dialogRef} className="copy-link-dialog" aria-labelledby="copy-link-title" aria-describedby="copy-link-description" onCancel={event => { event.preventDefault(); onClose(); }} onClick={event => { if (event.target === event.currentTarget) onClose(); }}>
-    <button type="button" className="dialog-close" onClick={onClose} aria-label="Close copy link"><X size={19} /></button>
+    <button type="button" className="dialog-close" onClick={onClose} aria-label={t("Close copy link")}><X size={19} /></button>
     <span className="copy-link-icon" aria-hidden="true"><Copy size={22} /></span>
-    <h2 id="copy-link-title">Take the link with you.</h2>
+    <h2 id="copy-link-title">{t("Take the link with you.")}</h2>
     <p id="copy-link-description">This browser couldn’t copy automatically. Copy the selected link with your keyboard, or press and hold it on your phone. You can paste it into your browser.</p>
-    <label htmlFor="manual-copy-url">LINK TO COPY</label>
+    <label htmlFor="manual-copy-url">{t("LINK TO COPY")}</label>
     <textarea ref={linkRef} id="manual-copy-url" value={value || ''} readOnly rows={3} spellCheck={false} onFocus={event => event.currentTarget.select()} />
     <div className="copy-link-actions">
-      <button type="button" className="button button-outline" onClick={selectLink}><MousePointer2 size={15} /> Select link</button>
-      {value && <a className="button button-lime" href={value} target="_top" rel="noopener noreferrer">Open link <ArrowUpRight size={16} /></a>}
+      <button type="button" className="button button-outline" onClick={selectLink}><MousePointer2 size={15} /> {t("Select link")}</button>
+      {value && <a className="button button-lime" href={value} target="_top" rel="noopener noreferrer">{t("Open link")} <ArrowUpRight size={16} /></a>}
     </div>
   </dialog>;
 }

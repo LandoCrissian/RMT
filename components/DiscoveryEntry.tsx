@@ -1,5 +1,6 @@
 'use client';
 
+import {usePublicLocale} from './PublicLocaleContext';
 import {useEffect,useRef,useState} from 'react';
 import {ArrowRight, Radio} from 'lucide-react';
 import InterestPicker from './InterestPicker';
@@ -8,6 +9,7 @@ import {readDiscovery,saveDiscovery,type DiscoveryPage} from '@/lib/client/disco
 import './personalized-discovery.css';
 
 export default function DiscoveryEntry({account,onActivity}:{account:string|null;onActivity:()=>void}) {
+  const {t}=usePublicLocale();
   const [page,setPage]=useState<DiscoveryPage|null>(null);
   const [saving,setSaving]=useState(false);
   const pending=useRef(false);
@@ -42,8 +44,8 @@ export default function DiscoveryEntry({account,onActivity}:{account:string|null
       setMessage(cause instanceof Error?cause.message:'Your interests could not be saved.');return false;
     } finally {pending.current=false;setSaving(false);}
   }
-  return <aside className="discovery-entry" aria-label="Explore RMT">
-    <div className="discovery-entry-actions"><button type="button" onClick={onActivity}><Radio size={17}/> Project updates <ArrowRight size={15}/></button></div>
+  return <aside className="discovery-entry" aria-label={t("Explore RMT")}>
+    <div className="discovery-entry-actions"><button type="button" onClick={onActivity}><Radio size={17}/> {t("Project updates")} <ArrowRight size={15}/></button></div>
     <DiscoveryGuide account={account} items={page?.lessons??[]} error={error} onOpen={()=>void openGuide()} onOutcome={outcome=>void finish(outcome)}
       completion={page?.member&&account?<InterestPicker page={page} busy={saving} onSave={saveInterests}/>:null}/>
     {message&&<p role="status">{message}</p>}

@@ -3,7 +3,7 @@ import test from 'node:test';
 import {build} from 'esbuild';
 
 const {outputFiles:[{text}]}=await build({
-  stdin:{contents:`export * from './lib/public-locales'; export * from './lib/spanish-directory';
+  stdin:{contents:`export * from './lib/public-locales'; export * from './lib/spanish-project-copy'; export {seedProjects} from './lib/catalog'; export {accountContinuation,signInHref} from './lib/account-navigation';
   export {maintenanceProtectedPath} from './lib/server/site-availability';`,resolveDir:process.cwd()},
   plugins:[{name:'workers-test',setup(b){
     b.onResolve({filter:/^cloudflare:workers$/},()=>({path:'workers',namespace:'stub'}));
@@ -39,17 +39,37 @@ test('Spanish suggestions respect the top browser language and an explicit choic
   assert.equal(api.suggestsSpanish(['es-MX'],'es'),false);
 });
 
-test('Spanish listing projection keeps official names and routes and filters in Spanish',()=>{
-  const {projects,categories}=api.spanishDirectory([{name:'Águila',slug:'aguila',category:'Games',cover:'/projects/logo.webp',launchUrl:'https://project.test'},{
-    name:'Example',slug:'example',category:'Tools',cover:'//other.example/logo.webp',
-  }],[
-    {id:'gaming',name:'Gaming',archived:false},
-    {id:'apps',name:'Apps',archived:false},
-    {id:'infra',name:'Infrastructure',archived:true},
-  ]);
-  assert.deepEqual(projects[0],{name:'Águila',slug:'aguila',categories:['gaming'],cover:'/projects/logo.webp',contain:false});
-  assert.equal(projects[1].cover,null);
-  assert.deepEqual(categories.map(x=>x.name),['Videojuegos','Aplicaciones y utilidades']);
-  assert.ok(api.spanishMatches(projects[0],categories,'aguila Videojuegos','gaming'));
-  assert.equal(api.spanishMatches(projects[0],categories,'aguila','apps'),false);
+test('published Spanish project copy preserves original English and rejects stale translations',()=>{
+  for(const project of api.seedProjects){
+    assert.ok(api.translatedProjectCopy(project,'tagline'), project.slug);
+    assert.ok(api.translatedProjectCopy(project,'description'), project.slug);
+    assert.equal(api.projectCopy(project,'description','en'),project.description);
+  }
+  const altered={...api.seedProjects[0],description:'New owner text'};
+  assert.equal(api.projectCopy(altered,'description','es'),'New owner text');
+});
+
+test('public project locale, hash and query travel with navigation and sign-in',()=>{
+  assert.equal(api.localizedPath('/projects/vamps?ref=test#updates','es'),'/es/projects/vamps?ref=test#updates');
+  assert.equal(api.localizedPath('/es#library','en'),'/#library');
+  assert.equal(api.localizedPath('https://vamps.wtf/','es'),'https://vamps.wtf/');
+  assert.equal(api.localizedPath('/api/session','es'),'/api/session');
+  assert.equal(api.publicRouteLanguage('/es/projects/vamps'),'es');
+  assert.equal(api.accountContinuation('/es/projects/vamps#updates').href,'/es/projects/vamps#updates');
+  assert.equal(api.accountContinuation('/es//evil.example'),null);
+  assert.match(api.signInHref('/es#library'),/^\/es\?continue=/);
+});
+
+test('explicit home preference survives returning visits without affecting SEO or APIs',()=>{
+  const check=(path, cookie, accept='text/html')=>api.preferredPublicHome(new Request('https://rmtlaunch.fun'+path,{headers:{cookie,accept}}));
+  const es='rmt_public_language=es';
+  const preferred=check('/',es);
+  assert.equal(preferred.status,307);
+  assert.equal(preferred.headers.get('location'),'/es');
+  assert.match(preferred.headers.get('cache-control'),/no-store/);
+  assert.equal(check('/',''),null);
+  assert.equal(check('/','rmt_public_language=en'),null);
+  assert.equal(check('/projects/vamps',es),null);
+  assert.equal(check('/?continue=anything',es),null);
+  assert.equal(check('/',es,'text/x-component'),null);
 });

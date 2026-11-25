@@ -5,7 +5,7 @@ import type { ConnectorBinding } from "../lib/connector-contract.mjs";
 import { proxyFirebaseAuth } from "../lib/server/firebase-auth-proxy";
 import { maintenanceResponse, normalizedRoutePath } from "../lib/server/site-availability";
 
-import {publicRouteLanguage, withPublicRouteLanguage} from "../lib/public-locales";
+import {preferredPublicHome, publicRouteLanguage, withPublicRouteLanguage} from "../lib/public-locales";
 
 const worker = {
   fetch(request: Request, env: Cloudflare.Env, ctx: ExecutionContext<{ CONNECTORS?: ConnectorBinding }>) {
@@ -13,6 +13,8 @@ const worker = {
     // exact reserved helper routes before the application router.
     const authHelper = proxyFirebaseAuth(request);
     if (authHelper) return authHelper;
+    const preferred=preferredPublicHome(request);
+    if(preferred)return preferred;
     let binding = ctx.props?.CONNECTORS;
     // Local preview emulates the same request-scoped capability. This branch and
     // the auxiliary service binding are absent from production builds.

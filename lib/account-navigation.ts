@@ -3,6 +3,12 @@ export type AccountContinuation = {href: string; label: string; context: string}
 /** Only application destinations are permitted; never echo an arbitrary redirect URL. */
 export function accountContinuation(value: unknown): AccountContinuation | null {
   if (typeof value !== 'string' || value.length > 180 || /[\u0000-\u0020\u007f\\]/.test(value)) return null;
+  if (value.startsWith('/es/') || /^\/es(?:[?#]|$)/.test(value)) {
+    const unprefixed=value.slice(3).replace(/^([?#])/,'/$1');
+    if (!/^\/(?:projects\/|[?#])/.test(unprefixed)) return null;
+    const paired=accountContinuation(unprefixed);
+    return paired ? {...paired, href:value} : null;
+  }
   if (/^\/#claim\/[a-zA-Z0-9][a-zA-Z0-9-]{0,119}$/.test(value)) {
     return {href: value, label: 'Continue to your project', context: 'Your project’s ownership claim is ready to continue after sign-in.'};
   }
@@ -23,7 +29,8 @@ export function accountContinuation(value: unknown): AccountContinuation | null 
 
 export function signInHref(returnTo = '/#account'): string {
   const next = accountContinuation(returnTo);
-  return next ? '/?continue=' + encodeURIComponent(next.href) + '#account' : '/#account';
+  const home=returnTo.startsWith('/es/') || /^\/es(?:[?#]|$)/.test(returnTo) ? '/es' : '/';
+  return next ? home+'?continue=' + encodeURIComponent(next.href) + '#account' : home+'#account';
 }
 
 export function continuationFromSearch(search: string): AccountContinuation | null {
