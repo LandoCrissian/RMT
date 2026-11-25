@@ -6,7 +6,7 @@ import {buildSync} from 'esbuild';
 const compiled=buildSync({stdin:{contents:`
   export {projectAccent,showcaseArtwork} from './lib/showcase-artwork';
   export {seedProjects} from './lib/catalog';
-  export {editorialCalendar} from './lib/editorial-events';
+  export {editorialCalendar,editorialCalendarEntry} from './lib/editorial-events';
   export {calendarExport} from './lib/event-export';
   export {projectMomentum,momentumWindow} from './lib/server/project-momentum';
   export {localizedPath,publicRouteLanguage} from './lib/public-locales';`,resolveDir:process.cwd()},
@@ -35,7 +35,9 @@ test('announced Fight Night, snapshot and holder mint stay distinct, with correc
   assert.equal(api.editorialCalendar([],entries[0].startsAt).length,0);
   assert.equal(api.editorialCalendar(projectRows,entries.at(-1).startsAt+1).length,0);
   assert.ok(entries.every(e=>e.endsAt===null && e.editorial && !e.featured && e.es.title));
-  assert.match(api.calendarExport(entries[2]),/DTSTART:20261130T120000Z/);
+  assert.equal(api.editorialCalendarEntry(projectRows[0],'missing'),undefined);
+  for(const event of entries)assert.deepEqual(api.editorialCalendarEntry(projectRows[0],event.id),event);
+  assert.match(api.calendarExport(api.editorialCalendarEntry(projectRows[0],'suited-apes-mutant-mint')),/DTSTART:20261130T120000Z/);
   assert.equal(api.localizedPath('/events/'+entries[2].id,'es'),'/es/events/'+entries[2].id);
   assert.equal(api.publicRouteLanguage('/es/events/'+entries[2].id),'es');
 });

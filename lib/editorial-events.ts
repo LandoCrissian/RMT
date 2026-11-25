@@ -45,3 +45,7 @@ export function editorialCalendar(projects:Pick<Project,'id'|'name'|'slug'|'clas
       categories:project.classification?[project.classification.primary,...project.classification.secondary]:[]}];
   });
 }
+
+export function editorialCalendarEntry(project:Pick<Project,'id'|'name'|'slug'|'classification'>,id:string){
+  return editorialCalendar([project]).find(event=>event.id===id);
+}

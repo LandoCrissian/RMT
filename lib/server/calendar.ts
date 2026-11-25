@@ -1,6 +1,6 @@
 import type {Project} from '@/lib/catalog';
 import {reminderDue} from '@/lib/calendar';
-import {editorialCalendar,editorialEvents} from '@/lib/editorial-events';
+import {editorialCalendar,editorialCalendarEntry,editorialEvents} from '@/lib/editorial-events';
 import type {CalendarType,CalendarEvent,EventFields} from '@/lib/calendar';
 import {InputError} from '@/lib/submission-validation';
 import {catalog,findPublicProject} from './repository';
@@ -41,7 +41,8 @@ export async function publicEvent(db:D1Database,id:string){
   if(row)return projectEvent(row,await findPublicProject(db,row.project_id));
   const entry=editorialEvents.find(event=>event.id===id);
   if(!entry || await db.prepare('SELECT 1 FROM calendar_events WHERE id=?').bind(id).first())throw new InputError('Event not found.',404);
-  const [editorial]=editorialCalendar([await findPublicProject(db,entry.projectId)]);
+  const editorial=editorialCalendarEntry(await findPublicProject(db,entry.projectId),id);
+  if(!editorial)throw new InputError('Event not found.',404);
   return editorial;
 }
 export async function discoveryEvents(db:D1Database,projects:Project[],reminderUser:string|null,now=Date.now()){
