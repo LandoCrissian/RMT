@@ -22,8 +22,10 @@ export function safeNumber(v:bigint) {
   return Number(v);
 }
 
+class ProviderError extends Error {}
+
 async function boundedJson(response:Response) {
-  if(!response.ok||!response.body)throw chainUnavailable();
+  if(!response.ok||!response.body)throw new ProviderError('http-'+response.status);
   const reader=response.body.getReader(),chunks:Uint8Array[]=[];let total=0;
   try{
     while(true){
@@ -47,14 +49,17 @@ export function rpcFor(url:string,signal:AbortSignal) {
       const response=await fetch(url,{method:'POST',headers:{'content-type':'application/json'},redirect:'error',signal,
         body:JSON.stringify({jsonrpc:'2.0',id:requestId,method,params})});
       const data=await boundedJson(response);
-      if(data?.id!==requestId||data.jsonrpc!=='2.0')throw chainUnavailable();
+      if(data?.id!==requestId||data.jsonrpc!=='2.0')throw new ProviderError(method+'-response');
       if(data.error){
         if(allowRevert&&/execution reverted/i.test(String(data.error.message)))return null;
-        throw chainUnavailable();
+        throw new ProviderError(method+'-rpc-'+(Number.isInteger(data.error.code)?data.error.code:'error'));
       }
-      if(!Object.hasOwn(data,'result'))throw chainUnavailable();
+      if(!Object.hasOwn(data,'result'))throw new ProviderError(method+'-result');
       return data.result;
-    }catch{throw chainUnavailable();}
+    }catch(error){
+      if(error instanceof ProviderError)throw error;
+      throw new ProviderError(method+': '+(error instanceof Error?error.message.slice(0,110):'fetch-failure'));
+    }
   };
 }
 export type VaultRpc=ReturnType<typeof rpcFor>;
@@ -63,18 +68,26 @@ export function parseBlock(value:unknown) {
   if(!v||typeof v.hash!=='string'||!txPattern.test(v.hash))throw chainUnavailable();
   return {number:safeNumber(quantity(v.number)),timestamp:safeNumber(quantity(v.timestamp)),hash:v.hash.toLowerCase()};
 }
+let lastReported=0;
 export async function vaultChain<T>(run:(rpc:VaultRpc,head:ReturnType<typeof parseBlock>)=>Promise<T>,history=false):Promise<T> {
   // Each provider must establish chain identity and a fresh head before any evidence is accepted.
-  const archive='https://robinhood.rpc.pinax.network';
-  for(const url of history?[archive,ROBINHOOD_RPC]:[ROBINHOOD_RPC,archive]){
+  const archive='https://robinhood.rpc.pinax.network', publicNode='https://robinhood-rpc.publicnode.com';
+  const providers=history?[archive,publicNode,ROBINHOOD_RPC]:[ROBINHOOD_RPC,publicNode,archive];
+  const diagnostics:string[]=[];
+  for(const url of providers){
     const rpc=rpcFor(url,AbortSignal.timeout(history?10_000:6_000));
     try{
       const [id,latest]=await Promise.all([rpc('eth_chainId',[]),rpc('eth_getBlockByNumber',['latest',false])]);
       const head=parseBlock(latest),age=Date.now()/1000-head.timestamp;
-      if(quantity(id)!==BigInt(ROBINHOOD_CHAIN_ID)||age>90||age< -25||head.number<1)throw chainUnavailable();
+      if(quantity(id)!==BigInt(ROBINHOOD_CHAIN_ID))throw new ProviderError('wrong-chain');
+      if(age>90||age< -25||head.number<1)throw new ProviderError('head-age-'+Math.round(age));
       return await run(rpc,head);
-    }catch(e){if(e instanceof InputError&&e.status!==503)throw e;}
+    }catch(e){
+      if(e instanceof InputError&&e.status!==503)throw e;
+      diagnostics.push(new URL(url).hostname+': '+(e instanceof ProviderError?e.message:e instanceof InputError?'invalid-chain-data':e instanceof Error?e.name+': '+e.message.slice(0,110):'failure'));
+    }
   }
+  if(Date.now()-lastReported>30_000){lastReported=Date.now();console.warn('LAMMB chain checks unavailable',diagnostics.join(' | '));}
   throw chainUnavailable();
 }
 export async function genesisBalance(rpc:VaultRpc,address:string,blockTag:string){
