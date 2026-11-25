@@ -78,3 +78,23 @@ test('no secret causes no reads or writes and stale or incomplete snapshots are 
   assert.equal(await readMarket(fake(snapshot),at-1),null);
   assert.deepEqual(await readMarket(fake(snapshot),at),snapshot);
 });
+
+test('refresh locking preserves the read budget and reports coverage on recent failures',async t=>{
+ let stored=null,etag='',version=0,reads=0;
+ const bucket={get:async()=>stored?{etag,json:async()=>structuredClone(stored)}:null,
+  put:async(k,value,options)=>{
+   if(options.onlyIf.etagMatches&&options.onlyIf.etagMatches!==etag)return null;
+   stored=JSON.parse(value);etag='v'+(++version);return {etag};
+  }};
+ t.mock.method(globalThis,'fetch',async()=>{reads++;return Response.json({asset_events:[],next:null});});
+ const first=await refreshMarket(bucket,key,cut*1000);
+ assert.equal(first.status,'observed');assert.equal(first.covered,approvedMarkets.length);
+ assert.equal(reads,approvedMarkets.length);
+ const second=await refreshMarket(bucket,key,cut*1000+1000);
+ assert.deepEqual(second,{status:'recent',covered:approvedMarkets.length,tracked:approvedMarkets.length,eligible:0});
+ assert.equal(reads,approvedMarkets.length,'a recent refresh must not make more provider requests');
+ stored.snapshot.covered=0;
+ assert.equal((await refreshMarket(bucket,key,cut*1000+2000)).covered,0,'a recent failed attempt is not successful coverage');
+ stored.snapshot.covered=approvedMarkets.length;stored.snapshot.asOf-=api.maxMarketSnapshotAge+1;
+ assert.equal((await refreshMarket(bucket,key,cut*1000+3000)).covered,0,'old data cannot make an attempted refresh healthy');
+});

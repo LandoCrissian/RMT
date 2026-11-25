@@ -59,7 +59,10 @@ type Cache={attempt:number;coverageKey?:string;snapshot?:MarketSnapshot};
 export async function refreshMarket(bucket:R2Bucket|undefined,key:string|undefined,now=Date.now()){
   if(!bucket||!key||!/^[A-Za-z0-9_-]{12,256}$/.test(key))return {status:'not-configured' as const};
   const current=await bucket.get(snapshotKey),previous=current?await current.json<Cache>():{attempt:0};
-  if(previous.coverageKey===coverageKey&&now-previous.attempt<refreshInterval)return {status:'recent' as const};
+  if(previous.coverageKey===coverageKey&&now-previous.attempt<refreshInterval){
+    const s=previous.snapshot,fresh=s&&s.asOf<=now&&now-s.asOf<=maxMarketSnapshotAge;
+    return {status:'recent' as const,covered:fresh?s.covered:0,tracked:approvedMarkets.length,eligible:fresh?s.trends.length:0};
+  }
   const lock=await bucket.put(snapshotKey,JSON.stringify({attempt:now,coverageKey,snapshot:previous.snapshot}),{onlyIf:current?{etagMatches:current.etag}:{etagDoesNotMatch:'*'}});
   if(!lock)return {status:'recent' as const};
   const snapshot=await collectMarket(key,now);

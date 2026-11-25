@@ -16,9 +16,19 @@ After release, use the Calendar panel’s owner-only Refresh market data action,
 
 Public OpenSea `/api/v2/chains` confirms `robinhood`. Authenticated collection metadata confirmed 24 primary collection contracts (one per eligible published project, including LAMMB). No prices or sales were inferred from metadata. At four pages per collection, the expanded collector is capped at 96 reads per refresh and 192 reads/hour by its existing 30-minute lock. Free instant-key documentation allows 600 reads/hour but keys expire after seven days; refreshes must fail closed on expiry. Do not upgrade plans automatically.
 
-The dedicated GitHub market workflow uses short-lived OIDC, bound to the exact repository IDs, main branch, workflow filename and market endpoint audience. Its credential stays in Sites; GitHub receives no OpenSea token. The workflow is manual-only until a live authenticated refresh verifies complete coverage, after which an hourly schedule can be enabled in this public repository. It cannot deliver calendar suggestions or publish events. Existing owner-only refresh controls remain available.
+The dedicated GitHub market workflow uses short-lived OIDC, bound to the exact repository IDs, main branch, workflow filename and market endpoint audience. Its credential stays in Sites; GitHub receives no OpenSea token. The workflow runs hourly at minute 17 after live run 45712169656 verified all 24 collections. It cannot deliver calendar suggestions or publish events. Existing owner-only refresh controls remain available.
 
 Source review run [45706918089](https://github.com/LandoCrissian/RMT/actions/runs/45706918089) completed collection and OIDC delivery: 13 queued, 71 unchanged, zero expired. Its calendar artifact contains the official APEX season announcement. These are pending suggestions, not approvals or publication. The existing source workflow now checks daily at 12:37 UTC. The hourly LAMMB snapshot schedule was preserved.
+
+## Production verification
+
+The free API credential was issued and stored through native Sites secret storage as `RMT_OPENSEA_READ_TOKEN` (environment revision 23). Its provider expiry is December 2, 2026 at 22:12 UTC. Renewal is required before expiry; no paid upgrade is enabled. This is a data-only integration: the application makes only authenticated GET requests to OpenSea and never uses wallet sessions or signers.
+
+[Production market run 45712169656](https://github.com/LandoCrissian/RMT/actions/runs/45712169656) succeeded at 22:19 UTC on November 25: 24 tracked, 24 covered, two eligible, no failures. `/api/discovery/market` served the same real aggregates with its 90-minute expiry. TMO Initiates: 59 versus 23 sales; Suited Apes: 17 versus 12 sales across contiguous 24-hour windows. These are filtered marketplace observations, not investment recommendations or guaranteed liquidity.
+
+Production originally rejected `redirect: 'error'` before network I/O; Workers supports `manual`, with explicit 3xx rejection to avoid forwarding credentials. The cache now retains a collector/coverage identity so code or pin changes do not reuse an unrelated attempt. A recent failed or stale attempt cannot report healthy coverage to the workflow. No provider response bodies, credentials or wallet sessions are logged.
+
+The final regression checks include exact liquidity and wallet-concentration boundaries, redirects, partial coverage, stale snapshots, request throttling, GitHub workflow audience separation, event moderation and the existing membership, language and LAMMB tests. The application’s homepage, carousel, customization and translation components were not edited by this activation.
 
 ## Event review behavior
 
