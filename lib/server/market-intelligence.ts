@@ -25,7 +25,8 @@ export async function collectionEvents(pin:MarketPin,cut:number,key:string,read:
     url.searchParams.set('event_type','sale');url.searchParams.set('limit','100');
     url.searchParams.set('after',String(cut-2*windowSeconds-1));url.searchParams.set('before',String(cut));
     if(cursor)url.searchParams.set('next',cursor);
-    const r=await read(url,{headers:{accept:'application/json','x-api-key':key},redirect:'error',signal:AbortSignal.timeout(4500)});
+    // Workers supports manual redirects; reject 3xx without forwarding credentials.
+    const r=await read(url,{headers:{accept:'application/json','x-api-key':key},redirect:'manual',signal:AbortSignal.timeout(4500)});
     if(!r.ok)throw new MarketSourceError('http-'+r.status);
     if(!/^application\/(?:[\w.+-]+\+)?json\b/i.test(r.headers.get('content-type')??''))throw new MarketSourceError('content-type');
     const body=safeObject(JSON.parse(await boundedBody(r)));
@@ -53,7 +54,7 @@ export async function collectMarket(key:string,now:number,read:typeof fetch=fetc
   return {asOf:now,source:marketSource,tracked:approvedMarkets.length,covered:valid.length,
     trends:valid.length===approvedMarkets.length?valid.flatMap(x=>x.value?[x.value]:[]).sort((a,b)=>b.sales-a.sales||b.volumeEth-a.volumeEth||a.projectId.localeCompare(b.projectId)):[],failures};
 }
-const coverageKey=approvedMarkets.map(p=>p.slug+':'+p.contract).join(',');
+const coverageKey='manual-v2:'+approvedMarkets.map(p=>p.slug+':'+p.contract).join(',');
 type Cache={attempt:number;coverageKey?:string;snapshot?:MarketSnapshot};
 export async function refreshMarket(bucket:R2Bucket|undefined,key:string|undefined,now=Date.now()){
   if(!bucket||!key||!/^[A-Za-z0-9_-]{12,256}$/.test(key))return {status:'not-configured' as const};

@@ -50,7 +50,7 @@ test('liquidity and concentration boundaries reject one-wei violations without r
 test('bounded GET requests cover each collection, and a partial response suppresses all rankings',async()=>{
   let down=false;
   const get=async(url,options)=>{
-    assert.equal(url.origin,'https://api.opensea.io');assert.equal(options.method,undefined);assert.equal(options.redirect,'error');
+    assert.equal(url.origin,'https://api.opensea.io');assert.equal(options.method,undefined);assert.equal(options.redirect,'manual');
     assert.equal(options.headers['x-api-key'],key);assert.equal(url.searchParams.get('before'),String(cut));
     const col=approvedMarkets.find(p=>url.pathname.endsWith(p.slug));assert.ok(col);
     if(down&&col===pin)return Response.json({}, {status:429});
@@ -65,6 +65,8 @@ test('bounded GET requests cover each collection, and a partial response suppres
   let calls=0;
   await assert.rejects(collectionEvents(pin,cut,key,async()=>Response.json({asset_events:[],next:String(++calls)})),/budget/);
   assert.equal(calls,4);
+  await assert.rejects(collectionEvents(pin,cut,key,async()=>new Response(null,{status:302,
+    headers:{location:'https://untrusted.example/'}})),/http-302/);
 });
 test('no secret causes no reads or writes and stale or incomplete snapshots are never public',async()=>{
   assert.deepEqual(await refreshMarket({},undefined),{status:'not-configured'});
