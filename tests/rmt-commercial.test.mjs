@@ -8,6 +8,8 @@ import {readdir,readFile} from 'node:fs/promises';
 const {outputFiles}=await build({stdin:{contents:`
  export * from './lib/rmt-commercial';
  export * from './lib/lammb-paper';
+ export * from "./lib/lammb-phase3";
+ export * from "./lib/server/lammb-btc";
  export * from './lib/server/rmt-eth';
  export * from './lib/server/rmt-advertising';
  export * from './lib/server/lammb-market';
@@ -200,4 +202,69 @@ test('mining benchmark compares equal budgets and break-even stays within execut
   assert.ok(c.evaluatePaper({...base,ask:v.breakEvenAsk+1}).advantage<0);
   assert.ok(c.evaluatePaper({...base,ask:v.hurdleAsk}).margin>=c.PAPER_HURDLE_BPS);
   assert.equal(c.evaluatePaper({...base,hashvalue:100}).breakEvenAsk,null);
+});
+
+test('weekly report excludes gaps, uses disjoint six-hour opportunities, and fails closed on sparse evidence',()=>{
+ const t=6*c.UTC_DAY,rows=Array.from({length:168},(_,i)=>{
+  const s=sample(i);return {...s,hour:t+s.hour,observed:t+s.hour+1};
+ });
+ const summary=c.summarizeWeek(rows,t+168*c.PAPER_HOUR);
+ assert.equal(summary.hours,168);assert.equal(summary.disjointQuotes,28);assert.equal(summary.screen,'review-eligible');
+ const sparse=c.summarizeWeek([rows[100],rows[100],{...rows[101],ask:0}],t+168*c.PAPER_HOUR);
+ assert.equal(sparse.hours,1);assert.equal(sparse.missing,167);assert.equal(sparse.screen,'incomplete');
+ testNotExecuted();
+ function testNotExecuted(){
+  const input={btcUsd:80000,buyFeePct:1,withdrawalSats:100,asicCostUsd:2500,asicTh:200,asicWatts:3500,kwhUsd:0.065,uptimePct:95,amortizeDays:730,dailyReserveUsd:1};
+  const scored=c.comparePhase3({...rows[100],ask:62000,hashvalue:47000},input);
+  assert.equal(scored.direct,24650);assert.equal(scored.powerUsd,5.46);
+  assert.ok(scored.rentalDelta<0);assert.equal(scored.capitalAffordable,false);
+  assert.equal(scored.remainingAfterRental,scored.direct+scored.rentalDelta);
+  assert.equal(c.comparePhase3(rows[100],{...input,btcUsd:0}),null);
+ }
+});
+
+test('closed seven-day snapshots are persistent and immutable',async t=>{
+ const {db,raw}=makeDb(t);
+ const now=8*c.UTC_DAY+2*c.PAPER_HOUR,from=8*c.UTC_DAY-c.PAPER_HOUR;
+ raw.prepare('INSERT INTO lammb_market_observations VALUES(?,?,?,?,?,?,?)').run(from,from+2000,62000,47000,1200,250,100);
+ await c.persistClosedWeek(db,now);
+ const row=raw.prepare('SELECT * FROM lammb_weekly_reports').get();
+ assert.equal(row.day,8*c.UTC_DAY);
+ assert.equal(JSON.parse(row.report).hours,1);
+ raw.prepare('UPDATE lammb_market_observations SET ask=20000').run();
+ await c.persistClosedWeek(db,now+1000);
+ assert.deepEqual(raw.prepare('SELECT * FROM lammb_weekly_reports').get(),row);
+});
+
+test('watch-only Bitcoin ledger validates address, change, fee, block, provider agreement and idempotency',async t=>{
+ const {db}=makeDb(t);
+ const address='bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4',txid='ab'.repeat(32),spent='bd'.repeat(32),mixed='de'.repeat(32),disagree='ef'.repeat(32),block='bc'.repeat(32);
+ const script=c.bitcoinTreasuryScript(address),outside='0014'+'44'.repeat(20),blockTime=1700000000;
+ assert.equal(script,'0014751e76e8199196d454941c45d1b3a323f1433bd6');
+ assert.equal(c.bitcoinTreasuryScript(address.slice(0,-1)+'q'),null);
+ assert.equal(c.bitcoinTreasuryScript(address.replace('bc1','tb1')),null);
+ const out=(scriptpubkey,value)=>({scriptpubkey,value});
+ const proof=(id,vin,vout,fee)=>({txid:id,vin:vin.map(prevout=>({prevout})),vout,fee,status:{confirmed:true,block_height:850000,block_hash:block,block_time:blockTime}});
+ let calls=0;
+ t.mock.method(globalThis,'fetch',async raw=>{
+  const url=new URL(raw);calls++;
+  if(url.pathname.endsWith('/height'))return new Response('850005');
+  if(url.pathname.includes('block-height'))return new Response(block);
+  if(url.pathname.endsWith(txid))return Response.json(proof(txid,[out(outside,10000)],[out(script,9700)],300));
+  if(url.pathname.endsWith(spent))return Response.json(proof(spent,[out(script,9700)],[out(outside,4000),out(script,5400)],300));
+  if(url.pathname.endsWith(mixed))return Response.json(proof(mixed,[out(script,9700),out(outside,1000)],[out(outside,10400)],300));
+  const alt=url.hostname==='blockstream.info'?9600:9700;
+  return Response.json(proof(disagree,[out(outside,10000)],[out(script,alt)],10000-alt));
+ });
+ const record=(txid,category)=>c.importBtcEntry(db,address,'fixture-actor',{txid,category});
+ assert.equal((await c.btcAccounting(db,undefined)).status,'not-configured');
+ assert.deepEqual(await record(txid,'direct-btc'),{added:true});
+ assert.equal(calls,6);
+ assert.deepEqual(await record(txid,'direct-btc'),{added:false});
+ assert.equal(calls,6);
+ await assert.rejects(record(mixed,'treasury-spend'),/Mixed-input/);
+ await assert.rejects(record(disagree,'unattributed'),/disagree/);
+ assert.deepEqual(await record(spent,'treasury-spend'),{added:true});
+ const {activity}=await c.btcAccounting(db,address);
+ assert.deepEqual([activity.count,activity.inSats,activity.outSats,activity.retained,activity.includedFees,activity.poolLabeled],[2,9700,4300,5400,300,0]);
 });

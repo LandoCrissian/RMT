@@ -23,13 +23,13 @@ async function makeWorker(t) {
   return {db:await worker.getD1Database('DB'),bucket:await worker.getR2Bucket('BUCKET')};
 }
 
-test('actual 21 migrations, lossless SQLite values and matching R2 artwork survive an encrypted restore',async t=>{
+test('actual 22 migrations, lossless SQLite values and matching R2 artwork survive an encrypted restore',async t=>{
   const start=performance.now();
   const {db,bucket}=await makeWorker(t);
   const dir=mkdtempSync(join(tmpdir(),'rmt-recovery-fixture-'));
   t.after(()=>rmSync(dir,{recursive:true,force:true}));
   const migrations=readdirSync('drizzle').filter(name=>name.endsWith('.sql')).sort();
-  assert.equal(migrations.length,21);
+  assert.equal(migrations.length,22);
   await db.prepare('CREATE TABLE __appgarden_migrations(id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT NOT NULL UNIQUE)').run();
   for(const migration of migrations) {
     const statements=readFileSync(join('drizzle',migration),'utf8').split('--> statement-breakpoint').map(s=>s.trim()).filter(Boolean);
@@ -64,8 +64,8 @@ test('actual 21 migrations, lossless SQLite values and matching R2 artwork survi
   const key=readFileSync(join(dir,'key.pem'));
   const restored=join(dir,'restored');
   const receipt=restoreRecovery(key,dbPath,artPath,restored);
-  assert.equal(receipt.database.applicationTables,54);
-  assert.deepEqual(receipt.database.ledgers,{__appgarden_migrations:21});
+  assert.equal(receipt.database.applicationTables,56);
+  assert.deepEqual(receipt.database.ledgers,{__appgarden_migrations:22});
   assert.equal(receipt.database.sequences,true);
   assert.equal(receipt.artwork.objects,1);
   assert.equal(receipt.verifiedArtworkReferences,1);
@@ -161,10 +161,10 @@ test('known Cloudflare metadata is excluded and a sizing error yields counts wit
   const assessed=await base.assessDatabaseTransfer(compatible);
   assert.equal(assessed.measurement,'wire_size');
   assert.equal(assessed.fits,true);
-  assert.equal(assessed.tables.length,54);
+  assert.equal(assessed.tables.length,56);
   assert.equal(assessed.tables.some(x=>x.name.toLowerCase().startsWith('_cf_')),false);
   const snapshot=await base.captureDatabase(compatible);
-  assert.equal(snapshot.tables.length,54);
+  assert.equal(snapshot.tables.length,56);
   assert.equal(snapshot.schema.some(x=>x.name.startsWith('_cf_')),false);
 
   let calls=0;
@@ -191,8 +191,8 @@ test('known Cloudflare metadata is excluded and a sizing error yields counts wit
   catalog.exec('DROP TABLE wallet_claim_evidence');
   const missing=await base.assessDatabaseTransfer(compatible);
   assert.deepEqual(missing.missingApplicationTables,['wallet_claim_evidence']);
-  assert.equal(missing.expectedApplicationTableCount,54);
-  assert.equal(missing.tables.length,53);
+  assert.equal(missing.expectedApplicationTableCount,56);
+  assert.equal(missing.tables.length,55);
   assert.equal(missing.fits,null);
 });
 

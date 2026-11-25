@@ -5,6 +5,7 @@ import {PAPER_START,PAPER_HOURS,PAPER_HOUR,PAPER_CYCLES,type MarketSample,type r
 import {signInHref} from '@/lib/account-navigation';
 import type {marketPublicOverview} from '@/lib/server/lammb-market';
 import {Amounts} from './LammbVault';
+import {PhaseThreeEvidence,PhaseThreeOwner} from './LammbPhaseThree';
 import {LammbWalletPanel,useLammbWallet} from './LammbWalletAccess';
 import './lammb-vault.css';
 import './lammb-market.css';
@@ -148,6 +149,7 @@ export default function LammbMarketDesk({initial}:{initial:Overview|null}){
       <article className="lm-card"><Bitcoin size={21}/><div className="lm-kicker">ACTUAL MINING</div><h3>BTC paid out</h3><p>No verified BTC mining payout is published in this desk. Simulated sats and royalty receipts are never counted as mining income.</p><a href="/lammb-vault#wallet-access">5+ holder mining activity <ArrowUpRight size={15}/></a></article>
     </div></section>
 
+    {overview&&<PhaseThreeEvidence week={overview.sevenDay} archive={overview.closedWeeks} sample={sample??null} stale={stale}/>}
     <section id="operator" className="lm-section" aria-labelledby="lm-operator-title"><div className="lm-kicker">03 / PRIVATE WORKSPACE</div><h2 id="lm-operator-title">Operator access</h2><p className="lm-leadin">The dashboard is public. Wallet verification unlocks private tools and asks for a message signature only. No transaction or token approval.</p>
       <div className="lm-access-grid">
         <div className="lm-card lm-access"><h3><Wallet size={19}/> Verify a Genesis wallet</h3><LammbWalletPanel access={wallet} id="market-provider" market/></div>
@@ -165,11 +167,18 @@ export default function LammbMarketDesk({initial}:{initial:Overview|null}){
           <ul>{desk.decisions.slice(-16).reverse().map((item,i)=><li key={item.hour+'-'+i}><time dateTime={new Date(item.hour).toISOString()}>{clock(item.hour)}</time><span>{item.decision}</span><strong>{item.profit===undefined?'—':sats(item.profit)}</strong></li>)}</ul>
           {desk.decisions.length===0&&<p>Waiting for observations.</p>}</details>}
       </div>}
+      {role==='owner'&&<PhaseThreeOwner week={overview?.sevenDay} sample={sample} stale={stale}/>}
     </section>
-    <section className="lm-section" aria-labelledby="lm-infrastructure"><div className="lm-kicker">04 / INFRASTRUCTURE</div><h2 id="lm-infrastructure">Three ways to get exposure</h2>
+    <section className="lm-section" aria-labelledby="lm-infrastructure"><div className="lm-kicker">04 / INFRASTRUCTURE</div><h2 id="lm-infrastructure">Rental, equipment, and contracted capacity</h2>
       <div className="lm-evidence"><article className="lm-card"><h3>Rent hashpower</h3><p>Short-term test of delivery and fees. No hardware or resale value.</p><a href="https://hashpower.braiins.com/" target="_blank" rel="noreferrer">Braiins market reference <ArrowUpRight size={15}/></a></article>
       <article className="lm-card"><h3>Own a hosted ASIC</h3><p>Hardware ownership depends on the contract. Compare purchase cost, power, repairs, uptime and removal rights.</p><a href="https://www.simplemining.io/documents/Hosting_Agreement.pdf" target="_blank" rel="noreferrer">Example hosting agreement <ArrowUpRight size={15}/></a></article>
       <article className="lm-card"><h3>Third-party vault units</h3><p>Operator-managed exposure, not titled hardware. Check custody, fees, vesting and exit liquidity.</p><a href="https://www.bankerlabs.io/vault-paper/latest.pdf" target="_blank" rel="noreferrer">Example vault structure <ArrowUpRight size={15}/></a></article></div>
+      <details className="lm-card lm-phase-details"><summary>Incremental capacity research</summary>
+        <ul><li><strong>GoMining</strong> markets digital units tied to computing capacity. Verify service terms, fees and resale liquidity. No title to a specific ASIC was established. <a href="https://docs.gomining.com/assets/product/miners/about" target="_blank" rel="noreferrer">Product documentation</a></li>
+        <li><strong>Futura</strong> offers economic fractions but its terms deny individual possession or inspection to partial holders. No low-budget quote was verified. <a href="https://futura-mining.com/terms-conditions" target="_blank" rel="noreferrer">Fractional terms</a></li>
+        <li><strong>Braiins and Luxor</strong> offer deliverable contracts. These can extend access to hashrate but have terms, counterparty exposure and no machine title. <a href="https://docs.luxor.tech/platform/derivatives/luxor-contract-and-market-details/luxors-deliverable-bitcoin-hashrate-forward" target="_blank" rel="noreferrer">Luxor contract documentation</a></li></ul>
+        <p>No verified $20 path to owning an interest in a specifically titled, removable hosted ASIC. Renting capacity and buying operator units remain distinct from equipment ownership.</p>
+      </details>
     </section>
     <footer className="lm-footer"><strong>RMT<span>.</span> / LAMMB VAULT</strong><a href="/lammb-vault">Back to the Vault <ArrowUpRight size={15}/></a></footer>
   </main>;

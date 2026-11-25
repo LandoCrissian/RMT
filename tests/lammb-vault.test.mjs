@@ -14,6 +14,7 @@ const {outputFiles}=await build({stdin:{contents:`
  export * from './app/api/lammb-vault/route';
  export {GET as overviewGET} from './app/api/lammb-market/overview/route';
  export {GET as operatorGET} from './app/api/lammb-market/route';
+ export {GET as btcGET, POST as btcPOST} from './app/api/lammb-market/treasury/route';
  export {GET as ownerGet,POST as ownerPost} from './app/api/admin/lammb-vault/route';
  export * from './lib/server/lammb-signature';
  export * from './lib/server/lammb-mining';
@@ -350,7 +351,7 @@ test('anonymous Mining Desk exposes only observed quotes and aggregate royalty r
  assert.equal(response.status,200);
  assert.match(response.headers.get('cache-control'),/no-store/);
  const report=await response.json();
- assert.deepEqual(Object.keys(report).sort(),['history','marketAvailable','sample','stale','treasury','verdict']);
+ assert.deepEqual(Object.keys(report).sort(),['closedWeeks','history','marketAvailable','sample','sevenDay','stale','treasury','verdict']);
  assert.equal(report.marketAvailable,true);
  assert.equal(report.stale,false);
  assert.deepEqual(report.history,[{hour,ask:62000,hashvalue:47000}]);
@@ -392,4 +393,21 @@ test('public mining overview does not grant private operator or wallet access',a
  assert.ok('decisions' in await owner.json());
  const result=await vault.GET(new Request('https://rmtlaunch.fun/api/lammb-vault?view=market'));
  assert.equal(result.status,401);
+});
+
+test('only the current owner can read or append to watch-only BTC accounting',async t=>{
+ database(t);
+ const uri='https://rmtlaunch.fun/api/lammb-market/treasury';
+ const headers={'oai-authenticated-user-id':'vault-test-owner','oai-authenticated-user-email':'owner@example.net'};
+ assert.equal((await vault.btcGET(new Request(uri))).status,401);
+ assert.equal((await vault.btcGET(new Request(uri,{headers:{...headers,'oai-authenticated-user-id':'visitor'}}))).status,403);
+ const r=await vault.btcGET(new Request(uri,{headers}));
+ assert.equal(r.status,200);
+ assert.equal(r.headers.get('cache-control'),'no-store');
+ const state=await r.json();assert.equal(state.status,'not-configured');assert.equal(state.execution,'not-authorized');
+ const post=(origin,account)=>vault.btcPOST(new Request(uri,{method:'POST',headers:{...headers,origin,'X-RMT-Account':account,'content-type':'application/json'},
+  body:JSON.stringify({txid:'ab'.repeat(32),category:'unattributed'})}));
+ assert.equal((await post('https://attacker.invalid','vault-test-owner')).status,403);
+ assert.equal((await post('https://rmtlaunch.fun','previous-account')).status,409);
+ assert.equal((await post('https://rmtlaunch.fun','vault-test-owner')).status,409);
 });

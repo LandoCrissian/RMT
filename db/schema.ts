@@ -423,3 +423,22 @@ export const lammbMarketObservations = sqliteTable('lammb_market_observations',{
   poolBps:integer('pool_bps').notNull(),
   marketBps:integer('market_bps').notNull(),
 });
+
+export const lammbWeeklyReports = sqliteTable('lammb_weekly_reports',{
+  day:integer('day').primaryKey(),
+  saved:integer('saved').notNull(),
+  report:text('report').notNull(),
+});
+
+export const lammbBtcEntries = sqliteTable('lammb_btc_entries',{
+  txid:text('txid').primaryKey(),
+  address:text('address').notNull(),
+  category:text('category').notNull(),
+  delta:integer('delta').notNull(),
+  fee:integer('fee').notNull(),
+  height:integer('height').notNull(),
+  blockHash:text('block_hash').notNull(),
+  occurred:integer('occurred').notNull(),
+  recorded:integer('recorded').notNull(),
+  actor:text('actor').notNull(),
+},t=>[index('lammb_btc_address_time').on(t.address,t.height)]);

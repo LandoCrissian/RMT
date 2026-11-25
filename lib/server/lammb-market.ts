@@ -1,3 +1,4 @@
+import {summarizeWeek,UTC_DAY} from '../lammb-phase3';
 import {royaltySummary} from "./lammb-royalties";
 import {PAPER_CYCLES,PAPER_HOUR,evaluatePaper,replayPaper,type MarketSample} from '../lammb-paper';
 import {limitedBody,object} from './bounded-data';
@@ -39,6 +40,20 @@ export function normalizeMarket(book:unknown,data:unknown,reward:unknown,history
   return {hour:Math.floor(now/PAPER_HOUR)*PAPER_HOUR,observed:now,ask:Math.ceil(assumedPrice/1000),hashvalue:expected,
     depth:Math.floor(available*1000),pool_bps:fees.pool,market_bps:fees.market};
 }
+export async function persistClosedWeek(db:D1Database,now=Date.now()){
+  const day=Math.floor(now/UTC_DAY)*UTC_DAY;
+  if(await db.prepare('SELECT day FROM lammb_weekly_reports WHERE day=?').bind(day).first())return;
+  const rows=await db.prepare('SELECT * FROM lammb_market_observations WHERE hour>=? AND hour<? AND ask>0 ORDER BY hour')
+    .bind(day-PAPER_HOUR*PAPER_CYCLES,day).all<MarketSample>();
+  const report=summarizeWeek(rows.results,day);
+  if(!report.hours)return;
+  await db.prepare('INSERT INTO lammb_weekly_reports(day,saved,report) VALUES(?,?,?) ON CONFLICT(day) DO NOTHING')
+    .bind(day,now,JSON.stringify(report)).run();
+}
+async function archiveWeek(db:D1Database,now:number){
+  // A transient archive error must not roll back a verified market observation.
+  try{await persistClosedWeek(db,now);}catch{console.warn('LAMMB closed-window archive unavailable; retry on next collect');}
+}
 export async function observeMarket(db:D1Database,config:MarketConfig,now=Date.now()){
   const hour=Math.floor(now/PAPER_HOUR)*PAPER_HOUR;
   // A zero ask is a reserved collection attempt, not a market observation.
@@ -47,7 +62,8 @@ export async function observeMarket(db:D1Database,config:MarketConfig,now=Date.n
     WHERE ask=0 AND observed<=?`).bind(hour,now,now-120_000).run();
   if(lock.meta.changes!==1){
     const row=await db.prepare('SELECT ask FROM lammb_market_observations WHERE hour=?').bind(hour).first<{ask:number}>();
-    return row?.ask?'present':'throttled';
+    if(row?.ask){await archiveWeek(db,now);return 'present';}
+    return 'throttled';
   }
   try{
     const data=await Promise.all([read(orderbook),read(stats),read(mempool+'/v1/mining/reward-stats/144'),
@@ -58,7 +74,8 @@ export async function observeMarket(db:D1Database,config:MarketConfig,now=Date.n
       db.prepare(`UPDATE lammb_market_observations SET ask=?,hashvalue=?,depth=?,pool_bps=?,market_bps=?
         WHERE hour=? AND observed=? AND ask=0`).bind(r.ask,r.hashvalue,r.depth,r.pool_bps,r.market_bps,r.hour,r.observed),
     ]);
-    return result[1].meta.changes===1?'recorded':'throttled';
+    if(result[1].meta.changes===1){await archiveWeek(db,now);return 'recorded';}
+    return 'throttled';
   }catch{return 'unavailable';}
 }
 export async function marketReport(db:D1Database,config:MarketConfig,extended:boolean,now=Date.now()){
@@ -75,10 +92,11 @@ export async function marketReport(db:D1Database,config:MarketConfig,extended:bo
  * wallet addresses, Treasury balances, replay, decisions or pool credentials. */
 export async function marketPublicOverview(db:D1Database,now=Date.now()){
   const current=Math.floor(now/PAPER_HOUR)*PAPER_HOUR;
-  const [market,royalties]=await Promise.allSettled([
+  const [market,royalties,archive]=await Promise.allSettled([
     db.prepare('SELECT hour,observed,ask,hashvalue,depth,pool_bps,market_bps FROM lammb_market_observations WHERE hour BETWEEN ? AND ? AND ask>0 ORDER BY hour')
       .bind(current-(PAPER_CYCLES-1)*PAPER_HOUR,current).all<MarketSample>(),
     royaltySummary(db),
+    db.prepare('SELECT day,saved,report FROM lammb_weekly_reports WHERE day<=? ORDER BY day DESC LIMIT 7').bind(current).all<{day:number;saved:number;report:string}>(),
   ]);
   const rows=market.status==='fulfilled'?market.value.results:[];
   const sample=rows.at(-1)??null;
@@ -88,6 +106,10 @@ export async function marketPublicOverview(db:D1Database,now=Date.now()){
     stale:!sample||now-sample.observed>PAPER_HOUR+5*60_000,
     verdict:sample?evaluatePaper(sample):null,
     history:rows.map(({hour,ask,hashvalue})=>({hour,ask,hashvalue})),
+    sevenDay:summarizeWeek(rows,current+PAPER_HOUR),
+    closedWeeks:archive.status==='fulfilled'?archive.value.results.flatMap(row=>{
+      try{return [{saved:row.saved,window:JSON.parse(row.report) as ReturnType<typeof summarizeWeek>}];}catch{return [];}
+    }):[],
     treasury:royalties.status==='fulfilled'?{totals:royalties.value.totals,count:royalties.value.count}:null,
   };
 }
