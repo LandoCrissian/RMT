@@ -112,3 +112,13 @@ export async function readOpenSeaCredential(bucket:R2Bucket,bootstrap:string|und
   finally{raw.fill(0);}
  }catch{return fallback;}
 }
+
+export async function readOpenSeaRotationHealth(bucket:R2Bucket|undefined,secret:string|undefined,now:number):Promise<import('../operations').OperationsReport['renewal']>{
+ if(!bucket||!/^[0-9a-f]{64}$/i.test(secret??''))return {state:'not-configured'};
+ const object=await bucket.get(objectKey),value=await object?.json<State>();
+ if(!value)return {state:'unverified'};
+ if(!isState(value))return {state:'unavailable'};
+ const expiresAt=value.active?.expiresAt;
+ return {state:!expiresAt?'unverified':expiresAt<=now?'expired':expiresAt-now<=renewBefore?'due':'active',
+  expiresAt,retryAt:value.retryAt||undefined,failures:value.failures};
+}

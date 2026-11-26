@@ -1,0 +1,11 @@
+export const operationsKinds=['sales','floors','chain','domain','www'] as const;
+export type OperationKind=typeof operationsKinds[number];
+export type Observation={at:number;state:'ok'|'error'|'limited'|'unknown';covered?:number;tracked?:number;eligible?:number;requests?:number;budget?:number;through?:number;finalized?:number;lagBlocks?:number;http?:number;ms?:number;run?:string};
+export type Incident={openedAt:number;lastAt:number;resolvedAt:number|null;state:Observation['state'];count:number};
+export type OperationHistory={samples:Observation[];incidents:Incident[]};
+export type OperationsReport={at:number;storage:boolean;feeds:Record<OperationKind,OperationHistory|null>;
+ market:{at:number|null;covered:number;tracked:number;fresh:boolean;limited:boolean}|null;
+ floors:{active:number;lastKnown:number;newestAt:number|null;backstopDue:boolean}|null;
+ usd:{at:number|null;expiresAt:number|null;current:boolean}|null;
+ renewal:{state:'not-configured'|'unverified'|'active'|'due'|'expired'|'unavailable';expiresAt?:number;retryAt?:number;failures?:number};
+ chain:{through:number|null;at:number|null;lagBlocks:number|null;count:number}|null;cooldownUntil:number|null};

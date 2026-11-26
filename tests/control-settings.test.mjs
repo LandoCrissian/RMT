@@ -18,6 +18,8 @@ const bundle=await build({stdin:{contents:`export {getSeedProjects} from './lib/
  export {GET as settingsGET,PATCH as settingsPATCH} from './app/api/control/settings/route';
  export {GET as publicSettingsGET} from './app/api/site-settings/route';
  export {GET as analyticsGET} from './app/api/control/analytics/route';
+ export {GET as operationsGET} from "./app/api/control/operations/route";
+ export * from "./lib/server/operations"; export * from "./lib/server/opensea-cooldown";
  export {POST as metricPOST} from './app/api/metrics/route';
  export {reviewAccountScope} from './lib/server/review-scope';
 `,resolveDir:root,loader:'ts'},absWorkingDir:root,bundle:true,write:false,platform:'node',format:'esm',target:'node24',plugins:[{name:'settings-runtime',setup(builder){
@@ -219,4 +221,46 @@ test('paused sponsorship routes return uncached, non-indexable 404s without affe
   assert.equal(await api.hiddenSponsorshipResponse(new Request('https://rmtlaunch.fun/advertise',{method:'HEAD'})).text(),'');
   for(const path of ['/','/es','/lammb-vault','/lammb-vault/market','/api/lammb-market','/api/catalog','/projects/lammbs','/sitemap.xml'])
     assert.equal(api.hiddenSponsorshipResponse(request(path,{user:null})),null,path);
+});
+
+test('operations are owner-only, account-bound and never public-cacheable',async t=>{
+ const db=database(t);seedMember(db,'admin','admin');seedMember(db,'moderator','moderator');
+ const path='/api/control/operations';
+ for(const [user,code] of [[null,401],['admin',403],['moderator',403]]){
+  const response=await api.operationsGET(request(path,{user}));assert.equal(response.status,code);
+ }
+ assert.equal((await api.operationsGET(request(path,{account:'wrong'}))).status,409);
+ const response=await api.operationsGET(request(path));
+ assert.equal(response.status,200);assert.equal(response.headers.get('cache-control'),'no-store');
+ const body=await response.json();assert.equal(body.renewal.state,'not-configured');assert.equal(body.market,null);
+ assert.ok(!JSON.stringify(body).includes('private@rmt.dev'));
+});
+
+test('incident recording coalesces failures, never resolves on unknown, and ignores older observations',()=>{
+ const at=1_820_000_000_000;
+ const limited=api.operationSample('sales',{status:'incomplete',covered:16,tracked:24,requests:17,failures:{'http-429':1},rotation:{active:'secret'}},at,'123');
+ assert.deepEqual(limited,{at,state:'limited',run:'123',covered:16,tracked:24,requests:17,budget:96});
+ let history=api.nextOperationHistory({samples:[],incidents:[]},limited);
+ history=api.nextOperationHistory(history,{at:at+10,state:'error'});
+ history=api.nextOperationHistory(history,{at:at+20,state:'unknown'});
+ assert.equal(history.incidents[0].resolvedAt,null);assert.equal(history.incidents[0].count,2);
+ assert.equal(api.nextOperationHistory(history,limited),history);
+ history=api.nextOperationHistory(history,{at:at+30,state:'ok'});
+ assert.equal(history.incidents[0].resolvedAt,at+30);
+ assert.equal(api.operationSample('sales',{status:'cooldown'},at),null);
+});
+
+test('OpenSea cooldown is shared, bounded, survives future attempts and cannot be shortened',async ()=>{
+ let value,version=0;
+ const bucket={get:async()=>value?{etag:String(version),json:async()=>value}:null,put:async(k,s,{onlyIf})=>{
+  if(value?onlyIf.etagMatches!==String(version):onlyIf.etagDoesNotMatch!=='*')return null;
+  value=JSON.parse(s);return {etag:String(++version)};
+ }};
+ const now=1_820_000_000_000;
+ const until=api.openSeaRetryAfter(new Headers({'retry-after':'7200'}),now);
+ assert.equal(until,now+7_200_000);
+ await api.holdOpenSea(bucket,until);await api.holdOpenSea(bucket,now+3_600_000);
+ assert.equal(await api.openSeaCooldown(bucket,now+3_600_000),until);
+ assert.equal(await api.openSeaCooldown(bucket,until),null);
+ assert.equal(api.openSeaRetryAfter(new Headers({'retry-after':'9999999999'}),now),now+86_400_000);
 });

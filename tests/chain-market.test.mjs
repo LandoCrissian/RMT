@@ -35,6 +35,8 @@ test('checkpoint advances only on complete failover and retries respect the pers
  assert.equal((await a.refreshChainShadow(box,[healthy],now+1000)).status,'recent');
  const failure=await a.refreshChainShadow(box,[broken],now+3_600_000);
  assert.equal(failure.status,'unavailable');assert.equal(state.after,end);assert.equal(state.rows.length,1);
+ assert.equal((await a.refreshChainShadow(box,[healthy],now+3_601_000)).status,'unverified');
+ assert.equal((await a.readChainHealth(box)).at,now);
 });
 
 test('a dense log or receipt window shrinks without skipping the first unindexed block',async()=>{

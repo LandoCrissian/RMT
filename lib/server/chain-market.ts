@@ -80,17 +80,24 @@ export async function collectChainBatch(providers:ChainProvider[],after:number|n
  }
  return null;
 }
-type State={version:1;attempt:number;after:number|null;rows:Evidence[]};
+type State={version:1;attempt:number;after:number|null;verifiedAt?:number;lagBlocks?:number;rows:Evidence[]};
 export async function refreshChainShadow(bucket:R2Bucket|undefined,providers:ChainProvider[],now=Date.now()){
  if(!bucket)return {status:'not-configured'};
  const current=await bucket.get(bucketKey),s=current?await current.json<State>():{version:1 as const,attempt:0,after:null,rows:[]};
  if(s.version!==1||!Array.isArray(s.rows)||s.rows.length>4096||!(s.after===null||Number.isSafeInteger(s.after)))throw Error('invalid chain index state');
- if(now-s.attempt<interval)return {status:'recent',through:s.after,cached:s.rows.length};
+ if(now-s.attempt<interval)return {status:s.verifiedAt===s.attempt&&s.after!==null?'recent':'unverified',through:s.after,cached:s.rows.length};
  const claim=await bucket.put(bucketKey,JSON.stringify({...s,attempt:now}),{onlyIf:current?{etagMatches:current.etag}:{etagDoesNotMatch:'*'}});
- if(!claim)return {status:'recent',through:s.after,cached:s.rows.length};
+ if(!claim)return {status:s.verifiedAt===s.attempt&&s.after!==null?'recent':'unverified',through:s.after,cached:s.rows.length};
  const batch=await collectChainBatch(providers,s.after);
  if(!batch)return {status:'unavailable',through:s.after,cached:s.rows.length};
  const rows=[...new Map([...s.rows,...batch.rows].map(r=>[r.tx+':'+r.projectId+':'+r.tokenId,r])).values()].slice(-4096);
- const saved=await bucket.put(bucketKey,JSON.stringify({version:1,attempt:now,after:batch.to,rows}),{onlyIf:{etagMatches:claim.etag}});
+ const saved=await bucket.put(bucketKey,JSON.stringify({version:1,attempt:now,after:batch.to,verifiedAt:now,lagBlocks:Math.max(0,batch.finalized-batch.to),rows}),{onlyIf:{etagMatches:claim.etag}});
  return saved?{status:'observed',provider:batch.provider,from:batch.from,through:batch.to,finalized:batch.finalized,lagBlocks:Math.max(0,batch.finalized-batch.to),advanced:Math.max(0,batch.to-batch.from+1),indexed:batch.rows.length,cached:rows.length}:{status:'unavailable',through:s.after,cached:s.rows.length};
+}
+
+export async function readChainHealth(bucket:R2Bucket|undefined){
+ const row=await bucket?.get(bucketKey),state=await row?.json<State>();
+ if(!state||state.version!==1||!Array.isArray(state.rows)||state.rows.length>4096)return null;
+ return {through:Number.isSafeInteger(state.after)?state.after:null,at:Number.isSafeInteger(state.verifiedAt)?state.verifiedAt!:null,
+   lagBlocks:Number.isSafeInteger(state.lagBlocks)?state.lagBlocks!:null,count:state.rows.length};
 }

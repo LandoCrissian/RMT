@@ -1,3 +1,4 @@
+import {holdOpenSea,openSeaCooldown,openSeaRetryAfter} from './opensea-cooldown';
 import {boundedBody} from './bounded-market-body';
 import {collectWithOpenSeaRotation} from './opensea-rotation';
 import {approvedMarkets,evaluateMarket,marketSource,safeObject,windowSeconds,type MarketPin,type MarketSnapshot,type MarketTrend} from '../market-intelligence';
@@ -32,14 +33,15 @@ export async function collectionEvents(pin:MarketPin,cut:number,key:string,read:
 
 export async function collectMarket(key:string,now:number,read:typeof fetch=fetch,spacingMs=600):Promise<MarketSnapshot>{
   const cut=Math.floor(now/1000), successful:(MarketTrend|null)[]=[],failures:Record<string,number>={};
-  let index=0,nextStart=0,limited=false;
+  let index=0,nextStart=0,limited=false,requests=0,retryAt=0;
   const paced:typeof fetch=async(input,init)=>{
     const at=Math.max(Date.now(),nextStart);
     nextStart=at+spacingMs;
     if(at>Date.now())await new Promise(resolve=>setTimeout(resolve,at-Date.now()));
     if(limited)throw new MarketSourceError('rate-limit-hold');
+    requests++;
     const response=await read(input,init);
-    if(response.status===429)limited=true;
+    if(response.status===429){limited=true;retryAt=Math.max(retryAt,openSeaRetryAfter(response.headers,Date.now()));}
     return response;
   };
   // Limit concurrent connections and stagger every request, including pagination.
@@ -53,7 +55,7 @@ export async function collectMarket(key:string,now:number,read:typeof fetch=fetc
     }
   }));
   return {asOf:now,source:marketSource,tracked:approvedMarkets.length,covered:successful.length,
-    trends:successful.length===approvedMarkets.length?successful.flatMap(x=>x?[x]:[]).sort((a,b)=>b.sales-a.sales||b.volumeEth-a.volumeEth||a.projectId.localeCompare(b.projectId)):[],failures};
+    trends:successful.length===approvedMarkets.length?successful.flatMap(x=>x?[x]:[]).sort((a,b)=>b.sales-a.sales||b.volumeEth-a.volumeEth||a.projectId.localeCompare(b.projectId)):[],failures,requests,...(retryAt?{retryAt}:{})};
 }
 const coverageKey='manual-v2:'+approvedMarkets.map(p=>p.slug+':'+p.contract).join(',');
 type Cache={attempt:number;coverageKey?:string;snapshot?:MarketSnapshot;lastVerified?:MarketSnapshot};
@@ -61,6 +63,8 @@ const complete=(s:MarketSnapshot|undefined,now:number):s is MarketSnapshot=>!!s&
   s.asOf<=now&&now-s.asOf<=maxMarketSnapshotAge&&s.tracked===approvedMarkets.length&&s.tracked===s.covered;
 export async function refreshMarket(bucket:R2Bucket|undefined,key:string|undefined,now=Date.now(),rotationKey?:string){
   if(!bucket||!key||!/^[A-Za-z0-9_-]{12,256}$/.test(key))return {status:'not-configured' as const};
+  const cooldown=await openSeaCooldown(bucket,now);
+  if(cooldown)return {status:'cooldown' as const,covered:0,tracked:approvedMarkets.length,eligible:0,retryAt:cooldown};
   const current=await bucket.get(snapshotKey),previous=current?await current.json<Cache>():{attempt:0};
   if(previous.coverageKey===coverageKey&&now-previous.attempt<refreshInterval){
     const s=previous.snapshot,fresh=s&&s.asOf<=now&&now-s.asOf<=maxMarketSnapshotAge;
@@ -70,15 +74,25 @@ export async function refreshMarket(bucket:R2Bucket|undefined,key:string|undefin
   const lock=await bucket.put(snapshotKey,JSON.stringify({attempt:now,coverageKey,snapshot:previous.snapshot,lastVerified}),{onlyIf:current?{etagMatches:current.etag}:{etagDoesNotMatch:'*'}});
   if(!lock)return {status:'recent' as const};
   const {snapshot,rotation}=await collectWithOpenSeaRotation(bucket,key,rotationKey,now,token=>collectMarket(token,now));
+  if(snapshot.retryAt)await holdOpenSea(bucket,snapshot.retryAt).catch(()=>{});
   const saved=await bucket.put(snapshotKey,JSON.stringify({attempt:now,coverageKey,snapshot,lastVerified:snapshot.covered===snapshot.tracked?undefined:lastVerified}),{onlyIf:{etagMatches:lock.etag}});
   if(saved&&rotation?.status==='rotated'){
     console.info('RMT OpenSea credential replacement verified',{expiresAt:rotation.expiresAt,covered:snapshot.covered,tracked:snapshot.tracked});
   }
-  return {status:snapshot.covered===snapshot.tracked?'observed' as const:'incomplete' as const,covered:snapshot.covered,tracked:snapshot.tracked,eligible:snapshot.trends.length,failures:snapshot.failures,...(rotation?{rotation}:{})};
+  return {status:snapshot.covered===snapshot.tracked?'observed' as const:'incomplete' as const,covered:snapshot.covered,tracked:snapshot.tracked,eligible:snapshot.trends.length,failures:snapshot.failures,requests:snapshot.requests,...(rotation?{rotation}:{})};
 }
 export async function readMarket(bucket:R2Bucket|undefined,now=Date.now()){
   const object=await bucket?.get(snapshotKey);
   if(!object)return null;
   const {snapshot,lastVerified,coverageKey:storedKey}=await object.json<Cache>();
-  return complete(snapshot,now)?snapshot:storedKey===coverageKey&&complete(lastVerified,now)?lastVerified:null;
+  return storedKey===coverageKey?(complete(snapshot,now)?snapshot:complete(lastVerified,now)?lastVerified:null):null;
+}
+
+export async function readMarketHealth(bucket:R2Bucket|undefined,now:number){
+ const row=await bucket?.get(snapshotKey);
+ const cache=await row?.json<Cache>();
+ if(!cache||cache.coverageKey!==coverageKey)return null;
+ const snapshot=cache.snapshot;
+ return {at:Number.isSafeInteger(snapshot?.asOf)?snapshot!.asOf:null,covered:Number.isSafeInteger(snapshot?.covered)?snapshot!.covered:0,
+   tracked:approvedMarkets.length,fresh:complete(snapshot,now)||complete(cache.lastVerified,now),limited:!!(snapshot?.failures?.['http-429']||snapshot?.failures?.['rate-limit-hold'])};
 }

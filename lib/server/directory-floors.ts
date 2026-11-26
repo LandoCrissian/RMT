@@ -1,3 +1,4 @@
+import {holdOpenSea,openSeaCooldown,openSeaRetryAfter} from './opensea-cooldown';
 import {refreshDirectoryUsd} from './directory-usd';
 import {approvedMarkets,robinhoodEth,safeObject,type MarketPin} from '../market-intelligence';
 import {floorMaxAge,validFloorQuote,validFloorPoint,appendFloorPoints,lastKnownFloorAge,type FloorPoint,type FloorQuote} from '../directory-floor-label';
@@ -45,7 +46,8 @@ export function bestFloor(payload:unknown,pin:MarketPin,observedAt:number):Floor
 }
 
 export async function collectDirectoryFloors(token:string,now:number,read:typeof fetch=fetch,spacing=450){
- let index=0,next=0,limited=false,failures=0,covered=0;
+ let denied=false;
+ let index=0,next=0,limited=false,failures=0,covered=0,requests=0,retryAt=0;
  const deadline=AbortSignal.timeout(24_000);
  const quotes:Record<string,FloorQuote>={};
  await Promise.all(Array.from({length:3},async()=>{
@@ -58,8 +60,9 @@ export async function collectDirectoryFloors(token:string,now:number,read:typeof
    url.searchParams.set('limit','1');
    url.searchParams.set('include_private_listings','false');
    try{
+    requests++;
     const response=await read(url,{headers:{accept:'application/json','x-api-key':token},redirect:'manual',signal:AbortSignal.any([deadline,AbortSignal.timeout(4500)])});
-    if(!response.ok){if(response.status===429||response.status===401||response.status===403)limited=true;void response.body?.cancel().catch(()=>{});failures++;continue;}
+    if(!response.ok){if(response.status===429)retryAt=Math.max(retryAt,openSeaRetryAfter(response.headers,Date.now()));if(response.status===401||response.status===403)denied=true;if(response.status===429||denied)limited=true;void response.body?.cancel().catch(()=>{});failures++;continue;}
     if(!/^application\/(?:[\w.+-]+\+)?json\b/i.test(response.headers.get('content-type')??'')){void response.body?.cancel().catch(()=>{});failures++;continue;}
     const payload=JSON.parse(await boundedBody(response,256_000));
     if(!Array.isArray(safeObject(payload).listings)||payload.listings.length>1){failures++;continue;}
@@ -68,19 +71,22 @@ export async function collectDirectoryFloors(token:string,now:number,read:typeof
    }catch{failures++;}
   }
  }));
- return {covered,tracked:approvedMarkets.length,quotes,failures,limited};
+ return {covered,tracked:approvedMarkets.length,quotes,failures,limited,denied,requests,retryAt};
 }
 
 export async function refreshDirectoryFloors(bucket:R2Bucket|undefined,bootstrap:string|undefined,secret:string|undefined,now=Date.now(),backstop=false){
  if(!bucket)return {status:'not-configured'};
  const prior=await bucket.get(cacheKey),saved=await prior?.json<Cache>();
  if(saved&&now-saved.attempt<(backstop?fallbackInterval:attemptInterval))return {status:'recent'};
+ const cooldown=await openSeaCooldown(bucket,now);
+ if(cooldown)return {status:'cooldown',retryAt:cooldown};
  const token=await readOpenSeaCredential(bucket,bootstrap,secret,now);
  if(!token)return {status:'not-configured'};
  const claim=await bucket.put(cacheKey,JSON.stringify({attempt:now,quotes:saved?.quotes??{},history:saved?.history}),{onlyIf:prior?{etagMatches:prior.etag}:{etagDoesNotMatch:'*'}});
  if(!claim)return {status:'recent'};
  const [result,rate]=await Promise.all([collectDirectoryFloors(token,now),refreshDirectoryUsd(bucket,now).catch(()=>null)]);
- const {quotes,covered,tracked,failures,limited}=result;
+ const {quotes,covered,tracked,failures,limited,requests}=result;
+ if(result.retryAt)await holdOpenSea(bucket,result.retryAt).catch(()=>{});
  // Never extend a previously observed quote or retain it once its listing was rechecked.
  const history:Record<string,FloorPoint[]>={};
  for(const pin of approvedMarkets){
@@ -93,7 +99,7 @@ export async function refreshDirectoryFloors(bucket:R2Bucket|undefined,bootstrap
  }
  const written=await bucket.put(cacheKey,JSON.stringify({attempt:now,quotes,history}),{onlyIf:{etagMatches:claim.etag}});
  if(written)console.info('RMT directory floors refreshed',{covered,tracked,eligible:Object.keys(quotes).length,failures,limited});
- return written?{status:limited?'limited':'observed',covered,tracked,eligible:Object.keys(quotes).length,failures}:{status:'unavailable'};
+ return written?{status:result.denied?'credential-rejected':limited?'limited':'observed',covered,tracked,eligible:Object.keys(quotes).length,failures,requests}:{status:'unavailable'};
 }
 
 export async function readDirectoryFloorSnapshot(bucket:R2Bucket|undefined,now=Date.now()){

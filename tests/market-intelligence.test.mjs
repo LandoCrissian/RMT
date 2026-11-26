@@ -72,7 +72,9 @@ test('no secret causes no reads or writes and stale or incomplete snapshots are 
   assert.deepEqual(await refreshMarket({},undefined),{status:'not-configured'});
   const {maxMarketSnapshotAge:max}=api, at=cut*1000;
   const snapshot={asOf:at,source:'fixture',tracked:approvedMarkets.length,covered:approvedMarkets.length,trends:[]};
-  const fake=s=>({get:async()=>({json:async()=>({snapshot:s})})});
+  const currentKey='manual-v2:'+approvedMarkets.map(p=>p.slug+':'+p.contract).join(',');
+  const fake=(s,coverageKey=currentKey)=>({get:async()=>({json:async()=>({snapshot:s,coverageKey})})});
+  assert.equal(await readMarket(fake(snapshot,'different coverage'),at),null);
   assert.equal(await readMarket(fake(snapshot),at+max+1),null);
   assert.equal(await readMarket(fake({...snapshot,covered:3}),at),null);
   assert.equal(await readMarket(fake(snapshot),at-1),null);

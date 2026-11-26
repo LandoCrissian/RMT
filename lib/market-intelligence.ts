@@ -34,7 +34,7 @@ export const approvedMarkets=[
 export type MarketPin=(typeof approvedMarkets)[number];
 type Sale={time:number;tx:string;token:string;buyer:string;seller:string;amount:bigint};
 export type MarketTrend={projectId:string;sales:number;priorSales:number;volumeEth:number;priorVolumeEth:number;previousMedianEth:number;medianEth:number;sourceUrl:string};
-export type MarketSnapshot={asOf:number;source:string;covered:number;tracked:number;trends:MarketTrend[];failures?:Record<string,number>};
+export type MarketSnapshot={asOf:number;source:string;covered:number;tracked:number;trends:MarketTrend[];failures?:Record<string,number>;requests?:number;retryAt?:number};
 export function safeObject(x:unknown):Record<string,unknown>{return x&&typeof x==='object'&&!Array.isArray(x)?x as Record<string,unknown>:{};}
 const lower=(value:unknown)=>typeof value==='string'?value.toLowerCase():'';
 function sale(value:unknown,pin:MarketPin,cut:number):Sale|null{

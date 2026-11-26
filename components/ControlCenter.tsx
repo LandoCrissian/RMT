@@ -5,6 +5,8 @@ import {overviewResponse,type ControlCapability,type ControlOverview} from '@/li
 import {useControlApi,useControlResource} from '@/lib/client/use-control';
 import type {StudioSession} from './studio-shared';
 import ControlCalendar from './control-calendar';
+import ControlOperations from './ControlOperations';
+import {usePublicLocale} from './PublicLocaleContext';
 import {signInHref} from '@/lib/account-navigation';
 import ControlTaxonomy from './control-taxonomy';
 import ControlDiscovery from './control-discovery';
@@ -15,7 +17,7 @@ import {ControlAnalytics,ControlAppearance,ControlSystem} from './control-site';
 import {ConfirmDialog,ErrorPanel,Loading,PanelHeading,RefreshButton,RoleBadge,StatCard,controlDate} from './control-primitives';
 import './control-center.css';
 
-type Section='calendar'|'taxonomy'|'overview'|'members'|'projects'|'content'|'analytics'|'settings'|'discovery'|'roles'|'audit'|'health';
+type Section='calendar'|'taxonomy'|'overview'|'members'|'projects'|'content'|'analytics'|'settings'|'discovery'|'roles'|'audit'|'health'|'operations';
 type Props={spotlights:{id:string;name:string}[];session:StudioSession;onToast:(message:string)=>void;onRetrySession?:()=>void;onReview:()=>void;onProject?:(id:string)=>void};
 const sections:{id:Section;label:string;capability:ControlCapability;icon:typeof Users}[]=[
   {id:'overview',label:'Overview',capability:'overview',icon:LayoutDashboard},
@@ -29,6 +31,7 @@ const sections:{id:Section;label:string;capability:ControlCapability;icon:typeof
   {id:'settings',label:'Appearance',capability:'settings',icon:Settings2},
   {id:'roles',label:'Team access',capability:'roles',icon:ShieldCheck},
   {id:'audit',label:'History',capability:'audit',icon:History},
+  {id:'operations',label:'Operations',capability:'roles',icon:Activity},
   {id:'health',label:'System',capability:'health',icon:Activity},
 ];
 function calendarRequested(){return typeof window!=='undefined'&&new URLSearchParams(window.location.search).get('workspace')==='calendar';}
@@ -37,10 +40,11 @@ export default function ControlCenter(props:Props){
   return <ControlWorkspace key={props.session.userId} {...props}/>;
 }
 function ControlWorkspace({spotlights,session,onToast,onRetrySession,onReview}:Props){
+  const {t}=usePublicLocale();
   const api=useControlApi(session),overview=useControlResource(api,'/api/control/overview',overviewResponse);
   const [section,setSection]=useState<Section>(()=>calendarRequested()?'calendar':'overview'),[dirty,setDirty]=useState(false),[nextSection,setNextSection]=useState<Section|null>(null);
   const capabilities=overview.data?.capabilities.filter(capability=>!session.controlCapabilities||session.controlCapabilities.includes(capability))??[];
-  const available=sections.filter(item=>capabilities.includes(item.capability));
+  const available=sections.filter(item=>capabilities.includes(item.capability)&&(item.id!=='operations'||overview.data?.role==='owner'));
   const pending=overview.data?overview.data.metrics.pendingSubmissions+overview.data.metrics.pendingClaims+overview.data.metrics.pendingEdits+overview.data.metrics.pendingUpdates:0;
   useEffect(()=>{const listener=(event:BeforeUnloadEvent)=>{if(dirty){event.preventDefault();event.returnValue='';}};window.addEventListener('beforeunload',listener);return()=>window.removeEventListener('beforeunload',listener);},[dirty]);
   useEffect(()=>{if(overview.data&&!available.some(item=>item.id===section)){setSection('overview');setDirty(false);}},[overview.data,session.controlCapabilities,section]);
@@ -48,7 +52,7 @@ function ControlWorkspace({spotlights,session,onToast,onRetrySession,onReview}:P
   if(api.denied)return <section className="cc-shell cc-access-gate" role="alert"><span className="cc-gate-symbol"><LockKeyhole size={28}/></span><h1>Refresh your administrator access.</h1><p>{api.denied}</p><button type="button" className="cc-button cc-primary" onClick={()=>{onRetrySession?.();window.location.reload();}}><RefreshCw size={16}/>Refresh RMT</button></section>;
   return <section className="cc-shell" aria-labelledby="cc-heading"><header className="cc-heading"><div><span className="cc-eyebrow"><span className="cc-live-dot"/> RMT CONTROL CENTER</span><h1 id="cc-heading">Control Center</h1><p>The people, the projects, and the controls to keep RMT moving.</p></div><div className="cc-heading-side"><span className="cc-heading-mark" aria-hidden="true"><SlidersHorizontal size={34}/></span>{overview.data&&<RoleBadge role={overview.data.role}/>}<span className="cc-heading-time">{overview.data?'Snapshot · '+controlDate(overview.data.generatedAt,true):'Loading your workspace…'}</span></div></header>
     {overview.error?<ErrorPanel message={overview.error} onRetry={()=>void overview.reload()} busy={overview.loading}/>:!overview.data?<Loading label="Opening your Control Center…"/>:<>
-      <div className="cc-workspace-nav"><nav className="cc-tabs" aria-label="Control Center sections">{available.map(item=><button className={section===item.id?'is-selected':''} key={item.id} type="button" aria-pressed={section===item.id} onClick={()=>navigate(item.id)}><item.icon size={16}/>{item.label}</button>)}</nav><label className="cc-mobile-section"><span>Workspace</span><select value={section} onChange={event=>navigate(event.target.value as Section)}>{available.map(item=><option value={item.id} key={item.id}>{item.label}</option>)}</select></label>{capabilities.includes('review')&&<button className="cc-review-shortcut" type="button" onClick={onReview}><ClipboardCheck size={16}/><span>Reviews</span>{pending>0&&<b>{pending}</b>}<ArrowUpRight size={14}/></button>}</div>
+      <div className="cc-workspace-nav"><nav className="cc-tabs" aria-label="Control Center sections">{available.map(item=><button className={section===item.id?'is-selected':''} key={item.id} type="button" aria-pressed={section===item.id} onClick={()=>navigate(item.id)}><item.icon size={16}/>{item.id==='operations'?t(item.label):item.label}</button>)}</nav><label className="cc-mobile-section"><span>Workspace</span><select value={section} onChange={event=>navigate(event.target.value as Section)}>{available.map(item=><option value={item.id} key={item.id}>{item.id==='operations'?t(item.label):item.label}</option>)}</select></label>{capabilities.includes('review')&&<button className="cc-review-shortcut" type="button" onClick={onReview}><ClipboardCheck size={16}/><span>Reviews</span>{pending>0&&<b>{pending}</b>}<ArrowUpRight size={14}/></button>}</div>
       <div className="cc-workspace-body">
         {section==='overview'&&<Overview data={overview.data} capabilities={capabilities} loading={overview.loading} onRefresh={()=>void overview.reload()} onNavigate={navigate} onReview={onReview}/>}
         {section==='members'&&capabilities.includes('members')&&<ControlMembers api={api} onToast={onToast} onReview={onReview}/>}
@@ -61,6 +65,7 @@ function ControlWorkspace({spotlights,session,onToast,onRetrySession,onReview}:P
         {section==='settings'&&capabilities.includes('settings')&&<ControlAppearance api={api} onToast={onToast} onDirty={setDirty}/>}
         {section==='roles'&&capabilities.includes('roles')&&<ControlMembers key="permissions" api={api} onToast={onToast} onReview={onReview} permissions/>}
         {section==='audit'&&capabilities.includes('audit')&&<ControlHistory api={api}/>}
+        {section==='operations'&&overview.data.role==='owner'&&capabilities.includes('roles')&&<ControlOperations api={api}/>}
         {section==='health'&&capabilities.includes('health')&&<ControlSystem api={api} session={session} onToast={onToast}/>}
       </div>
     </>}

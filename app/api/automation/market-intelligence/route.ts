@@ -4,19 +4,29 @@ import {refreshDirectoryFloors} from '@/lib/server/directory-floors';
 import {requireMarketCollector} from '@/lib/server/collector-identity';
 import {chainProviders,refreshChainShadow} from '@/lib/server/chain-market';
 import {refreshMarket} from '@/lib/server/market-intelligence';
+import {operationSample,observeOperationsDomains,recordOperation} from '@/lib/server/operations';
+import type {OperationKind} from '@/lib/operations';
 import {runtime} from '@/lib/server/runtime';
 import {handle,json} from '@/lib/server/http';
 export const dynamic='force-dynamic';
 export function POST(request:Request){return handle(async()=>{
-  await requireMarketCollector(request);
-  const env=runtime();
-  if(request.headers.get('x-rmt-market-operation')==='chain-shadow')return json(await refreshChainShadow(env.BUCKET,chainProviders(env.RMT_ALCHEMY_ROBINHOOD_KEY)));
-  if(request.headers.get('x-rmt-market-operation')==='directory-floors'){
-    const result=await refreshDirectoryFloors(env.BUCKET,env.RMT_OPENSEA_READ_TOKEN,env.RMT_OPENSEA_ROTATION_KEY);
-    if(result.status==='observed'){
+  const run=await requireMarketCollector(request);
+  const env=runtime(), at=Date.now(), operation=request.headers.get('x-rmt-market-operation');
+  const kind:OperationKind=operation==='chain-shadow'?'chain':operation==='directory-floors'?'floors':'sales';
+  const record=(result:unknown)=>recordOperation(env.BUCKET,kind,operationSample(kind,result,at,run))
+    .catch(()=>console.warn('RMT operations observation could not be stored',kind));
+  if(kind==='chain')waitUntil(observeOperationsDomains(env.BUCKET,at).catch(()=>{}));
+  try{
+    const result=kind==='chain'?await refreshChainShadow(env.BUCKET,chainProviders(env.RMT_ALCHEMY_ROBINHOOD_KEY)):
+      kind==='floors'?await refreshDirectoryFloors(env.BUCKET,env.RMT_OPENSEA_READ_TOKEN,env.RMT_OPENSEA_ROTATION_KEY):
+      await refreshMarket(env.BUCKET,env.RMT_OPENSEA_READ_TOKEN,at,env.RMT_OPENSEA_ROTATION_KEY);
+    waitUntil(record(result));
+    if(kind==='floors'&&result.status==='observed'){
       waitUntil(refreshMintRadar(env.BUCKET,env.RMT_OPENSEA_READ_TOKEN,env.RMT_OPENSEA_ROTATION_KEY).catch(()=>undefined));
     }
     return json(result);
+  }catch(error){
+    waitUntil(record({status:'unavailable'}));
+    throw error;
   }
-  return json(await refreshMarket(env.BUCKET,env.RMT_OPENSEA_READ_TOKEN,Date.now(),env.RMT_OPENSEA_ROTATION_KEY));
 });}

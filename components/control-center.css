@@ -28,3 +28,12 @@
 .cc-presentation-link summary {cursor:pointer;padding:6px 0;font-weight:650;}
 .cc-presentation-link dl {display:grid;gap:8px;}
 .cc-presentation-link dd {margin:2px 0;color:#b7bdb2;}
+
+.ops-center .ops-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr));gap:.8rem}
+.ops-center h3{display:flex;gap:.5rem;align-items:center}
+.ops-center dl{display:grid;gap:.25rem}
+.ops-center dt{color:var(--cc-muted,#a5b4ae);font-size:.8rem}
+.ops-center dd{margin:0 0 .5rem;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.ops-center .ops-feed{padding:.6rem 0;border-top:1px solid #96aca332}
+.ops-center .ops-feed summary{display:list-item;cursor:pointer;min-height:36px;padding:.3rem 0}
+.ops-center .ops-feed li{margin:.35rem 0;overflow-wrap:anywhere}
