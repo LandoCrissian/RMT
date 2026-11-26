@@ -1,4 +1,4 @@
-import {advanceRadarEnrichment} from '@/lib/server/radar-intelligence';
+import {advanceRadarEnrichment,readRadarEnrichmentHealth} from '@/lib/server/radar-intelligence';
 import {waitUntil} from 'cloudflare:workers';
 import {publishAutonomousMintRadar} from '@/lib/server/autonomous-mint-radar';
 import {refreshMintRadar,readMintRadar} from '@/lib/server/lammb-mint-radar';
@@ -23,15 +23,20 @@ export function POST(request:Request){return handle(async()=>{
   if(operation==='nft-discovery-health'){
     const bucket=env.BUCKET;
     if(!bucket)return json({status:'not-configured'});
-    const [history,renewal,cooldownUntil]=await Promise.all([
+    const [history,renewal,cooldownUntil,radarEnrichment]=await Promise.all([
       readRadarObservations(bucket),readOpenSeaRotationHealth(bucket,env.RMT_OPENSEA_ROTATION_KEY,at).catch(()=>({state:'unavailable'})),
-      openSeaCooldown(bucket,at)]);
+      openSeaCooldown(bucket,at),readRadarEnrichmentHealth(bucket,at).catch(()=>null)]);
     const last=history.runs.find(r=>r.source==='github'&&r.enrichment&&!['not-needed','cooldown'].includes(r.enrichment.status));
     const diagnostic=last?.enrichment?.status==='marketplace-http'&&'code' in last.enrichment&&[401,403].includes(last.enrichment.code??0)
       ? 'marketplace-rejected-credential' : last?.enrichment?.status??'no-attempt-recorded';
-    return json({status:'ok',history,marketplace:{diagnostic,lastAttemptAt:last?.at??null,
+    return json({status:'ok',history,radarEnrichment,marketplace:{diagnostic,lastAttemptAt:last?.at??null,
       bootstrapConfigured:Boolean(env.RMT_OPENSEA_READ_TOKEN),
       rotationConfigured:/^[0-9a-f]{64}$/i.test(env.RMT_OPENSEA_ROTATION_KEY??''),renewal,cooldownUntil}});
+  }
+  if(operation==='nft-radar-enrichment'){
+    if(!env.BUCKET||!env.DB||env.RMT_NFT_DISCOVERY_PUBLIC!=='1'||env.RMT_NFT_DISCOVERY_SHADOW!=='1')return json({status:'disabled'});
+    const status=await advanceRadarEnrichment(env.BUCKET,env.DB,at,env.RMT_OPENSEA_READ_TOKEN,env.RMT_OPENSEA_ROTATION_KEY);
+    return json({status,queue:await readRadarEnrichmentHealth(env.BUCKET,at)});
   }
   if(operation==='nft-discovery-provisional'){
     if(env.RMT_NFT_DISCOVERY_PROVISIONAL!=='1')return json({status:'disabled'});

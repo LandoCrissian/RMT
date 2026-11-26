@@ -1,3 +1,4 @@
+import {advanceRadarEnrichment} from './radar-intelligence';
 import {recoverStaleRadar} from './radar-recovery';
 import {refreshMintChainPreview} from './mint-radar-chain-preview';
 import {refreshMarket} from './market-intelligence';
@@ -104,7 +105,8 @@ async function callTool(request: Request, input: unknown, background?: (task:Pro
           const access=await controlRole(db,user.userId,env.RMT_ADMIN_USER_IDS);
           if(access.role!=='owner')return;
           const now=Date.now();
-          await Promise.allSettled([recoverStaleRadar(bucket,db,now,env.RMT_NFT_DISCOVERY_BACKFILL_FROM,undefined,'scheduled-backup'),
+          await Promise.allSettled([advanceRadarEnrichment(bucket,db,now,env.RMT_OPENSEA_READ_TOKEN,env.RMT_OPENSEA_ROTATION_KEY),
+            recoverStaleRadar(bucket,db,now,env.RMT_NFT_DISCOVERY_BACKFILL_FROM,undefined,'scheduled-backup'),
             ...(env.RMT_NFT_DISCOVERY_PROVISIONAL==='1'?[refreshMintChainPreview(bucket,now)]:[])]);
         })().catch(()=>null));
       }

@@ -8,7 +8,8 @@ import {boundedBody} from './bounded-market-body';
 
 const key='intelligence/radar-enrichment-v4.json', minute=60_000, hour=60*minute, day=24*hour;
 type Job={id:string;due:number;misses:number};
-type State={version:1;next:number;jobs:Job[];data:RadarEvidence[];events:RadarIntelEvent[]};
+type Outcome='idle'|'not-found'|'missing-credential'|'credential-rejected'|'cooldown'|'upstream-unavailable'|'verified';
+type State={version:1;next:number;jobs:Job[];data:RadarEvidence[];events:RadarIntelEvent[];last?:{at:number;outcome:Outcome}};
 type ProjectRow={id:string;name:string;created:number;website:string|null;x:string|null};
 const fresh=():State=>({version:1,next:0,jobs:[],data:[],events:[]});
 export function mergeIntelligenceEvents(events:RadarIntelEvent[]){
@@ -29,15 +30,14 @@ async function exactProjects(db:D1Database) {
 async function request(path:string,token:string,bucket:R2Bucket,now:number,fetcher:typeof fetch){
  const res=await fetcher('https://api.opensea.io/api/v2/'+path,{headers:{'x-api-key':token,accept:'application/json'},redirect:'error',signal:AbortSignal.timeout(3500)});
  if(res.status===429){await holdOpenSea(bucket,openSeaRetryAfter(res.headers,now));await res.body?.cancel();return {blocked:true};}
- if(!res.ok){await res.body?.cancel();return {auth:res.status===401||res.status===403};}
+ if(!res.ok){await res.body?.cancel();return {auth:res.status===401||res.status===403,unavailable:res.status>=500};}
  return {body:JSON.parse(await boundedBody(res,300_000)) as unknown};
 }
 
 export async function advanceRadarEnrichment(bucket:R2Bucket,db:D1Database,now:number,bootstrap?:string,rotation?:string,fetcher:typeof fetch=fetch){
  const prior=await bucket.get(key),state=await prior?.json<State>()??fresh();
- if(state.version!==1||state.next>now||await openSeaCooldown(bucket,now))return 'deferred';
- const token=await readOpenSeaCredential(bucket,bootstrap,rotation,now);
- if(!token)return 'missing-credential';
+ if(state.version!==1||state.next>now)return 'deferred';
+ if(await openSeaCooldown(bucket,now))return 'cooldown-hold';
  const projects=await exactProjects(db),byId=new Map(projects.map(p=>[p.id,p]));
  const ids=new Set(state.jobs.map(j=>j.id));
  state.jobs=state.jobs.filter(j=>byId.has(j.id)).concat(projects.filter(p=>!ids.has(p.id)).map(p=>({id:p.id,due:now,misses:0})));
@@ -48,17 +48,27 @@ export async function advanceRadarEnrichment(bucket:R2Bucket,db:D1Database,now:n
  // Reserve the shared time slot even if a request times out. Other collectors
  // get the same cooldown signal, and concurrent ticks cannot double spend.
  state.next=now+10*minute;
+ if(!job)state.last={at:now,outcome:'idle'};
  const claim=await bucket.put(key,JSON.stringify(state),{onlyIf:prior?{etagMatches:prior.etag}:{etagDoesNotMatch:'*'}});
  if(!claim||!job)return claim?'idle':'concurrent';
- let outcome='not-found';
+ let outcome:Outcome='not-found';
  try {
+  const token=await readOpenSeaCredential(bucket,bootstrap,rotation,now);
+  if(!token){
+   state.next=now+hour;state.last={at:now,outcome:'missing-credential'};
+   await bucket.put(key,JSON.stringify(state),{onlyIf:{etagMatches:claim.etag}});
+   return 'missing-credential';
+  }
   const project=byId.get(job.id)!,address=radarAddress(job.id)!;
   const identity=await request('chain/robinhood/contract/'+address,token,bucket,now,fetcher);
   const collection=contractCollection(identity.body,address);
   if(identity.blocked||identity.auth)outcome=identity.blocked?'cooldown':'credential-rejected';
-  if(collection&&!await openSeaCooldown(bucket,now)){
+  else if(identity.unavailable)outcome='upstream-unavailable';
+  if(collection&&await openSeaCooldown(bucket,now))outcome='cooldown';
+  else if(collection){
    const metadata=await request('collections/'+collection,token,bucket,now,fetcher);
    if(metadata.blocked||metadata.auth)outcome=metadata.blocked?'cooldown':'credential-rejected';
+   else if(metadata.unavailable)outcome='upstream-unavailable';
    const next=collectionEvidence(metadata.body,job.id,collection,{website:project.website??undefined,x:project.x??undefined},now);
    if(next){
     const old=state.data.find(d=>d.projectId===job.id);
@@ -68,12 +78,18 @@ export async function advanceRadarEnrichment(bucket:R2Bucket,db:D1Database,now:n
    }
   }
  }catch{outcome='upstream-unavailable';}
- job.due=now+enrichmentDelay(now,byId.get(job.id)!.created,job.misses,outcome==='verified');
+ if(outcome!=='credential-rejected')job.due=now+enrichmentDelay(now,byId.get(job.id)!.created,job.misses,outcome==='verified');
  if(outcome==='cooldown'){job.due=Math.max(job.due,await openSeaCooldown(bucket,now)??0);state.next=Math.max(state.next,await openSeaCooldown(bucket,now)??0);}
  else if(outcome==='credential-rejected')state.next=now+hour;
  else job.misses=outcome==='verified'?0:Math.min(8,job.misses+1);
- await bucket.put(key,JSON.stringify(state),{onlyIf:{etagMatches:claim.etag}});
- return outcome;
+ state.last={at:now,outcome};
+ const saved=await bucket.put(key,JSON.stringify(state),{onlyIf:{etagMatches:claim.etag}});
+ return saved?outcome:'concurrent';
+}
+export async function readRadarEnrichmentHealth(bucket:R2Bucket,now:number){
+ const state=await (await bucket.get(key))?.json<State>();
+ return {last:state?.last??null,nextAt:state?.next??null,queued:state?.jobs.length??0,
+  due:state?.jobs.filter(job=>job.due<=now).length??0,matched:state?.data.filter(item=>item.checkedAt>now-14*day).length??0};
 }
 export async function readRadarIntelligence(bucket:R2Bucket|undefined,db:D1Database,now:number){
  const [state,projects,updates,calendar]=await Promise.all([(async()=>await (await bucket?.get(key))?.json<State>())().catch(()=>undefined),exactProjects(db),
@@ -81,8 +97,8 @@ export async function readRadarIntelligence(bucket:R2Bucket|undefined,db:D1Datab
     WHERE u.status='approved' AND (u.kind='announcement' OR u.is_event=1) AND u.published_at BETWEEN ? AND ?
     AND ${publicUpdateProjectGuard('u')} AND ${publicUpdateOwnershipGuard('u')} AND ${publicUpdateContentGuard('u')}
     AND (u.project_id LIKE 'chain-4663-%' OR EXISTS(SELECT 1 FROM project_categories pc WHERE pc.project_id=u.project_id AND pc.category_id='nft'))
-    ORDER BY u.published_at DESC,u.id LIMIT 36`).bind(now-14*day,now).all<{id:string;project_id:string;title:string;published_at:number;project_name:string}>().catch(()=>null),
-  publishedRadarCalendar(db,now).catch(()=>[])]);
+    ORDER BY u.published_at DESC,u.id LIMIT 36`).bind(now-14*day,now).all<{id:string;project_id:string;title:string;published_at:number;project_name:string}>(),
+  publishedRadarCalendar(db,now)]);
  const current=new Map(projects.map(p=>[p.id,p]));
  const data=(state?.data??[]).filter(d=>current.has(d.projectId)&&d.checkedAt<=now&&d.checkedAt>now-14*day).map(d=>{
   const p=current.get(d.projectId)!;
@@ -98,5 +114,6 @@ export async function readRadarIntelligence(bucket:R2Bucket|undefined,db:D1Datab
   if(e.status!=='published'||!e.hasPublished||e.typeId!=='nft'||e.updatedAt>now||e.updatedAt<now-14*day)continue;
   events.push({id:'calendar:'+e.id,projectId:e.projectId,name:e.projectName,title:e.title,kind:'calendar',at:e.updatedAt,href:'/events/'+encodeURIComponent(e.id)});
  }
- return {data,events:mergeIntelligenceEvents(events).slice(0,50)};
+ return {data,events:mergeIntelligenceEvents(events).slice(0,50),
+  marketplaceCoverage:!data.length?'pending' as const:'partial' as const};
 }

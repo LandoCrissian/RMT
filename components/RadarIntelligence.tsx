@@ -3,7 +3,7 @@ import {useEffect,useState} from 'react';
 import {Activity,ArrowUpRight,Rss} from 'lucide-react';
 import type {RadarEvidence,RadarIntelEvent} from '../lib/radar-intelligence';
 
-type Intelligence={data:RadarEvidence[];events:RadarIntelEvent[]};
+type Intelligence={data:RadarEvidence[];events:RadarIntelEvent[];marketplaceCoverage?:'pending'|'partial'};
 export function useRadarIntelligence(){
  const [intel,setIntel]=useState<Intelligence|null>(null),[error,setError]=useState(false);
  useEffect(()=>{
@@ -38,6 +38,7 @@ export function RadarIntelligence({intel,error,es,following}:{intel:Intelligence
   {error&&<p className="radar-intel-note">{intel?t('Refresh unavailable. Showing the last loaded activity.','Actualización no disponible. Se muestra la última actividad cargada.'):t('Activity is temporarily unavailable.','La actividad no está disponible temporalmente.')}</p>}
   {!error&&!intel&&<p className="radar-intel-note" role="status">{t('Loading activity…','Cargando actividad…')}</p>}
   {!error&&intel&&!data.length&&<p className="radar-intel-note"><Rss size={14} aria-hidden="true"/>{t('No verified updates in this view yet.','Aún no hay novedades verificadas en esta vista.')}</p>}
+  {!error&&intel?.marketplaceCoverage==='pending'&&!following&&<p className="radar-intel-note">{t('OpenSea matches have not been confirmed here yet.','Aún no se han confirmado coincidencias de OpenSea aquí.')}</p>}
   {data.length>0&&<ol>{data.slice(0,expanded?20:3).map(e=>{
    const external=e.href.startsWith('https://'), url=!external&&es?'/es'+e.href:e.href;
    return <li key={e.id}><a href={url} {...(external?{target:'_blank',rel:'noreferrer'}:{})}><span className="radar-intel-event"><strong>{e.name}</strong><small>{labels[e.kind]}{e.title?' · '+e.title:''}</small></span><time dateTime={new Date(e.at).toISOString()}>{format.format(e.at)}</time><ArrowUpRight size={14} aria-hidden="true"/></a></li>;

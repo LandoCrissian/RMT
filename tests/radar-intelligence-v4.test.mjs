@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {build} from 'esbuild';
-const {outputFiles}=await build({stdin:{contents:"export * from './lib/radar-intelligence';export {advanceRadarEnrichment,enrichmentDelay,mergeIntelligenceEvents} from './lib/server/radar-intelligence';",resolveDir:process.cwd()},bundle:true,platform:'node',format:'esm',write:false});
+const {outputFiles}=await build({stdin:{contents:"export * from './lib/radar-intelligence';export {advanceRadarEnrichment,enrichmentDelay,mergeIntelligenceEvents,readRadarEnrichmentHealth} from './lib/server/radar-intelligence';",resolveDir:process.cwd()},bundle:true,platform:'node',format:'esm',write:false});
 const v=await import('data:text/javascript;base64,'+Buffer.from(outputFiles[0].text).toString('base64'));
 const address='0x'+'a'.repeat(40), id='chain-4663-'+address.slice(2), now=1795710000000;
 const fixture={collection:'project-one',contracts:[{chain:'robinhood',address}],image_url:'https://i.seadn.io/collection.png',project_url:'https://example.org/',twitter_username:'verified_team'};
@@ -42,4 +42,28 @@ test('parallel ticks reserve one slot and a 429 stops all collection requests',a
  assert.equal(calls,1);
  assert.equal(await run(now+25*60000),'deferred');
  assert.equal(calls,1);
+});
+
+test('durable collection outcomes distinguish auth, upstream outages and verified evidence',async()=>{
+ const state=new Map();let seq=0,calls=0;
+ const bucket={get:async k=>state.get(k)??null,put:async(k,body,{onlyIf}={})=>{
+  const prior=state.get(k);if(onlyIf?.etagMatches!==undefined&&prior?.etag!==onlyIf.etagMatches||onlyIf?.etagDoesNotMatch==='*'&&prior)return null;
+  const object={etag:String(++seq),json:async()=>JSON.parse(body)};state.set(k,object);return object;
+ }};
+ const db={prepare:()=>({all:async()=>({results:[{id,name:'QA',created:now,website:null,x:null}]})})};
+ const later=now+3600000;
+ const denied=async()=>{calls++;return new Response('',{status:403});};
+ assert.equal(await v.advanceRadarEnrichment(bucket,db,now,undefined,undefined,denied),'missing-credential');
+ assert.equal(calls,0);
+ assert.equal((await v.readRadarEnrichmentHealth(bucket,now)).last.outcome,'missing-credential');
+ assert.equal(await v.advanceRadarEnrichment(bucket,db,now+600000,'fake-test-credential',undefined,denied),'deferred');
+ assert.equal(await v.advanceRadarEnrichment(bucket,db,later,'fake-test-credential',undefined,denied),'credential-rejected');
+ assert.equal((await v.readRadarEnrichmentHealth(bucket,later)).due,1);
+ const unavailable=async()=>new Response('',{status:503});
+ assert.equal(await v.advanceRadarEnrichment(bucket,db,later+3600000,'fake-test-credential',undefined,unavailable),'upstream-unavailable');
+ const paths=[];
+ const verified=async path=>{paths.push(path);return Response.json(paths.length===1?{collection:'project-one',address,contract_standard:'erc721'}:fixture);};
+ assert.equal(await v.advanceRadarEnrichment(bucket,db,later+7200000,'fake-test-credential',undefined,verified),'verified');
+ assert.deepEqual(paths,['https://api.opensea.io/api/v2/chain/robinhood/contract/'+address,'https://api.opensea.io/api/v2/collections/project-one']);
+ assert.deepEqual(await v.readRadarEnrichmentHealth(bucket,later+7200000),{last:{at:later+7200000,outcome:'verified'},nextAt:later+7800000,queued:1,due:0,matched:1});
 });

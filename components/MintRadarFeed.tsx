@@ -38,7 +38,8 @@ export function MintRadarFeed({rows:marketRows,initial,es,incomplete,profiles={}
  const [observations,setObservations]=useState(terms),[selected,setSelected]=useState('');
  const walletPanel=useRef<HTMLDetailsElement>(null),walletInput=useRef<HTMLInputElement>(null);
  const rows=useMemo(()=>mergePublicMintRows(marketRows,finder?observations:null,now,profiles),[marketRows,finder,observations,now,profiles]);
- const hasProfiles=rows.some(x=>x.profile?.id);
+ const [personal,setPersonal]=useState(false);
+ const needsSession=personal||rows.some(x=>x.profile?.id);
  useEffect(()=>{
   if(!finder)return;
   const end=new AbortController();let pending=false;
@@ -65,16 +66,16 @@ export function MintRadarFeed({rows:marketRows,initial,es,incomplete,profiles={}
   try{const raw:unknown=JSON.parse(localStorage.getItem(savesKey)??'[]');if(Array.isArray(raw))setSavedMints(raw.filter(x=>typeof x==='string'&&x.length<=120).slice(0,50));}catch{}
   return()=>{clearInterval(tick);call.current?.abort();};
  },[]);
- useEffect(()=>{if(!hasProfiles){setSessionState('ready');return;}
+ useEffect(()=>{if(!needsSession)return;
   const ctrl=new AbortController();setSessionState('loading');
   fetch('/api/session',{cache:'no-store',signal:ctrl.signal}).then(async r=>{
    if(!r.ok)throw Error();const data=await r.json() as StudioSession;
    if(!ctrl.signal.aborted){setSession(data);setSessionState('ready');}
   }).catch(()=>{if(!ctrl.signal.aborted)setSessionState('error');});
   return()=>ctrl.abort();
- },[hasProfiles,sessionRev]);
+ },[needsSession,sessionRev]);
  const {intel,error:intelError}=useRadarIntelligence();
- const [personal,setPersonal]=useState(false),[followBusy,setFollowBusy]=useState(false);
+ const [followBusy,setFollowBusy]=useState(false);
  const [followList,setFollowList]=useState<{account:string;ids:string[]}|null>(null),[followError,setFollowError]=useState(false);
  const account=session.authenticated&&!session.suspended?session.userId:null;
  const followed=new Set(followList?.account===account?followList?.ids:[]);
@@ -177,7 +178,7 @@ export function MintRadarFeed({rows:marketRows,initial,es,incomplete,profiles={}
    <LammbMintWarmup/>
    <div className="radar-intel-top"><button type="button" className="button button-outline" aria-pressed={personal}
      onClick={()=>{setPersonal(!personal);setLane('all');setLimit(pageSize);}}>{t('For you','Para ti')}</button>
-    {personal&&!account&&<a href={signInHref(es?'/es/mint-radar':'/mint-radar')}>{t('Sign in to follow projects','Inicia sesión para seguir proyectos')}</a>}
+    {personal&&sessionState==='ready'&&!session.authenticated&&<a href={signInHref(es?'/es/mint-radar':'/mint-radar')}>{t('Sign in to follow projects','Inicia sesión para seguir proyectos')}</a>}
     {personal&&<small>{t('Follows, saved mints, and verified public wallet matches.','Proyectos seguidos, acuñaciones guardadas y cupos públicos comprobados.')}</small>}
     {followError&&<p role="status">{t('Follows could not be updated. Reload to try again.','No se pudieron actualizar los proyectos seguidos. Recarga para volver a intentarlo.')}</p>}
    </div>
@@ -242,8 +243,8 @@ export function MintRadarFeed({rows:marketRows,initial,es,incomplete,profiles={}
      <div hidden={open!==x.id} id={'mint-detail-'+x.id} className="radar-details">
       {x.profile?.claimed&&<p>{t('Creator claim verified by RMT. This is not an endorsement.','RMT verificó la titularidad del proyecto. Esto no implica un respaldo.')}</p>}
       {enrichment?.website&&<p><a href={enrichment.website} target="_blank" rel="noreferrer">{t('Corroborated website','Sitio web corroborado')}</a></p>}
-      {enrichment?.x&&!x.profile?.officialXProfile&&<p><a href={enrichment.x} target="_blank" rel="noreferrer">{t('Corroborated X profile','Perfil de X corroborado')}</a></p>}
-      {x.profile?.officialXProfile&&<p><a href={x.profile.officialXProfile} target="_blank" rel="noreferrer">{t('Project’s reviewed X profile','Perfil de X revisado del proyecto')}</a></p>}
+      {enrichment?.x&&<p><a href={enrichment.x} target="_blank" rel="noreferrer">{t('Corroborated X profile','Perfil de X corroborado')}</a></p>}
+      {!enrichment?.x&&x.profile?.officialXProfile&&<p><a href={x.profile.officialXProfile} target="_blank" rel="noreferrer">{t('Project’s reviewed X profile','Perfil de X revisado del proyecto')}</a></p>}
       {x.conflict&&<p>{t('The creator gave conflicting times. Confirm timing at the source.','El creador publicó horarios distintos. Confirma el horario en la fuente.')}</p>}
       {!chainPrimary&&x.at!==null&&<p><time dateTime={new Date(x.at).toISOString()}>{date(x.at)}</time>{x.conflict&&x.ends?' / '+date(x.ends):''}</p>}
       {x.note&&<p>{x.note}</p>}
