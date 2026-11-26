@@ -241,7 +241,9 @@ export async function advanceDiscovery(store:Store|undefined,providers:ChainProv
     const tip=await heads.get(p)!;
     if(tip.timestamp<=now/1000+60)latestFinalizedAt=Math.max(latestFinalizedAt??0,tip.timestamp);
     if(tip.number<cursor.point.number||tip.timestamp<now/1000-1800||tip.timestamp>now/1000+60)continue;
-    const segment=await prepare(p,lane,cursor,previous.split,tip);
+    const denseCatchup=lane==='mints'&&previous.lanes.phases.point.number-cursor.point.number>32_768;
+    const preferred=denseCatchup?512:8192;
+    const segment=await prepare(p,lane,cursor,previous.split,tip,preferred);
     // Use contiguous slices for either live lane. A busy interval may shrink each
     // mint query below the number of blocks arriving in one scheduled tick.
     // The backfill remains bounded to one slice so history cannot dominate the budget.
@@ -249,7 +251,9 @@ export async function advanceDiscovery(store:Store|undefined,providers:ChainProv
      let span=segment.to.number-segment.from+1;
      for(let slices=1;slices<(lane==='mints'?4:3)&&segment.to.number<tip.number;slices++){
       try{
-       const extension=await prepare(p,lane,{...cursor,point:segment.to},previous.split,tip,Math.max(16,span),segment.to);
+       const density=segment.rows.length/(segment.to.number-segment.from+1);
+       const width=denseCatchup&&density*span<80?Math.min(8192,span*2):span;
+       const extension=await prepare(p,lane,{...cursor,point:segment.to},previous.split,tip,Math.max(16,width),segment.to);
        if(!extension||segment.rows.length+extension.rows.length>=4000)break;
        const merged={...segment,to:extension.to,rows:[...segment.rows,...extension.rows]};
        if(segmentSize(merged)>maxSegmentBytes)break;
