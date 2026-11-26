@@ -4,6 +4,15 @@ on:
     - cron: '17 * * * *'
     - cron: '2,32,47 * * * *'
   workflow_dispatch:
+    inputs:
+      discovery_only:
+        description: Run only finalized NFT discovery
+        type: boolean
+        default: false
+      historical_catch_up:
+        description: Advance up to eight historical checkpoints in this dispatch
+        type: boolean
+        default: false
 permissions:
   contents: read
   id-token: write
@@ -12,7 +21,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   refresh:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && !inputs.discovery_only
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -28,7 +37,18 @@ jobs:
       - name: Advance chain shadow only
         if: github.event.schedule == '2,32,47 * * * *'
         run: node scripts/refresh-market-intelligence.mjs --chain-shadow
-      - name: Observe NFT discovery in isolation
-        if: ${{ !cancelled() }}
-        continue-on-error: true
+  nft-discovery:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Scan finalized Robinhood NFT activity and reconcile Mint Radar
+        env:
+          RMT_DISCOVERY_CATCH_UP: ${{ inputs.historical_catch_up && inputs.discovery_only }}
         run: node scripts/refresh-market-intelligence.mjs --nft-discovery-shadow

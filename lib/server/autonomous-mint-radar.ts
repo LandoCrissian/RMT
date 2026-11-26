@@ -18,7 +18,9 @@ const native = '0x' + '0'.repeat(40);
 type Candidate = Awaited<ReturnType<typeof refreshPublicMintIntake>>[number];
 type Published = {drop: Drop; projectId: string};
 type Benchmark = {from: number; through: number; reference: number; matched: number; extra: number};
-type Snapshot = {at: number; rows: Published[]; benchmark: Benchmark | null};
+type Snapshot = {at: number; rows: Published[]; benchmark: Benchmark | null; enrichmentCursor?: string};
+type EnrichmentFailure = 'cooldown'|'missing-credential'|'rate-limited'|'marketplace-http'|'invalid-contract'|'slug-conflict'|'invalid-drop'|'upstream-error';
+type Enrichment = {status:EnrichmentFailure; retryAt?:number; code?:number}|{status:'read';drop:Drop};
 
 export function reconcileAutonomousDrop(candidate: Candidate, radar: Radar, now: number): Drop | null {
  const {schedule, contract} = candidate.evidence;
@@ -97,27 +99,39 @@ async function benchmarkCoverage(bucket: R2Bucket, through: number): Promise<Ben
 }
 
 // Fill one missing detail per tick using the existing shared API key and cooldown.
-async function enrichCandidate(bucket:R2Bucket, candidate:Candidate, now:number, bootstrap?:string, rotation?:string) {
- if (await openSeaCooldown(bucket,now)) return null;
+async function enrichCandidate(bucket:R2Bucket, candidate:Candidate, now:number, bootstrap?:string, rotation?:string):Promise<Enrichment> {
+ const cooldown = await openSeaCooldown(bucket,now);
+ if (cooldown) return {status:'cooldown',retryAt:cooldown};
  const token = await readOpenSeaCredential(bucket,bootstrap,rotation,now);
- if (!token) return null;
+ if (!token) return {status:'missing-credential'};
  async function get(path:string) {
   const response = await fetch('https://api.opensea.io/api/v2/'+path, {redirect:'manual',
    headers:{'x-api-key':token!, accept:'application/json'},signal:AbortSignal.timeout(3_400)});
-  if (response.status === 429) await holdOpenSea(bucket,openSeaRetryAfter(response.headers,now));
-  if (!response.ok) { await response.body?.cancel(); return null; }
-  return radarObject(JSON.parse(await boundedBody(response,350_000)));
+  if (response.status === 429) {
+   const retryAt = openSeaRetryAfter(response.headers,now);
+   await holdOpenSea(bucket,retryAt);
+   await response.body?.cancel();
+   return {status:'rate-limited' as const,retryAt};
+  }
+  if (!response.ok) {
+   await response.body?.cancel();
+   return {status:'marketplace-http' as const,code:response.status};
+  }
+  return {status:'ok' as const, body:radarObject(JSON.parse(await boundedBody(response,350_000)))};
  }
  const address = candidate.evidence.contract;
- const identity = await get('chain/robinhood/contract/'+address);
- const slug = identity?.collection;
+ const result = await get('chain/robinhood/contract/'+address);
+ if (result.status !== 'ok') return result;
+ const identity = result.body, slug = identity.collection;
  if (typeof slug !== 'string' || !/^[a-z0-9][a-z0-9-]{0,79}$/.test(slug) ||
-  String(identity?.address).toLowerCase() !== address ||
-  !['erc721','erc1155'].includes(String(identity?.contract_standard).toLowerCase())) return null;
- if (candidate.collectionSlug && candidate.collectionSlug !== slug) return null;
- const detail = parseRadarDrop(await get('drops/'+slug),slug,now);
- if (!detail || detail.contract !== address) return null;
- return detail;
+  String(identity.address).toLowerCase() !== address ||
+  !['erc721','erc1155'].includes(String(identity.contract_standard).toLowerCase())) return {status:'invalid-contract'};
+ if (candidate.collectionSlug && candidate.collectionSlug !== slug) return {status:'slug-conflict'};
+ const detailResult = await get('drops/'+slug);
+ if (detailResult.status !== 'ok') return detailResult;
+ const detail = parseRadarDrop(detailResult.body,slug,now);
+ if (!detail || detail.contract !== address) return {status:'invalid-drop'};
+ return {status:'read',drop:detail};
 }
 
 export async function publishAutonomousMintRadar(bucket: R2Bucket, db: D1Database, radar: Radar, now: number, through: number, bootstrap?:string, rotation?:string) {
@@ -127,8 +141,14 @@ export async function publishAutonomousMintRadar(bucket: R2Bucket, db: D1Databas
  if (previous && previous.at >= now) return {status:'recent'};
  const queued = candidates.filter(candidate => candidate.evidence.schedule &&
   candidate.evidence.schedule.ends * 1000 > now && !reconcileAutonomousDrop(candidate,radar,now));
- const candidate = queued.length ? queued[Math.floor(now / 900_000) % queued.length] : null;
- const enriched = candidate && await enrichCandidate(bucket,candidate,now,bootstrap,rotation).catch(() => null);
+ const last = queued.findIndex(candidate => candidate.evidence.contract === previous?.enrichmentCursor);
+ const candidate = queued.length ? queued[(last+1) % queued.length] : null;
+ const enrichment:Enrichment|null = candidate
+  ? await enrichCandidate(bucket,candidate,now,bootstrap,rotation).catch(() => ({status:'upstream-error' as const}))
+  : null;
+ const enriched = enrichment?.status === 'read' ? enrichment.drop : null;
+ const enrichmentCursor = candidate && enrichment && !['cooldown','missing-credential','rate-limited'].includes(enrichment.status)
+  ? candidate.evidence.contract : previous?.enrichmentCursor;
  const drops = candidates.flatMap(candidate => {
   const direct = enriched?.contract === candidate.evidence.contract ? enriched : null;
   const cached = previous?.rows.find(row => row.drop.contract === candidate.evidence.contract)?.drop;
@@ -138,8 +158,11 @@ export async function publishAutonomousMintRadar(bucket: R2Bucket, db: D1Databas
   const drop = reconcileAutonomousDrop(detail ? {...candidate,collectionSlug:detail.slug} : candidate,source,now);
   return drop ? [drop] : [];
  }).slice(0, 12);
+ const outcome = enrichment?.status === 'read'
+  ? {status:drops.some(drop=>drop.contract===enrichment.drop.contract)?'matched':'schedule-mismatch'}
+  : enrichment ?? {status:'not-needed'};
  const rows = await populateUnclaimed(db,drops,now);
- const saved = await bucket.put(snapshotKey,JSON.stringify({at:now,rows,benchmark}),
+ const saved = await bucket.put(snapshotKey,JSON.stringify({at:now,rows,benchmark,enrichmentCursor}),
   {onlyIf:prior?{etagMatches:prior.etag}:{etagDoesNotMatch:'*'}});
- return {status:saved?'observed':'concurrent', candidates:candidates.length, corroborated:drops.length, listed:rows.length, benchmark};
+ return {status:saved?'observed':'concurrent', candidates:candidates.length, corroborated:drops.length, listed:rows.length, awaitingMarketplace:queued.length, enrichment:outcome, benchmark};
 }
