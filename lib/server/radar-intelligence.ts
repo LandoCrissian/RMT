@@ -1,3 +1,4 @@
+import type {RadarContractReceipt} from './autonomous-mint-radar';
 import {publicProjectSql} from './control-visibility';
 import {readRadarLifecycle} from './radar-lifecycle';
 import {collectionEvidence,contractCollection,radarAddress,radarEvidenceEvents,type RadarEvidence,type RadarIntelEvent} from '../radar-intelligence';
@@ -41,15 +42,18 @@ export async function advanceRadarEnrichment(bucket:R2Bucket,db:D1Database,now:n
  const prior=await bucket.get(key),state=await prior?.json<State>()??fresh();
  if(state.version!==1||state.next>now)return 'deferred';
  if(await openSeaCooldown(bucket,now))return 'cooldown-hold';
- const [projects,hints]=await Promise.all([exactProjects(db),(async()=>{
-  const snap=await (await bucket.get('intelligence/autonomous-mint-radar-v1.json'))?.json<{at:number;rows:{projectId:string;drop:{marketplaceSlug?:string}}[]}>();
-  return new Set(snap&&snap.at<=now&&snap.at>now-hour?snap.rows.filter(r=>r.drop.marketplaceSlug).map(r=>r.projectId):[]);
- })().catch(()=>new Set<string>())]),byId=new Map(projects.map(p=>[p.id,p]));
+ const [projects,market]=await Promise.all([exactProjects(db),(async()=>{
+  const snap=await (await bucket.get('intelligence/autonomous-mint-radar-v1.json'))?.json<{at:number;rows:{projectId:string;drop:{marketplaceSlug?:string}}[];contractReceipts?:RadarContractReceipt[]}>();
+  return snap&&snap.at<=now&&snap.at>now-hour?snap:null;
+ })().catch(()=>null)]),byId=new Map(projects.map(p=>[p.id,p]));
  const ids=new Set(state.jobs.map(j=>j.id));
  state.jobs=state.jobs.filter(j=>byId.has(j.id)).concat(projects.filter(p=>!ids.has(p.id)).map(p=>({id:p.id,due:now,misses:0})));
  state.data=state.data.filter(d=>byId.has(d.projectId));
  state.events=state.events.filter(e=>byId.has(e.projectId)&&e.at>now-14*day);
- const priority=(j:Job)=>j.due-(j.due<=now&&hints.has(j.id)&&!state.data.some(d=>d.projectId===j.id)&&j.misses===0?2*hour:0);
+ const hints=new Set((market?.rows??[]).filter(r=>r.drop.marketplaceSlug).map(r=>r.projectId));
+ const receipts=new Map((market?.contractReceipts??[]).filter(r=>/^0x[0-9a-f]{40}$/.test(r.contract)&&/^[a-z0-9][a-z0-9-]{0,79}$/.test(r.slug)&&r.at<=now&&r.at>now-hour).map(r=>['chain-4663-'+r.contract.slice(2),r]));
+ const verified=new Set(state.data.map(d=>d.projectId));
+ const priority=(j:Job)=>j.due-(j.due<=now&&!verified.has(j.id)?receipts.has(j.id)?2*hour:hints.has(j.id)&&j.misses===0?hour:0:0);
  state.jobs.sort((a,b)=>Number(a.due>now)-Number(b.due>now)||priority(a)-priority(b)||(byId.get(b.id)!.created-byId.get(a.id)!.created)||a.id.localeCompare(b.id));
  const job=state.jobs.find(j=>j.due<=now);
  // Reserve the shared time slot even if a request times out. Other collectors
@@ -67,7 +71,9 @@ export async function advanceRadarEnrichment(bucket:R2Bucket,db:D1Database,now:n
    return 'missing-credential';
   }
   const project=byId.get(job.id)!,address=radarAddress(job.id)!;
-  let collection=job.identity&&job.identity.at<=now&&job.identity.at>now-hour?job.identity.slug:null;
+  const cached=receipts.get(job.id);
+  const own=job.identity&&job.identity.at<=now&&job.identity.at>now-hour?job.identity:null;
+  let collection=cached&&(!own||cached.at>own.at)?cached.slug:own?.slug??null;
   if(!collection){
    job.identity=undefined;
    const identity=await request('chain/robinhood/contract/'+address,token,bucket,now,fetcher);

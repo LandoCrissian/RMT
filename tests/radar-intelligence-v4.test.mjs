@@ -99,3 +99,21 @@ test('a transient collection failure resumes from an exact contract receipt and 
  assert.equal(paths[1],paths[2]);
  assert.equal((await (await bucket.get('intelligence/radar-enrichment-v4.json')).json()).data[0].image,'https://i.seadn.io/banner.png');
 });
+test('the primary collector can supply a recent exact contract receipt, never a plain marketplace hint',async()=>{
+ for(const hasReceipt of [true,false]){
+  const state=new Map(),paths=[];
+  const snapshot={at:now,rows:[{projectId:id,drop:{marketplaceSlug:'project-one'}}],contractReceipts:hasReceipt?[{contract:address,slug:'project-one',at:now-5000}]:[]};
+  state.set('intelligence/autonomous-mint-radar-v1.json',{etag:'a',json:async()=>snapshot});
+  const bucket={get:async k=>state.get(k)??null,put:async(k,body)=>{
+   const object={etag:'b',json:async()=>JSON.parse(body)};state.set(k,object);return object;
+  }};
+  const db={prepare:()=>({all:async()=>({results:[{id,name:'QA',created:now,website:null,x:null}]})})};
+  const fetcher=async path=>{
+   paths.push(path);
+   return Response.json(path.includes('/contract/')?{collection:'project-one',address,contract_standard:'erc721'}:fixture);
+  };
+  assert.equal(await v.advanceRadarEnrichment(bucket,db,now,'fake-test-credential',undefined,fetcher),'verified');
+  assert.equal(paths.length,hasReceipt?1:2);
+  assert.match(paths.at(-1),/collections\/project-one$/);
+ }
+});
