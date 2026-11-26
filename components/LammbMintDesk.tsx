@@ -20,12 +20,11 @@ export function LammbMintDesk({language='en',portable=false,images={},radar}:{la
    <nav aria-label={t.nav}><a href={operations}>{es?"Operaciones":"Operations"}</a>{!portable&&<a className="md-lang" href={es?'/mint-radar':'/es/mint-radar'} hrefLang={es?'en':'es'}>{t.language}</a>}<a className="md-directory" href={home}><ArrowLeft size={14} aria-hidden="true"/>{t.directory}</a></nav>
   </header>}
   {radar?<header className="md-intro md-intro-public ops-page-title">
-   <div><p className="md-eyebrow">{es?'RMT OPERACIONES · ROBINHOOD CHAIN':'RMT OPERATIONS · ROBINHOOD CHAIN'}</p>
+   <div><p className="md-eyebrow">{es?'ROBINHOOD CHAIN':'ROBINHOOD CHAIN'}</p>
     <h1>{es?'Radar de acuñación':'Mint Radar'}<span>.</span></h1>
-    <p className="md-dek">{es?'Descubre próximas acuñaciones, revisa las fases y consulta tu cupo en los proyectos compatibles.':'Find upcoming mints, review their phases, and check your wallet for supported drops.'}</p>
-    <div className="md-actions"><MintWalletShortcut es={es}/></div>
+    <p className="md-dek">{es?'Descubre colecciones, sigue próximas acuñaciones y consulta el cupo de tu billetera.':'Discover collections, track upcoming mints, and check your wallet’s public mint limit.'}</p>
+    <div className="md-actions radar-header-tools"><MintWalletShortcut es={es}/><span className="md-mode"><span/>{es?'Público · solo lectura':'Public · read-only'}</span></div>
    </div>
-   <span className="md-mode"><span/>{es?'Público · solo lectura':'Public · read-only'}</span>
   </header>:<header className="md-intro"><div><p className="md-eyebrow">{t.intro}</p><h1>{t.title}</h1><p className="md-dek">{t.dek}</p></div><span className="md-mode"><span/>{t.preview}</span></header>}
   {radar}
   {!radar&&<>

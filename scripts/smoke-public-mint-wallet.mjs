@@ -85,7 +85,7 @@ try{
   assert.ok(!markup.includes('opensea.io/collection/screened-replay'),route);
   assert.ok(markup.includes(route.startsWith('/es/')?'Mercado pendiente':'Marketplace pending'),route);
   if(open <= timestamp && close - timestamp > 86400 && collectionRemaining > 0){
-   assert.ok(markup.includes(route.startsWith('/es/') ? 'Acuñación abierta' : 'Minting now'),route);
+   assert.ok(markup.includes(route.startsWith('/es/') ? 'Abiertas al consultar' : 'Open at last check'),route);
    assert.doesNotMatch(markup, /<strong>\d+ d \d+ h<\/strong>/);
   }
   assert.ok(!markup.includes('Public mint finder')&&!markup.includes('Buscador de acuñaciones públicas'),route);

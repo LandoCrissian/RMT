@@ -121,14 +121,20 @@ test('sorting and pagination never mutate the input catalog or its listing dates
 });
 
 
-test('homepage caps new listings at six and expires exactly 48 hours after first publication',()=>{
+test('homepage retains more than six arrivals and expires exactly 48 hours after first publication',()=>{
  const now=Date.parse('2026-11-26T16:00:00Z');
  const at=n=>new Date(now+n).toISOString();
  const recent=Array.from({length:8},(_,i)=>makeProject('r'+i,{listedAt:at(-i*3600000)}));
  const edge=makeProject('edge',{listedAt:at(-48*3600000)});
  const future=makeProject('future',{listedAt:at(1000)});
- assert.deepEqual(ids(homepageRecentProjects([...recent,edge,future],now)),['r0','r1','r2','r3','r4','r5']);
+ assert.deepEqual(ids(homepageRecentProjects([...recent,edge,future],now)),['r0','r1','r2','r3','r4','r5','r6','r7']);
  assert.deepEqual(ids(homepageRecentProjects([{...edge,name:'Enriched listing'},future],now)),[]);
  assert.deepEqual(ids(homepageRecentProjects([edge],now-1)),['edge']);
  assert.deepEqual(ids(recentProjects([edge])),['edge']);
+});
+
+test('peak launch windows retain all eligible additions in order, even beyond a directory page',()=>{
+ const now=Date.parse('2026-11-26T16:00:00Z');
+ const batch=Array.from({length:65},(_,i)=>makeProject('peak-'+i,{listedAt:new Date(now-i*60_000).toISOString()}));
+ assert.deepEqual(ids(homepageRecentProjects([...batch].reverse(),now)),ids(batch));
 });

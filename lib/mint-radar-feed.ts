@@ -108,3 +108,31 @@ export function joinRadarCalendar(rows:FeedCard[],events:CalendarEvent[],es:bool
  }
  return merged;
 }
+
+export const radarGroups = ['active','calendar','discovered','other'] as const;
+export type RadarGroup = typeof radarGroups[number];
+export type RadarView = Exclude<RadarGroup,'other'>|'all'|'saved';
+
+export function radarDisplayStatus(row:FeedCard, now:number):FeedCard['status']{
+ if(row.checked!==null&&(row.checked>now+15_000||now-row.checked>7_200_000))return 'stale';
+ if((row.status==='observed'&&row.ends!==null&&row.ends<=now)||
+    (row.status==='upcoming'&&row.at!==null&&row.at<=now))return 'unconfirmed';
+ return row.status;
+}
+
+export function groupRadarRows(rows:readonly FeedCard[],now:number):Record<RadarGroup,FeedCard[]>{
+ const groups:Record<RadarGroup,FeedCard[]>={active:[],calendar:[],discovered:[],other:[]};
+ for(const row of rows){
+  const state=radarDisplayStatus(row,now);
+  if(!row.conflict&&state==='observed'&&row.checked!==null&&row.ends!==null&&row.ends>now)groups.active.push(row);
+  else if(!row.conflict&&(state==='upcoming'||state==='announced')&&row.at!==null&&row.at>now)groups.calendar.push(row);
+  else if(row.chainIdentityBlock&&!row.discoveryBlock)groups.discovered.push(row);
+  else groups.other.push(row);
+ }
+ const alpha=(a:FeedCard,b:FeedCard)=>a.name.localeCompare(b.name,'en',{sensitivity:'base'})||a.id.localeCompare(b.id);
+ groups.active.sort((a,b)=>a.ends!-b.ends!||alpha(a,b));
+ groups.calendar.sort((a,b)=>a.at!-b.at!||alpha(a,b));
+ groups.discovered.sort((a,b)=>(b.mintActivity?.through??0)-(a.mintActivity?.through??0)||
+  (b.checked??0)-(a.checked??0)||alpha(a,b));
+ return groups;
+}

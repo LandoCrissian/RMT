@@ -3,7 +3,9 @@ import { searchProjects } from './project-search';
 
 export type DirectorySort = 'name' | 'recent';
 export const DIRECTORY_PAGE_SIZE = 8;
-const HOME_ARRIVALS_LIMIT = 6;
+const DEFAULT_RECENT_PROJECTS = 6;
+export const HOME_ARRIVALS_INITIAL = 4;
+export const HOME_ARRIVALS_STEP = 6;
 const MAX_PAGE_SIZE = 48;
 
 type DiscoveryOptions = {
@@ -71,8 +73,8 @@ export function discoverProjects(projects: readonly Project[], options: Discover
   };
 }
 
-export function recentProjects(projects: readonly Project[], limit = HOME_ARRIVALS_LIMIT): Project[] {
-  const count = Number.isFinite(limit) ? Math.max(0, Math.min(MAX_PAGE_SIZE, Math.floor(limit))) : HOME_ARRIVALS_LIMIT;
+export function recentProjects(projects: readonly Project[], limit = DEFAULT_RECENT_PROJECTS): Project[] {
+  const count = Number.isFinite(limit) ? Math.max(0, Math.min(MAX_PAGE_SIZE, Math.floor(limit))) : DEFAULT_RECENT_PROJECTS;
   return projects.filter(project => listingTime(project) !== null).sort(byRecent).slice(0, count);
 }
 
@@ -80,8 +82,8 @@ export function recentProjects(projects: readonly Project[], limit = HOME_ARRIVA
 export const HOME_ARRIVALS_WINDOW_MS = 48 * 60 * 60 * 1000;
 /** Homepage placement uses the immutable initial listing time, including for enrichments. */
 export function homepageRecentProjects(projects: readonly Project[], now: number): Project[] {
-  return recentProjects(projects.filter(project => {
+  return projects.filter(project => {
     const first = listingTime(project);
     return first !== null && first <= now && now - first < HOME_ARRIVALS_WINDOW_MS;
-  }));
+  }).sort(byRecent);
 }

@@ -90,3 +90,58 @@
 .radar-on-chain-facts{margin-block:0 4px}.radar-quick-actions{display:flex;flex-wrap:wrap;gap:0 12px;padding:0 12px}.radar-quick-actions a,.radar-quick-actions button{display:inline-flex;align-items:center;gap:5px;min-height:44px;color:#dfedb7;font:inherit;font-size:12px;text-decoration:none}.radar-quick-actions button{background:none;border:0;padding:0;cursor:pointer}.radar-quick-actions :is(a,button):hover{text-decoration:underline}
 .radar-wallet .radar-wallet-form{grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) auto}
 @media(max-width:650px){.radar-wallet .radar-wallet-form{grid-template-columns:minmax(0,1fr)}}
+
+/* Radar puts listings first and keeps technical detail within reach. */
+.radar-toolbar{display:grid;gap:9px;padding:12px 0 4px}
+.radar-toolbar .md-section-title{margin:0}
+.radar-views{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:3px;padding:4px;border:1px solid #2c383b;background:#141b1e;border-radius:11px}
+.radar-views button{min-width:0;min-height:44px;padding:4px;color:#b8c4c7;background:none;border:1px solid transparent;border-radius:7px;font:650 .78rem/1.2 var(--font-body,system-ui);display:flex;align-items:center;justify-content:center;gap:4px;overflow-wrap:anywhere;cursor:pointer}
+.radar-views button:hover{color:#f0f4f3;background:#20292b}
+.radar-views button[aria-pressed=true]{color:#e5f5cd;border-color:#4d6337;background:#2a3823}
+.radar-search-tools{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:7px;position:relative;align-items:start}
+.radar-search-tools .radar-search{margin:0;padding-inline:10px 2px;min-height:46px}
+.radar-search input::placeholder{color:#9eaeb3}
+.radar-search input::-webkit-search-cancel-button{display:none}
+.radar-clear{display:grid;place-items:center;align-self:stretch;min-width:44px;color:#bfcbd0;border:0;background:none;cursor:pointer}
+.radar-filter-panel summary{min-height:46px;display:flex;align-items:center;justify-content:center;gap:5px;padding:0 8px;font-size:.77rem;border:1px solid #354146;border-radius:9px;background:#1a2327;color:#dce5e3;font-weight:650;cursor:pointer;list-style:none}
+.radar-filter-panel summary::-webkit-details-marker{display:none}
+.radar-filter-panel[open] summary{border-color:#65794e}
+.radar-filter-panel[open] .md-filter{position:relative;padding:8px 0 0;margin:0;grid-column:1/-1}
+.radar-search-tools:has(.radar-filter-panel[open]){grid-template-columns:minmax(0,1fr)}
+.radar-search-tools:has(.radar-filter-panel[open]) .radar-filter-panel summary{width:max-content}
+.radar-filter-dot{width:6px;height:6px;border-radius:99px;background:var(--lime)}
+.radar-result-bar{min-height:29px;display:flex;gap:10px;align-items:center;justify-content:space-between;margin:4px 0 8px}
+.radar-feed-state{display:inline-flex;gap:4px;align-items:center;color:#cdd2ad;font-size:.71rem;text-align:right}
+.radar-feed-state svg{flex:none}
+.radar-group{display:grid;gap:6px;margin-bottom:10px}
+.radar-group h3{margin:0 0 2px;color:#bcc9ce;font-size:.72rem;font-weight:680;letter-spacing:.025em}
+.radar-row[data-radar-group=active]{border-left:2px solid #9bc76b}
+.radar-row[data-radar-group=calendar]{border-left:2px solid #819baa}
+.radar-row[data-radar-group=discovered]{border-left:2px solid #5b686e}
+.radar-row-status small{background:#293337;padding:3px 5px;border-radius:4px;justify-self:end;line-height:1.15}
+.radar-row[data-radar-group=active] .radar-row-status small{color:#def3be;background:#2c3d27}
+.radar-row[data-radar-group=calendar] .radar-row-status small{color:#d5e9f2;background:#273940}
+.radar-row-status strong{font-size:.72rem;font-variant-numeric:tabular-nums;line-height:1.25}
+.radar-open[aria-expanded=true] .radar-row-chevron{transform:rotate(180deg)}
+.radar-row .radar-bookmark{align-self:stretch;border-left:1px solid #303a3e;border-radius:0}
+.radar-row .radar-bookmark:hover{background:#232e2f;color:#e7f5d3}
+.radar-more{margin-top:3px;display:flex;justify-content:center}
+.radar-more .button{min-height:44px}
+.radar-source-panel{margin-top:8px}
+.radar-source-panel .radar-pulse{margin-bottom:0}
+@media(max-width:390px){
+  .radar-open{grid-template-columns:31px minmax(0,1fr) minmax(50px,69px) 12px;gap:4px;padding-inline:6px}
+  .radar-open .md-art{width:31px;height:31px}
+  .radar-name strong{font-size:.87rem}
+  .radar-row-status strong{font-size:.65rem}
+  .radar-views button{font-size:.69rem;gap:2px}
+  .radar-views button svg{display:none}
+  .radar-search-tools .radar-filter-panel summary{padding-inline:6px}
+}
+.ops-workspace .radar-header-tools{align-items:center;gap:8px 12px;margin-top:10px}
+.ops-workspace .radar-header-tools .md-mode{display:inline-flex;align-self:center;width:max-content;max-width:100%;margin:0}
+.radar-row .radar-bookmark{display:grid;place-items:center;flex:0 0 44px}
+.radar-quick-actions button:disabled{opacity:.5;cursor:not-allowed;text-decoration:none}
+@media(max-width:345px){
+  .ops-workspace .radar-header-tools{gap:7px}.ops-workspace .radar-header-tools .button{padding-inline:10px}
+}

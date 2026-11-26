@@ -59,7 +59,7 @@ import './platform.css';
 import './project-art-direction.css';
 import './mobile-refinement.css';
 import DiscoveryWidgets, {useDiscoveryWidgetOrder} from './DiscoveryWidgets';
-import DiscoveryCarousel from './DiscoveryCarousel';
+import RecentProjectShelf from './RecentProjectShelf';
 import {parseDensity,directoryPageSize,pageForItem,type DirectoryDensity} from '@/lib/mobile-discovery';
 
 function WorkspaceLoading() {
@@ -772,13 +772,11 @@ function HubContent({ initialNow,publishedEvents,marketEnabled,initialProjectId,
           {discoveryLanding&&<RmtOperationsLink es={language==='es'}/>}
           {discoveryLanding&&<div className="fresh-discovery" aria-label={t('What’s new on RMT')}>
             {discoveryWidgets.primary.map(item=>item==='arrivals'
-              ?<DiscoveryCarousel key={item} kind="arrivals" title={t("New to RMT")}
-                action={<button className="fresh-see-all" type="button" onClick={browseNewest}>{t("See all")}<ArrowRight size={13}/></button>}
-                empty={<p className="discovery-shelf-note">{t("No recent additions yet.")}</p>}
-                slides={latest.map(project=>({id:project.id,content:<a className="fresh-card fresh-project" href={projectUrl(project)} aria-label={t('Explore')+' '+project.name} onClick={event=>followPublicLink(event,()=>openProject(project))}>
-                  <div className="fresh-art" aria-hidden="true"><Cover project={project}/></div>
-                  <span className="fresh-card-copy"><strong>{project.name}</strong><small>{t(projectCategoryLabels(project)[0])}</small></span><ArrowUpRight size={16} aria-hidden="true"/>
-                </a>}))}/>
+              ?<RecentProjectShelf key={item} projects={latest} now={arrivalClock} es={language==='es'} onBrowse={browseNewest}
+                renderProject={(project,age)=><a className="fresh-card fresh-project" href={projectUrl(project)} aria-label={t('Explore')+' '+project.name} onClick={event=>followPublicLink(event,()=>openProject(project))}>
+                  <div className="fresh-art" aria-hidden="true"><Cover project={project} thumbnail/></div>
+                  <span className="fresh-card-copy"><strong>{project.name}</strong><small>{t(projectCategoryLabels(project)[0])} <span aria-hidden="true">·</span> {age}</small></span><ArrowUpRight size={14} aria-hidden="true"/>
+                </a>}/>
               :<UpcomingProjectEvents key={item} projects={projects} widget initialNow={initialNow} published={publishedEvents}/>)}
           </div>}
           {discoveryLanding&&featuredProjects.length>0&&<section className="mobile-refine-spotlight"><ProjectSpotlights projects={featuredProjects} saved={saved} canSave={library.canSave} onOpen={openProject} onSave={toggleSave}/></section>}

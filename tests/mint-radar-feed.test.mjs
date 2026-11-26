@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {build} from 'esbuild';
 const {outputFiles:[b]}=await build({stdin:{contents:"export * from './lib/mint-radar-feed';export {discoverySummaries} from './lib/lammb-mint-radar';",resolveDir:process.cwd()},bundle:true,write:false,format:'esm',platform:'node'});
-const {feedRows,filterFeed,discoverySummaries,mergePublicMintRows}=await import('data:text/javascript;base64,'+Buffer.from(b.text).toString('base64'));
+const {feedRows,filterFeed,discoverySummaries,groupRadarRows,mergePublicMintRows,radarDisplayStatus}=await import('data:text/javascript;base64,'+Buffer.from(b.text).toString('base64'));
 const now=Date.UTC(2026,10,26,10);
 const contract='0x'+'2'.repeat(40);
 const drop={slug:'outlawsxnft',name:'OUTLAWS',contract,at:now-2000,active:null,remaining:100,minted:0,phases:[]};
@@ -51,4 +51,25 @@ test('approved contract aliases merge, but a matching name cannot overwrite a di
  assert.equal(mapped.length,1);assert.equal(mapped[0].onChain.block,100);
  const wrong=feedRows({frames:[{at:now,drops:[{...pinned,contract}]}]},now,false,{});
  assert.equal(mergePublicMintRows(wrong,[fresh],now,{}).find(x=>x.id==='wearers').onChain,undefined);
+});
+
+test('view groups prioritize current evidence without mistaking a contract for an open mint',()=>{
+ const row={id:'base',name:'Base',at:now-20,ends:now+20,checked:now-100,status:'observed',conflict:false};
+ const fresh={...row,id:'live'};
+ const stale={...row,id:'stale',checked:now-7_200_001};
+ const future={...row,id:'future-check',checked:now+15_001};
+ const expired={...row,id:'expired',ends:now};
+ const early={...row,id:'early',status:'announced',checked:null,at:now+100};
+ const later={...early,id:'later',at:now+200};
+ const conflict={...early,id:'conflict',conflict:true};
+ const contractOnly={...row,id:'contract',status:'unconfirmed',chainIdentityBlock:1};
+ const discoveredLater={...contractOnly,id:'recent-chain',mintActivity:{through:20}};
+ const groups=groupRadarRows([later,fresh,stale,future,expired,early,conflict,contractOnly,discoveredLater],now);
+ const ids=collection=>collection.map(x=>x.id);
+ assert.deepEqual(ids(groups.active),['live']);
+ assert.deepEqual(ids(groups.calendar),['early','later']);
+ assert.deepEqual(ids(groups.discovered),['recent-chain','contract']);
+ assert.deepEqual(ids(groups.other),['stale','future-check','expired','conflict']);
+ assert.equal(radarDisplayStatus(stale,now),'stale');
+ assert.equal(radarDisplayStatus(expired,now),'unconfirmed');
 });

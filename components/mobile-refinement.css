@@ -149,3 +149,29 @@
 @media(max-width:600px){
   .hub .browse-grid[data-view=grid]:is([data-density="3"],[data-density="4"]) .directory-floor-badge{font-size:.58rem;margin-top:2px}
 }
+
+/* Recent listings stay still and browse in place. The calendar keeps its own carousel. */
+.fresh-arrivals-shelf{min-width:0;align-self:start}
+.fresh-arrivals-shelf .fresh-carousel-heading{justify-content:space-between;gap:10px;margin-bottom:6px}
+.fresh-arrivals-shelf .fresh-carousel-heading h2{max-width:none;margin:0}
+.fresh-arrivals-shelf .fresh-carousel-heading p{margin:3px 0 0;color:#b4c2c7;font-size:.7rem;line-height:1.3}
+.fresh-arrivals-shelf .fresh-see-all{flex:none;font-size:.72rem;min-height:44px}
+.fresh-arrivals-list{list-style:none;padding:0;margin:0;display:grid;gap:6px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.fresh-arrivals-list li{min-width:0}
+.fresh-arrivals-list .fresh-project{min-height:59px;height:100%;padding:7px;gap:7px;grid-template-columns:40px minmax(0,1fr) 12px;border:1px solid #2b383b;background:#182024}
+.fresh-arrivals-list .fresh-project:hover{border-color:#687b50;background:#1c2727}
+.fresh-arrivals-list .fresh-art{width:40px;height:40px}
+.fresh-arrivals-list .fresh-art .project-art{width:100%;height:100%;min-height:0}
+.fresh-arrivals-list .fresh-card-copy{gap:3px}
+.fresh-arrivals-list .fresh-card-copy time{display:inline;color:#c1cfaa;white-space:nowrap}
+.fresh-arrivals-list .fresh-card-copy small{line-height:1.3}
+.fresh-arrivals-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:4px}
+.fresh-arrivals-actions button{display:inline-flex;align-items:center;gap:5px;min-height:44px;padding:0 8px 0 3px;font-size:.76rem;color:#cee6a9}
+.fresh-arrivals-actions button:hover{text-decoration:underline}
+@media(max-width:420px){
+  .fresh-arrivals-list .fresh-project{grid-template-columns:34px minmax(0,1fr);padding:5px;gap:5px}
+  .fresh-arrivals-list .fresh-art{width:34px;height:34px}
+  .fresh-arrivals-list .fresh-project>svg{display:none}
+}
+.hub .fresh-arrivals-list .fresh-art .project-art.art-contained .art-foreground{padding:2px}
+.fresh-arrivals-list .fresh-art .art-monogram{font-size:1rem}
