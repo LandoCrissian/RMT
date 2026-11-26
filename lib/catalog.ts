@@ -1,5 +1,6 @@
 import { additionalProjects } from './curated-projects';
 import {recentCollections} from './recent-collections';
+import {novemberCollections} from './november-collections';
 
 export type Category = 'Games' | 'Music' | 'Tools' | 'Community';
 
@@ -93,6 +94,7 @@ const curatedCatalog: Project[] = [
   },
   ...additionalProjects,
   ...recentCollections,
+  ...novemberCollections,
 ];
 
 export const seedProjects: Project[] = curatedCatalog.map(project => ({

@@ -5,6 +5,7 @@ import {buildSync} from 'esbuild';
 
 const compiled=buildSync({
   stdin:{contents:`export {recentCollections} from './lib/recent-collections';
+    export {novemberCollections} from './lib/november-collections';
     export {seedProjects} from './lib/catalog';
     export {activeCuratedClassification} from './lib/server/taxonomy';
     export {translatedProjectCopy} from './lib/spanish-project-copy';
@@ -15,8 +16,10 @@ const api=await import('data:text/javascript;base64,'+Buffer.from(compiled.outpu
 
 test('new collection listings have unique stable routes, source artwork, and Spanish copy',async()=>{
   assert.equal(new Set(api.seedProjects.map(p=>p.slug)).size,api.seedProjects.length);
-  assert.deepEqual(new Set(api.recentProjects(api.seedProjects).map(p=>p.slug)),new Set(api.recentCollections.map(p=>p.slug)));
-  for(const project of api.recentCollections){
+  const newest=api.recentProjects(api.seedProjects);
+  assert.equal(newest.length,3);
+  assert.ok(newest.every(p=>api.novemberCollections.some(newProject=>p.slug===newProject.slug)));
+  for(const project of [...api.recentCollections,...api.novemberCollections]){
     assert.equal(project.classification.primary,'nft');
     assert.equal(project.claimed,false);
     assert.ok(api.translatedProjectCopy(project,'tagline'));
@@ -46,4 +49,17 @@ test('curated default categories reflect current labels and exclude archived cat
     primary:'art',secondary:['communities'],labels:{art:'New art label',communities:'Community'},
   });
   assert.equal(api.activeCuratedClassification(defaults,new Map()),undefined);
+});
+
+test('all requested November listings point to unique Robinhood Chain OpenSea pages without claiming ownership',()=>{
+  const slugs=['guns-of-the-hood','digitalhumans','rhmachines','toysrh','hex-lings','rektobear'];
+  assert.deepEqual(api.novemberCollections.map(p=>new URL(p.launchUrl).pathname.split('/').at(-1)),slugs);
+  for(const project of api.novemberCollections){
+    assert.equal(project.collections.length,1);
+    assert.equal(project.collections[0].chain,'Robinhood Chain');
+    assert.equal(project.collections[0].url,project.launchUrl);
+    assert.equal(new URL(project.launchUrl).origin,'https://opensea.io');
+    assert.equal(project.claimed,false);
+    assert.equal(api.seedProjects.filter(p=>p.collections?.some(c=>c.url===project.launchUrl)).length,1);
+  }
 });

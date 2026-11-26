@@ -1,3 +1,4 @@
+import {novemberCollections} from './november-collections';
 import {communitySlug} from './project-permalinks';
 import {communityCardMark, reviewedCommunityArtwork} from './reviewed-community-artwork';
 import experienceArt from './experience-artwork.json';
@@ -21,7 +22,7 @@ function approvedImage(image?: PublicArtwork) {
     && ['image/png','image/jpeg','image/webp'].includes(image.mime) ? image : undefined;
 }
 // These already-published cards retain their original URLs and artwork.
-const classicCards = new Set(['vamps','lammbs','suited-apes','ccff00','hood-vandalz','pixel-hood-arcade','cannacats-v2','robin-rabbits','1kiss','synchronized-mindz','cash-grab-rh','abstract-workers2','animal-pharm-71884901','pricedout','companions-by-wfit','tmo-initiates','rillaz-n-da-hood-apex-collection','claystonkz','stray-cucks','hoodfi','exit-liquidity-society-packs','cubist-hoods','the-syndicate']);
+const classicCards = new Set(['vamps','lammbs','suited-apes','ccff00','hood-vandalz','pixel-hood-arcade','cannacats-v2','robin-rabbits','1kiss','synchronized-mindz','cash-grab-rh','abstract-workers2','animal-pharm-71884901','pricedout','companions-by-wfit','tmo-initiates','rillaz-n-da-hood-apex-collection','claystonkz','stray-cucks','hoodfi','exit-liquidity-society-packs','cubist-hoods','the-syndicate',...novemberCollections.map(project=>project.id)]);
 export const artDirectedProjects = ['moneymomos','wif-outlaws','bored-traders'] as const;
 const defaultStyles:Record<string,'panorama'|'portrait'|'editorial'> = {'moneymomos':'editorial','wif-outlaws':'panorama','bored-traders':'portrait'};
 

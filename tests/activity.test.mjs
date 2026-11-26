@@ -117,15 +117,25 @@ test('archived updates and revoked or replaced ownership immediately stop appear
 test('community suspension removes both listing and update; reapproval preserves its first listing date', async t => {
   const db = database(t); const projectId = community(db); owner(db, projectId); update(db, 'community-update', {project_id: projectId});
   community(db, 'pending-project', 'pending'); community(db, 'no-history', 'approved', null);
-  let page = await api.publicActivity(db, input('all', 12));
+  async function allActivity(kind) {
+    const items = [];
+    let cursor = null;
+    do {
+      const page = await api.publicActivity(db, input(kind, 12, cursor));
+      items.push(...page.items);
+      cursor = page.nextCursor;
+    } while (cursor);
+    return {items};
+  }
+  let page = await allActivity('all');
   assert.equal(page.items.filter(item => item.project.id === projectId).length, 2);
   assert.equal(page.items.some(item => item.project.id === 'community-pending-project' || item.project.id === 'community-no-history'), false);
   db.raw.exec("UPDATE submissions SET status='suspended' WHERE id='new-project'");
-  assert.equal((await api.publicActivity(db, input('all', 12))).items.some(item => item.project.id === projectId), false);
+  assert.equal((await allActivity('all')).items.some(item => item.project.id === projectId), false);
   db.raw.exec("UPDATE submissions SET status='approved',updated_at=9999999999999 WHERE id='new-project'");
   insert(db, 'review_events', {id: 'second-approval', submission_id: 'new-project', reviewer_id: 'private-reviewer', previous_status: 'suspended',
     next_status: 'approved', note: 'PRIVATE', revision: 4, created_at: at + 5000});
-  page = await api.publicActivity(db, input('listing', 12));
+  page = await allActivity('listing');
   assert.equal(page.items.find(item => item.project.id === projectId).publishedAt, at - 2000);
   for (const value of ['private-account', 'private-contact', 'private-reviewer', 'PRIVATE', 'private-proof']) assert.equal(JSON.stringify(page).includes(value), false);
 });
