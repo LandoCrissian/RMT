@@ -11,6 +11,7 @@ import {walletDrops,isWalletDrop,type WalletDrop} from '../lammb-mint-wallet';
 import {verifyMintCollection,walletMintRead} from './lammb-mint-wallet';
 import {auditLegacy,paperChain,paperMoney,replayNftPaper,seedPaper,strategy,type Frame,type Lot,type Paper,type Quote} from '../lammb-nft-paper';
 import {baseline,legacyKey,paperKey,saveEvidence,type PaperHead} from './lammb-nft-journal';
+import {holdOpenSea,openSeaCooldown,openSeaRetryAfter} from './opensea-cooldown';
 const zero='0x'+'0'.repeat(40),zeroKey='0x'+'0'.repeat(64);
 const hash=(input:string)=>bytesToHex(keccak_256(hexToBytes(input)));
 const sig=(input:string)=>bytesToHex(keccak_256(utf8ToBytes(input)));
@@ -111,7 +112,16 @@ export function exactTransfer(raw:unknown,contract:string,token:string,from:stri
  return Array.isArray(raw)&&raw.length<=80&&raw.map(radarObject).filter(x=>addr(x.address)===contract&&Array.isArray(x.topics)&&
   x.topics.length===4&&x.topics[0]===transfer&&x.topics[1]==='0x'+addressWord(from)&&x.topics[2]==='0x'+addressWord(to)&&x.topics[3]===token).length===1;
 }
-async function proof(slug:WalletDrop,q:Bid,rate:number,lot?:Lot):Promise<Quote|null>{
+// Same offer fetch and one full simulation per lane. Permit one read-only funding fallback.
+export async function firstFundedBid<T,F>(ranked:readonly T[],verify:(bid:T)=>Promise<F|null>){
+ for(const bid of ranked.slice(0,2)){
+  const funded=await verify(bid);
+  if(funded!==null)return {bid,funded};
+ }
+ return null;
+}
+async function proof(slug:WalletDrop,bids:Bid[],rate:number,lot?:Lot):Promise<Quote|null>{
+ if(!bids.length)return null;
  const state=lot?null:await walletMintRead(slug,simulated);
  if(!lot&&state?.publicStatus!=='room')return null;
  const asset=lot?.asset,contract=walletDrops[slug].address;
@@ -122,12 +132,14 @@ async function proof(slug:WalletDrop,q:Bid,rate:number,lot?:Lot):Promise<Quote|n
    (lot&&(!lot.entryBlock||!lot.entryHash||block<=lot.entryBlock||!await blockMatches(rpc,lot.entryBlock,lot.entryHash))))return null;
   if(!await blockMatches(rpc,block,blockHash))return null;
   const read=(to:string,data:string)=>rpc('eth_call',[{to,data},at]);
-  const [funded,gas,before]=await Promise.all([
-   funding(q,rpc,block,timestamp),rpc('eth_gasPrice',[]),read(ASSETS.WETH.address,balanceCall),
-   ...(lot?[verifyMintCollection(slug,rpc,at)]:[])
+  const selected=await firstFundedBid(bids,q=>funding(q,rpc,block,timestamp));
+  if(!selected)return null;
+  const {bid:q,funded}=selected;
+  const [gas,before]=await Promise.all([
+   rpc('eth_gasPrice',[]),read(ASSETS.WETH.address,balanceCall),...(lot?[verifyMintCollection(slug,rpc,at)]:[])
   ]);
   const rateWei=quantity(gas);
-  if(!funded||rateWei<BigInt(1))return null;
+  if(rateWei<BigInt(1))return null;
   let token=asset?.token,firstCall:Call,holder:string|undefined,mintCost=BigInt(0);
   if(lot&&token){
    // Stage only the original asset in ephemeral simulator state. Never substitute a newly minted ID.
@@ -173,9 +185,13 @@ export async function readNftPaper(bucket:R2Bucket|undefined){
  return {object:null,legacyObject:legacyObject??null,state,audit:auditLegacy(state),tip:null,lease:old?.lease??0,retryAt:old?.retryAt??0};
 }
 export async function advanceNftPaper(bucket:R2Bucket,radar:Radar,bootstrap:string|undefined,rotation:string|undefined,now=Date.now(),read:typeof fetch=fetch,clock=Date.now){
- const source=radar.frames[0];if(!source||now<source.at||now-source.at>7_200_000||radar.status!=='observed')return;
+ const source=radar.frames[0];if(!source||now<source.at||now-source.at>7_200_000||!['observed','no-verified-records'].includes(radar.status))return;
  const {object,state,lease,retryAt,audit,tip,legacyObject}=await readNftPaper(bucket);
  if(state.sourceAt>=source.at||now-lease<120_000||now<retryAt)return;
+ // When discovery is empty only manage existing inventory. No new market lane opens.
+ if(radar.status==='no-verified-records'&&!state.inventory.length)return;
+ // Defer without claiming the observation, so it can still be used while fresh after cooldown.
+ if(now<radar.retryAt||await openSeaCooldown(bucket,now))return;
  const previous=tip??await saveEvidence(bucket,baseline(state));
  const lock=await bucket.put(paperKey,JSON.stringify({state,lease:now,audit,tip:previous,retryAt} satisfies PaperHead),
   {onlyIf:object?{etagMatches:object.etag}:{etagDoesNotMatch:'*'}});
@@ -192,11 +208,11 @@ export async function advanceNftPaper(bucket:R2Bucket,radar:Radar,bootstrap:stri
  const cashRate=rate?{cents:rate.centsPerEth,at:rate.observedAt}:null;
  const quotes:Quote[]=[],reasons:Paper['log']=[],budgets=radar.quota!==null&&radar.quota>12;
  const token=budgets&&audit!=='unverifiable'&&cashRate?await readOpenSeaCredential(bucket,bootstrap,rotation,now):null;
- let status=token?'observed':'not-checked',count=0,retry=0;
+ let status=token?'observed':audit==='unverifiable'?'legacy-unverified':!cashRate?'no-fx':!budgets?'quota-reserve':'not-checked',count=0,retry=0;
  const candidates=new Map<WalletDrop,Lot|null>();
  if(audit!=='unverifiable'){
   for(const l of state.inventory)if(l.asset&&isWalletDrop(l.slug))candidates.set(l.slug,l);
-  for(const d of source.drops)if(!state.stopped&&isWalletDrop(d.slug)&&d.contract===walletDrops[d.slug].address&&!candidates.has(d.slug)){
+  for(const d of source.drops)if(radar.status==='observed'&&!state.stopped&&isWalletDrop(d.slug)&&d.contract===walletDrops[d.slug].address&&!candidates.has(d.slug)){
    const phase=currentPhase(d,now);if(phase.kind==='observed'&&phase.phase?.kind==='public')candidates.set(d.slug,null);
   }
  }
@@ -208,18 +224,18 @@ export async function advanceNftPaper(bucket:R2Bucket,radar:Radar,bootstrap:stri
    if(!response.ok){
     status='http-'+response.status;
     if(response.status===429){
-     const after=response.headers.get('retry-after')??'',reset=response.headers.get('x-ratelimit-reset')??'',wait=/^\d{1,8}$/.test(after)?now+1000*Number(after):Date.parse(after);
-     retry=Math.max(now+3_600_000,Number.isFinite(wait)?wait:0,/^\d{1,12}$/.test(reset)?1000*Number(reset):0);
+     retry=Math.max(now+3_600_000,openSeaRetryAfter(response.headers,now));
+     await holdOpenSea(bucket,retry);
     }
     void response.body?.cancel().catch(()=>undefined);
    }else{
     const results=radarObject(JSON.parse(await boundedBody(response,190_000))).offers;
     if(!Array.isArray(results)||results.length>4)status='unsupported';
     else{
-     const q=results.map(x=>parseFundedCandidate(x,walletDrops[slug].address,now)).filter((x):x is Bid=>x!==null&&!state.used.includes(x.order))
-      .sort((a,b)=>a.gross-a.deduction===b.gross-b.deduction?a.order<b.order?-1:a.order>b.order?1:0:a.gross-a.deduction>b.gross-b.deduction?-1:1)[0];
-     reason=q?(lot?'no-lot-proof':'no-mint-proof'):'no-funded-bid';
-     const verified=q&&await proof(slug,q,cashRate.cents,lot??undefined).catch(()=>null);
+     const ranked=results.map(x=>parseFundedCandidate(x,walletDrops[slug].address,now)).filter((x):x is Bid=>x!==null&&!state.used.includes(x.order))
+      .sort((a,b)=>a.gross-a.deduction===b.gross-b.deduction?a.order<b.order?-1:a.order>b.order?1:0:a.gross-a.deduction>b.gross-b.deduction?-1:1);
+     reason=ranked.length?(lot?'no-lot-proof':'no-mint-proof'):'no-funded-bid';
+     const verified=ranked.length?await proof(slug,ranked,cashRate.cents,lot??undefined).catch(()=>null):null;
      if(verified){quotes.push(verified);count++;}
     }
    }

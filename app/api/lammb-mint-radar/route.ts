@@ -14,7 +14,7 @@ export async function GET(){
    waitUntil(refreshMintRadar(env.BUCKET,env.RMT_OPENSEA_READ_TOKEN,env.RMT_OPENSEA_ROTATION_KEY,now).catch(()=>undefined));
   }
   const paper=await readNftPaper(env.BUCKET).catch(()=>null);
-  if(env.BUCKET&&r.status==='observed'&&r.frames[0]&&(paper?.state.sourceAt??0)<r.frames[0].at){
+  if(env.BUCKET&&['observed','no-verified-records'].includes(r.status)&&r.frames[0]&&(paper?.state.sourceAt??0)<r.frames[0].at){
     waitUntil(advanceNftPaper(env.BUCKET,r,env.RMT_OPENSEA_READ_TOKEN,env.RMT_OPENSEA_ROTATION_KEY,now).catch(()=>undefined));
   }
   const {attempt,completeAt,status,feedOk,detailOk,quota,limit}=r;

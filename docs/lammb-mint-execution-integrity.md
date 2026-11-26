@@ -12,7 +12,7 @@ hourly market intake are unchanged. Successful observations are not promised.
   and hash. A later quote must name that lot and same token, use a newer block and
   an unused offer, and verify the original block is still canonical. A live
   public mint is not required for an existing lot. The collector will attempt
-  only the top supported candidate per collection in a bounded scan.
+  a bounded scan with at most two funding checks and one full simulation per collection. The second candidate is checked only when the first is definitively unfunded or otherwise invalid. It does not add marketplace requests.
 - Entry uses a reviewed public mint and synthetic mint/approval/bid simulation.
   Exit tests fresh on-chain offer status, counter, balance, allowance, expiry
   and exact-token royalty. It stages only the original token in ephemeral
@@ -41,3 +41,7 @@ hourly market intake are unchanged. Successful observations are not promised.
   a market or rewriting state. The public desk shows a shortened checkpoint,
   not the raw journal. Fault tests cover exact identity, evidence freshness,
   provider cooldown, duplicate frames, legacy hold, and conditional storage.
+
+Mint discovery and offer scans respect the existing shared OpenSea cooldown.
+Open paper lots remain eligible for exit review on a fresh empty discovery frame,
+while such a frame never opens a new entry lane.

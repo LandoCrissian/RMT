@@ -1,6 +1,6 @@
 import {test} from 'node:test';import assert from 'node:assert/strict';import {build} from 'esbuild';import {readFile} from 'node:fs/promises';
-const {outputFiles:[b]}=await build({stdin:{contents:"export * from './lib/lammb-nft-paper';export {parseFundedCandidate,bidFunded,exactTransfer,readNftPaper,advanceNftPaper} from './lib/server/lammb-nft-paper';export * from './lib/server/lammb-nft-journal';",resolveDir:process.cwd()},bundle:true,platform:'node',format:'esm',write:false});
-const {strategy,seedPaper,replayNftPaper,parseFundedCandidate,bidFunded,paperMoney,auditLegacy,baseline,saveEvidence,replayEvidence,paperKey,legacyKey,stablePaperJson,exactTransfer,readNftPaper,advanceNftPaper}=await import('data:text/javascript;base64,'+Buffer.from(b.text).toString('base64'));
+const {outputFiles:[b]}=await build({stdin:{contents:"export * from './lib/lammb-nft-paper';export {parseFundedCandidate,bidFunded,exactTransfer,readNftPaper,advanceNftPaper,firstFundedBid} from './lib/server/lammb-nft-paper';export * from './lib/server/lammb-nft-journal';export {holdOpenSea} from './lib/server/opensea-cooldown';export {refreshMintRadar} from './lib/server/lammb-mint-radar';",resolveDir:process.cwd()},bundle:true,platform:'node',format:'esm',write:false});
+const {strategy,seedPaper,replayNftPaper,parseFundedCandidate,bidFunded,paperMoney,auditLegacy,baseline,saveEvidence,replayEvidence,paperKey,legacyKey,stablePaperJson,exactTransfer,readNftPaper,advanceNftPaper,firstFundedBid,holdOpenSea,refreshMintRadar}=await import('data:text/javascript;base64,'+Buffer.from(b.text).toString('base64'));
 const t=Date.UTC(2026,11,1),hour=3600000,status={status:'observed',count:1};
 const word=n=>'0x'+BigInt(n).toString(16).padStart(64,'0');
 const contract='0xb94f7011dae3f7a909a2c5b62b4dbcaa16e81b28', rate=200000;
@@ -137,4 +137,39 @@ test('worker handoff retains historical bytes and publishes one diagnostic decis
  assert.equal(latest.state.sourceAt,t);assert.equal(latest.state.log[0].reason,'legacy-unverified');
  assert.equal(await (await db.get(legacyKey)).text(),bytes);
  assert.deepEqual(await replayEvidence(db,latest.tip),{state:latest.state,audit:'unverifiable',frames:1});
+});
+
+test('offer funding falls back once, without probing on ambiguous RPC failure',async()=>{
+ const tried=[];
+ const result=await firstFundedBid(['top','second','third'],async bid=>{tried.push(bid);return bid==='second'?{funds:true}:null;});
+ assert.deepEqual(result,{bid:'second',funded:{funds:true}});assert.deepEqual(tried,['top','second']);
+ tried.length=0;
+ assert.equal(await firstFundedBid(['top','second','third'],async bid=>{tried.push(bid);return null;}),null);
+ assert.deepEqual(tried,['top','second']);
+ tried.length=0;
+ await assert.rejects(firstFundedBid(['top','second'],async bid=>{tried.push(bid);throw new Error('RPC unavailable');}),/RPC unavailable/);
+ assert.deepEqual(tried,['top']);
+});
+test('existing shared marketplace cooldown prevents paper and radar provider checks',async()=>{
+ const db=new Bucket();await holdOpenSea(db,t+hour);
+ let calls=0;
+ const read=async()=>{calls++;throw new Error('cooldown must not use providers');};
+ const radar={status:'observed',quota:50,retryAt:0,frames:[{at:t,drops:[]}]};
+ await advanceNftPaper(db,radar,undefined,undefined,t,read,()=>t);
+ await refreshMintRadar(db,undefined,undefined,t,read);
+ const p=await readNftPaper(db);
+ assert.equal(calls,0);assert.equal(p.state.run,0);assert.equal(await db.get(paperKey),null);
+});
+test('an empty discovery frame can manage an existing lot but cannot open a fresh bankroll',async()=>{
+ const db=new Bucket(),f=frame(t,[q(t)]),base=seedPaper(),start=await saveEvidence(db,baseline(base));
+ const next=replayNftPaper(base,f),tip=await saveEvidence(db,{version:1,kind:'decision',previous:start,frame:f,...next});
+ await db.put(paperKey,JSON.stringify({state:next.state,audit:'empty',tip,lease:0,retryAt:0}));
+ const at=t+hour,radar={status:'no-verified-records',quota:0,retryAt:0,frames:[{at,drops:[]}]};
+ // Suppress FX I/O with a valid cache snapshot (hourly recycler already records it).
+ await db.put('intelligence/directory-usd-rate-v1.json',JSON.stringify({rate:{centsPerEth:rate,observedAt:at,expiresAt:at+60_000},attempt:at}));
+ await advanceNftPaper(db,radar,undefined,undefined,at,async()=>{throw new Error('no offer quota');},()=>at);
+ const p=await readNftPaper(db);assert.equal(p.state.inventory[0].listed,true);assert.equal(p.state.sourceAt,at);assert.equal(p.state.realized,0);assert.equal(p.state.checks.status,'quota-reserve');
+ const blank=new Bucket();
+ await advanceNftPaper(blank,radar,undefined,undefined,at,async()=>{throw new Error('no entry lane');},()=>at);
+ assert.equal((await readNftPaper(blank)).state.run,0);
 });

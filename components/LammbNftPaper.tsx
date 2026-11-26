@@ -16,6 +16,12 @@ export function LammbNftPaper({state,es,audit,tip}:{state:Paper;es:boolean;audit
  const usd=(v:number)=>new Intl.NumberFormat(es?'es-US':'en-US',{style:'currency',currency:'USD'}).format(v/100);
  const date=(n:number)=>new Intl.DateTimeFormat(es?'es':'en-US',{dateStyle:'medium',timeStyle:'short',timeZone:'UTC'}).format(n)+' UTC';
  const eth=state.initialEth&&state.lastEth?Math.floor(bankroll*state.lastEth/state.initialEth):null;
+ const checkText:Record<string,string>={
+  'not-checked':t('An offer check was unavailable.','No se pudo consultar las ofertas.'),
+  'quota-reserve':t('No offers checked. The collector reserved its remaining request budget.','No se consultaron ofertas. El recolector reservó las solicitudes disponibles.'),
+  'http-429':t('The marketplace rate-limited this scan. No trades were booked.','El mercado limitó las solicitudes. No se contabilizaron operaciones.'),
+  'no-fx':t('No recent ETH/USD quote. No trades were booked.','Sin cotización reciente de ETH/USD. No se contabilizaron operaciones.'),
+ };
  const legacy=audit==='unverifiable',active=state.inventory.length, cost=state.inventory.reduce((n,l)=>n+l.cost,0);
  return <section aria-labelledby="md-paper-title" className="md-live">
   <div className="md-section-title"><h2 id="md-paper-title">{t('$20 NFT paper portfolio','Cartera NFT simulada de $20')}</h2><span>{t('Simulation only','Solo simulación')}</span></div>
@@ -24,6 +30,8 @@ export function LammbNftPaper({state,es,audit,tip}:{state:Paper;es:boolean;audit
     <dl className="md-facts"><div><dt>{t('Paper cash','Efectivo simulado')}</dt><dd>{usd(state.cash)}{legacy?' · '+t('Unverified','Sin verificar'):''}</dd></div><div><dt>{t('Realized paper P&L','Resultado realizado simulado')}</dt><dd>{legacy?t('Unverified','Sin verificar'):usd(state.realized)}</dd></div><div><dt>{t('Open inventory','Inventario abierto')}</dt><dd>{active} · {usd(cost)}</dd></div></dl>
     <dl className="md-facts"><div><dt>{t('Cash benchmark','Referencia en efectivo')}</dt><dd>{usd(bankroll)}</dd></div><div><dt>{t('Hold ETH benchmark','Referencia mantener ETH')}</dt><dd>{eth===null?'—':usd(eth)}</dd></div><div><dt>{t('Max drawdown','Caída máxima')}</dt><dd>{usd(state.drawdown)}</dd></div></dl>
     <p className="md-rank-note">{state.run?t('Last decision check','Última revisión')+' · '+date(state.run):t('Waiting for the first eligible radar cycle.','Esperando el primer ciclo del radar.')}{state.fxAt?t(' · ETH quote ',' · Cotización ETH ')+date(state.fxAt):''}</p>
+    {!legacy&&!!state.run&&<p className="md-rank-note">{checkText[state.checks.status]??(state.checks.status==='observed'?t('Offers with complete proof','Ofertas con verificación completa')+' · '+state.checks.count:t('A complete offer check was not available.','No se pudo completar la verificación de ofertas.'))}</p>}
+    {!legacy&&state.realized===0&&<p className="md-rank-note">{t('An open position or advertised bid is not profit. Net profit is recorded only after a simulated sale and costs.','Una posición abierta o una oferta anunciada no es ganancia. Solo se registra la ganancia neta tras una venta simulada y sus costos.')}</p>}
     {state.stopped&&<p>{t('New entries paused by drawdown control.','Nuevas entradas en pausa por caída.')}</p>}
     {legacy&&<p>{t('Legacy records are retained. Forecasts and new paper fills are paused because prior lots lack exact-token evidence.','Se conservan los registros anteriores. Las previsiones y nuevas operaciones simuladas están en pausa porque faltan pruebas del token exacto.')}</p>}
     <details className="md-details"><summary>{t('Decisions, evidence, and limits','Decisiones, evidencia y límites')}</summary>

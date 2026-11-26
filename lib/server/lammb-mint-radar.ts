@@ -1,3 +1,4 @@
+import {holdOpenSea,openSeaCooldown,openSeaRetryAfter} from './opensea-cooldown';
 import {advanceNftPaper} from './lammb-nft-paper';
 import {boundedBody} from './bounded-market-body';
 import {readOpenSeaCredential} from './opensea-rotation';
@@ -11,8 +12,9 @@ export async function readMintRadar(bucket:R2Bucket|undefined,now:number){
 }
 export async function refreshMintRadar(bucket:R2Bucket|undefined,bootstrap:string|undefined,rotation:string|undefined,now=Date.now(),read:typeof fetch=fetch){
  if(!bucket)return;
+ const storage=bucket;
  const {r,etag}=await readMintRadar(bucket,now);
- if(now-r.attempt<hour||now<r.retryAt)return;
+ if(now-r.attempt<hour||now<r.retryAt||await openSeaCooldown(bucket,now))return;
  const token=await readOpenSeaCredential(bucket,bootstrap,rotation,now);
  if(!token)return;
  const lease=await bucket.put(key,JSON.stringify({...r,attempt:now}),{onlyIf:etag?{etagMatches:etag}:{etagDoesNotMatch:'*'}});
@@ -27,8 +29,10 @@ export async function refreshMintRadar(bucket:R2Bucket|undefined,bootstrap:strin
    for(const [field,header] of [['limit','x-ratelimit-limit'],['quota','x-ratelimit-remaining']] as const){const h=rs.headers.get(header);if(h&&/^\d{1,8}$/.test(h))state[field]=Number(h);}
    if(!rs.ok){
     code='http-'+rs.status;
-    if(rs.status===429){const raw=rs.headers.get('retry-after')??'';const since=/^\d{1,8}$/.test(raw)?now+Number(raw)*1000:Date.parse(raw);const reset=Number(rs.headers.get('x-ratelimit-reset'))*1000;
-     state.retryAt=Math.max(now+hour,Number.isFinite(since)?since:0,Number.isFinite(reset)?reset:0);}
+    if(rs.status===429){
+     state.retryAt=Math.max(now+hour,openSeaRetryAfter(rs.headers,now));
+     stopped=true;await holdOpenSea(storage,state.retryAt);
+    }
     if([401,403,429].includes(rs.status))stopped=true;
     void rs.body?.cancel().catch(()=>{});return null;
    }
@@ -57,5 +61,5 @@ export async function refreshMintRadar(bucket:R2Bucket|undefined,bootstrap:strin
   state.frames=[{at:now,drops:latest},...r.frames.map(f=>({...f,drops:f.drops.filter(d=>pins.has(d.slug+':'+d.contract))})).filter(f=>f.drops.length)].slice(0,8);
  }else state.status=code;
  const saved=await bucket.put(key,JSON.stringify(state),{onlyIf:{etagMatches:lease.etag}});
- if(saved&&state.status==='observed')await advanceNftPaper(bucket,state,bootstrap,rotation).catch(()=>undefined);
+ if(saved&&['observed','no-verified-records'].includes(state.status))await advanceNftPaper(bucket,state,bootstrap,rotation).catch(()=>undefined);
 }
