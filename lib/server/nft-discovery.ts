@@ -193,9 +193,10 @@ async function storeSegment(store:Store,segment:Segment){
 // Internal replay only. Pass the response cursor back to fetch the next bounded page.
 export async function replayDiscovery(store:Pick<Store,'get'>,lane:Lane,page?:{key:string;through:number;hash?:string}){
  const stateObject=await store.get(prefix+'state.json');
- if(!stateObject)return {rows:[] as Evidence[],next:null};
+ if(!stateObject)return {rows:[] as Evidence[],next:null,from:null,through:null};
  const cursor=readState(await stateObject.text()).lanes[lane];
  let key=page?page.key:cursor.segment, through=page?.through??cursor.point.number, expectedHash=page?page.hash:cursor.point.hash;
+ const pageEnd=through;
  const rows:Evidence[]=[];
  for(let steps=0;key&&steps<4;steps++){
   const name=key.split('/').at(-1);
@@ -212,7 +213,7 @@ export async function replayDiscovery(store:Pick<Store,'get'>,lane:Lane,page?:{k
   expectedHash=undefined;
   key=segment.prior;
  }
- return {rows:rows.sort(byPosition),next:key?{key,through}:null};
+ return {rows:rows.sort(byPosition),next:key?{key,through}:null,from:through+1,through:pageEnd};
 }
 export async function advanceDiscovery(store:Store|undefined,providers:ChainProvider[]=chainProviders(),now=Date.now(),fromBlock?:string){
  if(!store)return {status:'not-configured' as const};

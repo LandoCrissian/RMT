@@ -52,7 +52,7 @@ const outboundService=async request=>{
 const modules=(await readdir(out,{recursive:true})).filter(p=>p!==cfg.main&&/\.m?js$/.test(p));
 const wf={modules:[cfg.main,...modules].map(p=>({type:'ESModule',path:path.join(out,p)})),modulesRoot:out,
  compatibilityDate:cfg.compatibility_date,compatibilityFlags:cfg.compatibility_flags,
- bindings:{RMT_PUBLIC_MINT_FINDER:'1'},d1Databases:{DB:'rmt-mint-smoke'},r2Buckets:{BUCKET:'rmt-mint-smoke'},
+ bindings:{RMT_PUBLIC_MINT_FINDER:'1',RMT_NFT_DISCOVERY_PUBLIC:'1'},d1Databases:{DB:'rmt-mint-smoke'},r2Buckets:{BUCKET:'rmt-mint-smoke'},
  assets:{directory:path.join(root,'dist/client'),routerConfig:{has_user_worker:true}},outboundService};
 const mf=new Miniflare(wf);
 const origin='https://rmtlaunch.fun';
@@ -70,11 +70,18 @@ try{
  const {block,timestamp,nativePriceWei,open,close,walletCap,collectionRemaining}=proof;
  await bucket.put('intelligence/public-mint-finder-v1.json',JSON.stringify({attempt:Date.now(),rows:[{key:'guns-of-the-hood',
   terms:{block,timestamp,nativePriceWei,open,close,walletCap,collectionRemaining}}]}));
+ const sample = {slug:'screened-replay', name:'Screened Replay',contract:'0x'+'3'.repeat(40),at:Date.now(),active:null,
+  discoveryBlock:block, phases:[{id:'public',kind:'public',start:Date.now()+600_000,end:Date.now()+1_200_000,wei:'0',
+  currency:'0x'+'0'.repeat(40),limit:1,cap:null}],remaining:null,minted:null};
+ await bucket.put('intelligence/autonomous-mint-radar-v1.json',JSON.stringify({at:Date.now(),
+  rows:[{drop:sample,projectId:'guns-of-the-hood'},{drop:{...sample,slug:'hidden-sample',name:'Hidden Sample'},projectId:'hidden-test'}]}));
  for(const [route,heading] of [['/mint-radar','Mint highlights'],['/es/mint-radar','Acuñaciones destacadas']]){
   const page=await mf.dispatchFetch(origin+route);
   assert.equal(page.status,200,route);
   const html=await page.text(), markup=html.replace(/<script[\s\S]*?<\/script>/g,'');
   assert.ok(markup.includes(heading),route);
+  assert.equal((markup.match(/<strong>Screened Replay<\/strong>/g)??[]).length,1,route);
+  assert.ok(!markup.includes('<strong>Hidden Sample</strong>'),route);
   if(open <= timestamp && close - timestamp > 86400 && collectionRemaining > 0){
    assert.ok(markup.includes(route.startsWith('/es/') ? 'Acuñación abierta' : 'Minting now'),route);
    assert.doesNotMatch(markup, /<strong>\d+ d \d+ h<\/strong>/);

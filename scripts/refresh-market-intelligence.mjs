@@ -7,13 +7,14 @@ const token=(await identity.json()).value;
 const shadow=process.argv.includes('--chain-shadow');
 async function request(chain,operation){
   const response=await fetch(endpoint,{method:'POST',redirect:'error',headers:{authorization:'Bearer '+token,
-    ...(operation?{'x-rmt-market-operation':operation}:chain?{'x-rmt-market-operation':'chain-shadow'}:{})},signal:AbortSignal.timeout(operation==='nft-discovery-shadow'?85_000:operation?45_000:chain?85_000:180_000)});
+    ...(operation?{'x-rmt-market-operation':operation}:chain?{'x-rmt-market-operation':'chain-shadow'}:{})},signal:AbortSignal.timeout(operation==='nft-discovery-shadow'?105_000:operation?45_000:chain?85_000:180_000)});
   if(!response.ok)throw Error('Market collector failed (HTTP '+response.status+').');
   return response.json();
 }
 if(process.argv.includes('--nft-discovery-shadow')){
   const result=await request(false,'nft-discovery-shadow');
-  console.log('NFT discovery shadow',JSON.stringify(result));
+  console.log('NFT discovery',JSON.stringify(result));
+  if(result.status==='disabled')process.exit(0);
   if(!['observed','recent','concurrent'].includes(result.status)||Object.values(result.lanes??{}).some(lane=>lane.status==='unavailable')){
     throw Error('NFT discovery coverage could not be verified.');
   }

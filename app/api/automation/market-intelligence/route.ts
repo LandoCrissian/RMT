@@ -1,5 +1,6 @@
 import {waitUntil} from 'cloudflare:workers';
-import {refreshMintRadar} from '@/lib/server/lammb-mint-radar';
+import {publishAutonomousMintRadar} from '@/lib/server/autonomous-mint-radar';
+import {refreshMintRadar,readMintRadar} from '@/lib/server/lammb-mint-radar';
 import {refreshDirectoryFloors} from '@/lib/server/directory-floors';
 import {requireMarketCollector} from '@/lib/server/collector-identity';
 import {chainProviders,refreshChainShadow} from '@/lib/server/chain-market';
@@ -27,7 +28,16 @@ export function POST(request:Request){return handle(async()=>{
   if(operation==='nft-discovery-shadow'){
     if(env.RMT_NFT_DISCOVERY_SHADOW!=='1')return json({status:'disabled'});
     const result=await advanceDiscovery(env.BUCKET,undefined,at,env.RMT_NFT_DISCOVERY_BACKFILL_FROM);
-    if(env.BUCKET&&(result.status==='observed'||result.status==='recent'))waitUntil(refreshPublicMintIntake(env.BUCKET,at).catch(()=>null));
+    if(env.BUCKET && result.lanes?.phases?.status !== 'unavailable' && result.lanes?.phases && result.lanes.mints){
+      if(env.RMT_NFT_DISCOVERY_PUBLIC==='1' && env.DB){
+        const {r}=await readMintRadar(env.BUCKET,at);
+        const publicRadar=await publishAutonomousMintRadar(env.BUCKET,env.DB,r,at,
+          Math.min(result.lanes.phases.through,result.lanes.mints.through),
+          env.RMT_OPENSEA_READ_TOKEN,env.RMT_OPENSEA_ROTATION_KEY);
+        return json({...result,publicRadar});
+      }
+      waitUntil(refreshPublicMintIntake(env.BUCKET,at).catch(()=>null));
+    }
     return json(result);
   }
   const kind:OperationKind=operation==='chain-shadow'?'chain':operation==='directory-floors'?'floors':'sales';

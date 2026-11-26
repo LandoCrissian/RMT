@@ -132,6 +132,7 @@ export function MintRadarFeed({rows:marketRows,initial,es,incomplete,profiles={}
       {!chainPrimary&&x.at!==null&&<p><time dateTime={new Date(x.at).toISOString()}>{date(x.at)}</time>{x.conflict&&x.ends?' / '+date(x.ends):''}</p>}
       {x.note&&<p>{x.note}</p>}
       {x.lammb&&x.lammb.endsAt>now&&<p>{es?x.lammb.termsEs:x.lammb.terms} · <a href={x.lammb.source} target="_blank" rel="noreferrer">{t('Creator terms','Condiciones del creador')}</a></p>}
+      {x.discoveryBlock&&<p>{t('Finalized public schedule matched to OpenSea','Horario público finalizado y contrastado con OpenSea')} · <a href={'https://robinhoodchain.blockscout.com/block/'+x.discoveryBlock} target="_blank" rel="noreferrer">{t('Block','Bloque')} {x.discoveryBlock}</a></p>}
       {x.announcementWindow&&<p>{t('Conflicting announced dates','Fechas anunciadas en conflicto')} · {date(x.announcementWindow[0])} / {date(x.announcementWindow[1])}</p>}
       {x.onChain&&<p>{t('Public terms verified on-chain','Condiciones públicas verificadas en cadena')} · <a href={'https://robinhoodchain.blockscout.com/block/'+x.onChain.block} target="_blank" rel="noreferrer">{t('Block','Bloque')} {x.onChain.block}</a>{!chainPrimary?' · '+ethPrice(x.onChain.nativePriceWei)+' ETH':''}{' · '}{t('Ends','Termina')} {date(x.onChain.close*1000)}</p>}
       {!chainPrimary&&x.checked!==null&&<p>{t('Last marketplace check','Última consulta del mercado')} · {date(x.checked)}{x.remaining!==null?' · '+x.remaining+' '+t('remaining at check','disponibles al consultar'):''}</p>}
