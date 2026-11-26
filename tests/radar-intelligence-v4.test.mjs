@@ -67,3 +67,15 @@ test('durable collection outcomes distinguish auth, upstream outages and verifie
  assert.deepEqual(paths,['https://api.opensea.io/api/v2/chain/robinhood/contract/'+address,'https://api.opensea.io/api/v2/collections/project-one']);
  assert.deepEqual(await v.readRadarEnrichmentHealth(bucket,later+7200000),{last:{at:later+7200000,outcome:'verified'},nextAt:later+7800000,queued:1,due:0,matched:1});
 });
+
+test('an advertised low provider budget prevents the second call without penalizing the project',async()=>{
+ const state=new Map();let seq=0,calls=0;
+ const bucket={get:async k=>state.get(k)??null,put:async(k,body)=>{
+  const object={etag:String(++seq),json:async()=>JSON.parse(body)};state.set(k,object);return object;
+ }};
+ const db={prepare:()=>({all:async()=>({results:[{id,name:'QA',created:now,website:null,x:null}]})})};
+ const fetcher=async()=>{calls++;return Response.json({collection:'project-one',address,contract_standard:'erc721'},{headers:{'x-ratelimit-remaining':'9'}});};
+ assert.equal(await v.advanceRadarEnrichment(bucket,db,now,'fake-test-credential',undefined,fetcher),'budget-low');
+ assert.equal(calls,1);
+ assert.deepEqual(await v.readRadarEnrichmentHealth(bucket,now),{last:{at:now,outcome:'budget-low'},nextAt:now+3600000,queued:1,due:1,matched:0});
+});

@@ -8,7 +8,7 @@ import {boundedBody} from './bounded-market-body';
 
 const key='intelligence/radar-enrichment-v4.json', minute=60_000, hour=60*minute, day=24*hour;
 type Job={id:string;due:number;misses:number};
-type Outcome='idle'|'not-found'|'missing-credential'|'credential-rejected'|'cooldown'|'upstream-unavailable'|'verified';
+type Outcome='idle'|'not-found'|'missing-credential'|'credential-rejected'|'budget-low'|'cooldown'|'upstream-unavailable'|'verified';
 type State={version:1;next:number;jobs:Job[];data:RadarEvidence[];events:RadarIntelEvent[];last?:{at:number;outcome:Outcome}};
 type ProjectRow={id:string;name:string;created:number;website:string|null;x:string|null};
 const fresh=():State=>({version:1,next:0,jobs:[],data:[],events:[]});
@@ -31,7 +31,8 @@ async function request(path:string,token:string,bucket:R2Bucket,now:number,fetch
  const res=await fetcher('https://api.opensea.io/api/v2/'+path,{headers:{'x-api-key':token,accept:'application/json'},redirect:'error',signal:AbortSignal.timeout(3500)});
  if(res.status===429){await holdOpenSea(bucket,openSeaRetryAfter(res.headers,now));await res.body?.cancel();return {blocked:true};}
  if(!res.ok){await res.body?.cancel();return {auth:res.status===401||res.status===403,unavailable:res.status>=500};}
- return {body:JSON.parse(await boundedBody(res,300_000)) as unknown};
+ const quota=res.headers.get('x-ratelimit-remaining')?.trim()??'';
+ return {body:JSON.parse(await boundedBody(res,300_000)) as unknown,lowQuota:/^\d{1,8}$/.test(quota)&&Number(quota)<10};
 }
 
 export async function advanceRadarEnrichment(bucket:R2Bucket,db:D1Database,now:number,bootstrap?:string,rotation?:string,fetcher:typeof fetch=fetch){
@@ -51,7 +52,7 @@ export async function advanceRadarEnrichment(bucket:R2Bucket,db:D1Database,now:n
  if(!job)state.last={at:now,outcome:'idle'};
  const claim=await bucket.put(key,JSON.stringify(state),{onlyIf:prior?{etagMatches:prior.etag}:{etagDoesNotMatch:'*'}});
  if(!claim||!job)return claim?'idle':'concurrent';
- let outcome:Outcome='not-found';
+ let outcome:Outcome='not-found', lowQuota=false;
  try {
   const token=await readOpenSeaCredential(bucket,bootstrap,rotation,now);
   if(!token){
@@ -62,11 +63,14 @@ export async function advanceRadarEnrichment(bucket:R2Bucket,db:D1Database,now:n
   const project=byId.get(job.id)!,address=radarAddress(job.id)!;
   const identity=await request('chain/robinhood/contract/'+address,token,bucket,now,fetcher);
   const collection=contractCollection(identity.body,address);
+  lowQuota=!!identity.lowQuota;
   if(identity.blocked||identity.auth)outcome=identity.blocked?'cooldown':'credential-rejected';
   else if(identity.unavailable)outcome='upstream-unavailable';
-  if(collection&&await openSeaCooldown(bucket,now))outcome='cooldown';
+  if(lowQuota)outcome='budget-low';
+  else if(collection&&await openSeaCooldown(bucket,now))outcome='cooldown';
   else if(collection){
    const metadata=await request('collections/'+collection,token,bucket,now,fetcher);
+   lowQuota=!!metadata.lowQuota;
    if(metadata.blocked||metadata.auth)outcome=metadata.blocked?'cooldown':'credential-rejected';
    else if(metadata.unavailable)outcome='upstream-unavailable';
    const next=collectionEvidence(metadata.body,job.id,collection,{website:project.website??undefined,x:project.x??undefined},now);
@@ -78,10 +82,11 @@ export async function advanceRadarEnrichment(bucket:R2Bucket,db:D1Database,now:n
    }
   }
  }catch{outcome='upstream-unavailable';}
- if(outcome!=='credential-rejected')job.due=now+enrichmentDelay(now,byId.get(job.id)!.created,job.misses,outcome==='verified');
+ if(outcome!=='credential-rejected'&&outcome!=='budget-low')job.due=now+enrichmentDelay(now,byId.get(job.id)!.created,job.misses,outcome==='verified');
  if(outcome==='cooldown'){job.due=Math.max(job.due,await openSeaCooldown(bucket,now)??0);state.next=Math.max(state.next,await openSeaCooldown(bucket,now)??0);}
- else if(outcome==='credential-rejected')state.next=now+hour;
- else job.misses=outcome==='verified'?0:Math.min(8,job.misses+1);
+ else if(outcome==='credential-rejected'||lowQuota)state.next=now+hour;
+ if(outcome==='verified')job.misses=0;
+ else if(!['cooldown','credential-rejected','budget-low'].includes(outcome))job.misses=Math.min(8,job.misses+1);
  state.last={at:now,outcome};
  const saved=await bucket.put(key,JSON.stringify(state),{onlyIf:{etagMatches:claim.etag}});
  return saved?outcome:'concurrent';
