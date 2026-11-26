@@ -80,3 +80,5 @@
 .md-filter button{min-height:44px;padding:6px 12px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:#c7cdd0;font:inherit;cursor:pointer}
 .md-filter button[aria-pressed="true"]{background:#2b361d;border-color:#536538;color:#e4f7bc;font-weight:700}
 .md-announced>div{min-width:0}
+.md-builder p{color:#bdc6ca;font-size:13px;max-width:66ch}
+.md-builder .md-actions{margin-top:8px}

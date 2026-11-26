@@ -12,6 +12,8 @@ const environment={};
 globalThis.__RMT_UPDATES_TEST_ENV__=environment;
 const bundle=await build({stdin:{contents:`
  export * from './lib/project-updates'; export * from './lib/server/project-updates';
+ export {builderInvitations} from './lib/server/mint-collaboration-sources';
+ export {GET as leadsGET,PATCH as leadsPATCH} from './app/api/control/mint-collaborations/route';
  export {InputError,validateSubmission,validateDecision} from './lib/submission-validation';
  export {createSubmission,reviewSubmission} from './lib/server/repository';
  export * from './lib/server/review-monitor';
@@ -42,6 +44,33 @@ async function decision(db,row,action='approve'){return api.reviewProjectUpdate(
 const page={limit:6,cursor:null};
 function request(path,{method='GET',user='builder',account=user,body,origin='https://rmt.dev',extraHeaders={}}={}){const headers={...extraHeaders};if(user){headers['oai-authenticated-user-id']=user;headers['oai-authenticated-user-email']=`${user}@rmt.dev`;}if(account)headers['x-rmt-account']=account;if(method!=='GET'){headers['content-type']='application/json';if(origin)headers.origin=origin;}return new Request(`https://rmt.dev${path}`,{method,headers,...(body!==undefined?{body:JSON.stringify(body)}:{})});}
 const context=id=>({params:Promise.resolve({id})});
+
+test('approved builder invitations enter the owner inbox automatically and withdrawn evidence fails closed',async t=>{
+ const db=database(t);seedOwner(db);
+ let object=null;let writes=0;
+ environment.BUCKET={get:async key=>key.startsWith('private/')?object:null,put:async(key,text)=>{writes++;const snapshot=JSON.parse(text);object={etag:String(writes),json:async()=>structuredClone(snapshot)};return object;}};
+ const source=fields('vamps',{kind:'announcement',title:'GTD spots for partner projects',body:'We are opening GTD slots for NFT communities. Apply with your project.'});
+ const pending=await action(db,await draft(db,'vamps',source),'submit');
+ assert.deepEqual(await api.builderInvitations(db,Date.now()),[]);
+ const published=await decision(db,pending);
+ const path='/api/control/mint-collaborations',ownerRequest={user:'reviewer'};
+ const load=async()=>{const res=await api.leadsGET(request(path,ownerRequest));assert.equal(res.status,200);return res.json();};
+ assert.equal((await api.leadsGET(request(path,{user:'builder'}))).status,403);
+ let inbox=await load();
+ assert.equal(inbox.builder.length,1);assert.equal(inbox.builder[0].id,'rmt:'+published.id);assert.equal(inbox.builder[0].source,'/projects/vamps#updates');
+ assert.equal(inbox.builder[0].signal,'gtd');assert.equal('userId' in inbox.builder[0],false);assert.equal(writes,0);
+ const submit=body=>api.leadsPATCH(request(path,{...ownerRequest,method:'PATCH',body}));
+ const {id,revision:sourceRevision}=inbox.builder[0];
+ assert.equal((await submit({action:'track',id,revision:0,sourceRevision:sourceRevision-1,status:'review'})).status,409);
+ assert.equal((await submit({action:'track',id,revision:0,sourceRevision,status:'draft'})).status,400);
+ assert.equal((await submit({action:'track',id,revision:0,sourceRevision,status:'review'})).status,200);
+ inbox=await load();assert.equal(inbox.builder.length,0);assert.equal(inbox.leads[0].status,'review');assert.equal(writes,1);
+ assert.equal((await submit({action:'review',id,revision:1,status:'draft'})).status,200);
+ assert.equal((await load()).leads[0].status,'draft');
+ db.raw.exec("UPDATE project_owners SET status='revoked',revision=revision+1 WHERE project_id='vamps'");
+ assert.equal((await load()).leads[0].sourceInactive,true);
+ assert.equal((await submit({action:'review',id,revision:2,status:'draft'})).status,409);assert.equal(writes,2);
+});
 
 test('draft validation preserves plain text, allows unfinished text and rejects authority fields or unsafe links',()=>{
  const empty=api.validateCreateUpdate(fields('vamps',{title:'',body:'',linkLabel:'',linkUrl:''}));assert.equal(empty.title,'');assert.equal(empty.body,'');

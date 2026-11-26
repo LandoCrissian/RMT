@@ -39,6 +39,8 @@ test('public Mint Radar puts highlights first and wallet tools in a closed botto
   assert.ok(doc.includes('Next up')||doc.includes('Próxima'));
   assert.ok(doc.includes(language==='es'?'Filtrar por acceso':'Filter by access'));
   assert.ok(doc.includes(language==='es'?'Titulares':'Holder access'));
+  assert.ok(doc.includes(language==='es'?'¿Preparas una acuñación?':'Launching a mint?'));
+  assert.ok(doc.includes((language==='es'?'/es':'/')+'?studio=add#studio'));
   assert.match(doc,/aria-pressed="true">(?:All|Todas)<\/button>/);
  }
  assert.equal(publicRouteLanguage('/es/mint-radar'),'es');

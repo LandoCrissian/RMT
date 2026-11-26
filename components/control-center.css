@@ -52,3 +52,6 @@
 .mint-collab-actions button{white-space:normal;max-width:100%;text-align:left}
 .mint-collab blockquote{margin:0;overflow-wrap:anywhere}
 @media(max-width:590px){.mint-collab-form{grid-template-columns:minmax(0,1fr)}.mint-collab-form button{justify-self:start}}
+.mint-collab-phase-list{display:grid;gap:8px;margin:8px 0 0;padding:0;list-style:none}
+.mint-collab-phase-list li{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 12px;min-width:0;overflow-wrap:anywhere}
+.mint-collab-phase-list a{display:inline-flex;align-items:center;gap:3px;min-height:32px}
