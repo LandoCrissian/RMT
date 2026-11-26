@@ -35,7 +35,7 @@ export function ControlAppearance({api,onToast,onDirty}:{api:ControlApi;onToast:
     <section className="cc-panel"><div className="cc-panel-title"><Image size={20}/><div><h3>Homepage share artwork</h3><p>Shown when someone shares rmtlaunch.fun.</p></div></div>
       <img src={form.homepageArtwork} alt="Homepage share preview" width="1200" height="630" style={{display:'block',width:'100%',height:'auto'}}/>
       <Field label="Artwork"><select value={form.homepageArtwork} disabled={locked} onChange={event=>setForm({...form,homepageArtwork:event.target.value})}>
-        <option value={flagship}>Electric lime flagship</option><option value={classic}>Original RMT</option>
+        <option value={flagship}>Ecosystem sticker wall</option><option value={classic}>Original RMT</option>
         {![classic,flagship].includes(form.homepageArtwork)&&<option value={form.homepageArtwork}>Uploaded artwork</option>}</select></Field>
       <Field label="Upload public artwork"><input type="file" accept="image/png,image/jpeg,image/webp" disabled={locked} onChange={e=>{const file=e.target.files?.[0];e.target.value='';if(file)void upload(file);}}/></Field>
       <p>Use a 1200 × 630 PNG, JPEG or WebP under 2 MiB. Uploads get a public link. Save settings to use the image on the homepage.</p>

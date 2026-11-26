@@ -5,10 +5,10 @@ import {buildSync} from 'esbuild';
 const {outputFiles:[{text}]}=buildSync({
   stdin:{contents:`export {availableSitemap} from './lib/server/public-sitemap';
     export {followPublicLink} from './components/public-link';
-    export {homepageMetadata,flagship} from './lib/homepage-art';`,resolveDir:process.cwd()},
+    export {homepageMetadata,homepageArtwork,flagship,classic,spanishFlagship} from './lib/homepage-art';`,resolveDir:process.cwd()},
   bundle:true,write:false,platform:'node',format:'esm',logLevel:'silent',
 });
-const {availableSitemap,followPublicLink,homepageMetadata,flagship}=await import(
+const {availableSitemap,followPublicLink,homepageMetadata,homepageArtwork,flagship,classic,spanishFlagship}=await import(
   'data:text/javascript;base64,'+Buffer.from(text).toString('base64'));
 
 test('public sitemap advertises the actual canonical routes once and encodes project slugs',async()=>{
@@ -59,5 +59,16 @@ test('homepage metadata describes the catalog while preserving the selected shar
   assert.match(meta.title,/Robinhood Chain Projects/);
   assert.match(meta.description,/independent/);
   assert.equal(meta.alternates.canonical,'https://rmtlaunch.fun/');
-  assert.equal(meta.openGraph.images[0].url,'https://rmtlaunch.fun/social/home-flagship-v1.jpg');
+  assert.equal(meta.openGraph.images[0].url,'https://rmtlaunch.fun'+flagship);
+  assert.equal(meta.twitter.card,'summary_large_image');
+  assert.equal(meta.twitter.images[0].url,meta.openGraph.images[0].url);
+  assert.equal(meta.twitter.title,'RMT — Explore Robinhood Chain');
+  assert.equal(homepageArtwork('/social/home-flagship-v1.jpg'),flagship);
+  assert.equal(homepageMetadata(classic).twitter.images[0].url,'https://rmtlaunch.fun'+classic);
+  const custom='/media/homepage-art/'+'a'.repeat(64)+'.png';
+  assert.equal(homepageMetadata(custom).twitter.images[0].url,'https://rmtlaunch.fun'+custom);
+  const es=homepageMetadata(flagship,'es');
+  assert.equal(es.alternates.canonical,'https://rmtlaunch.fun/es');
+  assert.equal(es.twitter.images[0].url,'https://rmtlaunch.fun'+spanishFlagship);
+  assert.match(es.twitter.images[0].alt,/Posibilidades infinitas/);
 });
