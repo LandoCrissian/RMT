@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {build} from 'esbuild';
 const {outputFiles:[bundle]}=await build({stdin:{contents:`
 export * from './lib/radar-intelligence';export * from './lib/server/radar-explorer';export * from './lib/server/radar-lifecycle';
+export {keepEnrichedCollections} from './lib/mint-radar-feed';
 export {advanceRadarEnrichment} from './lib/server/radar-intelligence';`,resolveDir:process.cwd()},bundle:true,platform:'node',format:'esm',write:false});
 const v=await import('data:text/javascript;base64,'+Buffer.from(bundle.text).toString('base64'));
 const at=1795723932537;
@@ -40,4 +41,12 @@ test('new finalized evidence must change known configuration and cannot regress 
  assert.ok(next.events[0].previousHref.endsWith('/100'));
  assert.equal(v.observedConfiguration(rows(99,3),next.config,at+2).events.length,0);
  assert.equal(v.observedConfiguration(rows(101,2),next.config,at+3).events.length,0);
+});
+
+test('a verified collection survives snapshot rotation without asserting mint terms',()=>{
+ const id=Object.keys(v.acceptanceCases)[0], slug=v.acceptanceCases[id];
+ const d={projectId:id,name:'Observed Collection',marketplace:'https://opensea.io/collection/'+slug,checkedAt:at};
+ const [row]=v.keepEnrichedCollections([],[d,d],false);
+ assert.equal(row.status,'unconfirmed');assert.equal(row.at,null);assert.equal(row.price,null);assert.equal(row.remaining,null);
+ assert.equal(v.keepEnrichedCollections([row],[d],true).length,1);
 });

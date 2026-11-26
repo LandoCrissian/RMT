@@ -254,7 +254,7 @@ export async function readRadarIntelligence(bucket:R2Bucket|undefined,db:D1Datab
  const data=(state?.data??[]).filter(d=>current.has(d.projectId)&&d.checkedAt<=now&&d.checkedAt>now-14*day).map(d=>{
   const p=current.get(d.projectId)!;
   let website:string|null=null;try{if(p.website&&new URL(p.website).href===d.website)website=d.website;}catch{}
-  return {...d,website,x:d.x?.toLowerCase()===p.x?.replace(/\/$/,'').toLowerCase()?d.x:null};
+  return {...d,name:p.name,website,x:d.x?.toLowerCase()===p.x?.replace(/\/$/,'').toLowerCase()?d.x:null};
  });
  const metadata=new Map(data.map(d=>[d.projectId,d]));
  const events=(state?.events??[]).filter(e=>{const d=metadata.get(e.projectId);return d&&e.at<=now&&e.at>now-14*day&&

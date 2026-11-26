@@ -1,3 +1,4 @@
+import {radarAddress,type RadarEvidence} from './radar-intelligence';
 import type {CalendarEvent} from './calendar';
 import {publicMintDrops,publicMintKeys,publicMintState,type MintFinderRow,type PublicMintTerms} from './public-mint-finder';
 import {ethPrice} from './lammb-mint-wallet';
@@ -83,6 +84,18 @@ export function mergePublicMintRows(marketRows:FeedCard[], sources:MintFinderRow
   return timestamp !== null && timestamp > now ? timestamp : Infinity;
  };
  return rows.sort((a, b) => nextEvent(a) - nextEvent(b) || a.name.localeCompare(b.name));
+}
+export function keepEnrichedCollections(rows:FeedCard[],evidence:RadarEvidence[],es:boolean):FeedCard[]{
+ const knownIds=new Set(rows.flatMap(r=>[r.id,r.profile?.id]));
+ const contracts=new Set(rows.map(r=>r.contract));
+ return [...rows,...evidence.flatMap(d=>{
+  const contract=radarAddress(d.projectId);
+  if(!contract||!d.name||knownIds.has(d.projectId)||contracts.has(contract))return [];
+  knownIds.add(d.projectId);contracts.add(contract);
+  return [{id:d.projectId,contract,name:d.name,profile:{id:d.projectId,slug:d.projectId,name:d.name},market:d.marketplace,
+   status:'unconfirmed' as const,at:null,ends:null,checked:null,price:null,kinds:[],phases:[],remaining:null,free:false,source:null,conflict:false,lammb:null,
+   note:es?'Colección verificada. No hay un horario de acuñación vigente confirmado.':'Verified collection. No current mint schedule is confirmed.'}];
+ })];
 }
 export function filterFeed(rows:FeedCard[],q:string,filter:FeedFilter,room:string[],now:number){
  const normalized=(x:string)=>x.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().trim();

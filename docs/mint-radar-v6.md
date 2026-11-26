@@ -9,3 +9,5 @@ Baseline: existing public Sites release 128. No hosting, secrets, schedule, enti
 - Supported scheduling is quota-bounded and not a promised latency. No browser scraping or anti-bot workarounds. Existing signed catch-up retains contiguous finalized block verification and no skipped blocks.
 
 Initial production acceptance, release 129: both exact OpenSea collection responses verified. Both returned authentic logos and banners. FOMO listed its website and Apegirlsmutant listed X and a description. The explorer denied an automated read. The signed scan reduced the measured mint backlog to 5,458 blocks from 52,143 at baseline.
+
+A public exact-match collection stays searchable in Radar when it falls out of the rolling mint snapshot. The supplemental card shows no current mint timing, availability, price, or wallet eligibility.

@@ -3,7 +3,7 @@ import {useEffect,useMemo,useRef,useState} from 'react';
 import {ArrowUpRight,Bookmark,ChevronDown,Clock3,LibraryBig,Search,SlidersHorizontal,Wallet,X} from 'lucide-react';
 import {nextRadarOpening,radarCalendarIcs} from '../lib/mint-radar-calendar';
 import {MintWalletShortcut} from './MintRadarFilters';
-import {feedFilters,filterFeed,groupRadarRows,mergePublicMintRows,radarDisplayStatus,radarGroups,type FeedCard,type FeedFilter,type RadarView} from '../lib/mint-radar-feed';
+import {feedFilters,filterFeed,keepEnrichedCollections,groupRadarRows,mergePublicMintRows,radarDisplayStatus,radarGroups,type FeedCard,type FeedFilter,type RadarView} from '../lib/mint-radar-feed';
 import {genesisHolderCheck,type HolderCheck,type WalletCheck} from '../lib/lammb-mint-wallet';
 import {isPublicMintDrop,type MintFinderRow} from '../lib/public-mint-finder';
 import type {RadarProfiles} from '../lib/radar-directory';
@@ -38,7 +38,8 @@ export function MintRadarFeed({rows:marketRows,initial,es,incomplete,profiles={}
  const [chainCheckedAt,setChainCheckedAt]=useState<number|null>(null);
  const [observations,setObservations]=useState(terms),[selected,setSelected]=useState('');
  const walletPanel=useRef<HTMLDetailsElement>(null),walletInput=useRef<HTMLInputElement>(null);
- const rows=useMemo(()=>mergePublicMintRows(marketRows,finder?observations:null,now,profiles),[marketRows,finder,observations,now,profiles]);
+ const {intel,error:intelError}=useRadarIntelligence();
+ const rows=useMemo(()=>keepEnrichedCollections(mergePublicMintRows(marketRows,finder?observations:null,now,profiles),intelError?[]:intel?.data??[],es),[marketRows,finder,observations,now,profiles,intel?.data,intelError,es]);
  const needsSession=personal||rows.some(x=>x.profile?.id);
  useEffect(()=>{
   if(!finder)return;
@@ -74,7 +75,6 @@ export function MintRadarFeed({rows:marketRows,initial,es,incomplete,profiles={}
   }).catch(()=>{if(!ctrl.signal.aborted)setSessionState('error');});
   return()=>ctrl.abort();
  },[needsSession,sessionRev]);
- const {intel,error:intelError}=useRadarIntelligence();
  const [followBusy,setFollowBusy]=useState(false);
  const [followList,setFollowList]=useState<{account:string;ids:string[]}|null>(null),[followError,setFollowError]=useState(false);
  const account=session.authenticated&&!session.suspended?session.userId:null;
