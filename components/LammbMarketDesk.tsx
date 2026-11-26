@@ -111,9 +111,9 @@ export default function LammbMarketDesk({initial}:{initial:Overview|null}){
     const a=document.createElement('a');a.href=url;a.download='lammb-paper-decisions.json';a.click();
     setTimeout(()=>URL.revokeObjectURL(url),200);
   }
-  return <main className="lm-shell">
+  return <main className="lm-shell ops-workspace">
     <LammbMiningNav/>
-    <header className="lm-hero" id="operator">
+    <header className="lm-hero ops-page-title" id="operator">
       <div className="lm-herocopy"><div className="lm-kicker"><Bitcoin size={16}/> LAMMB GENESIS</div>
         <h1>Bitcoin Mining Desk</h1>
         <p>Track what it costs to mine Bitcoin against simply holding it.</p>

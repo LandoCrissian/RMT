@@ -4,6 +4,7 @@ import {operationsKinds,type OperationKind,type OperationsReport} from '@/lib/op
 import {useControlResource,type ControlApi} from '@/lib/client/use-control';
 import {ErrorPanel,Loading,PanelHeading,RefreshButton} from './control-primitives';
 import ControlMintCollaborations from './ControlMintCollaborations';
+import './rmt-public-operations.css';
 import {usePublicLocale} from './PublicLocaleContext';
 
 const labels:Record<OperationKind,string>={sales:'OpenSea sales',floors:'Directory floors',chain:'Chain indexing',domain:'Apex domain',www:'WWW domain'};
@@ -56,7 +57,7 @@ export default function ControlOperations({api}:{api:ControlApi}){
     <p className="cc-muted">{t('Caps are per run, not provider plan quotas. Domain probes measure one vantage point.')}</p>
     {operationsKinds.map(kind=>{
       const feed=data.feeds[kind],latest=feed?.samples.at(-1);
-      return <details className="ops-feed" key={kind}><summary>{t(labels[kind])} · {latest?t(states[latest.state]):t('Not observed')}</summary>
+      return <details className="ops-feed" key={kind}><summary><span>{t(labels[kind])}</span><span className="ops-tag" data-tone={latest?.state??'unknown'}>{latest?t(states[latest.state]):t('Not observed')}</span></summary>
        {latest&&<ul>{feed!.samples.slice(-8).reverse().map(s=><li key={s.at}>{date(s.at)} · {t(states[s.state])}
         {s.http!=null&&<> · HTTP {s.http}</>}{s.ms!=null&&<> · {s.ms} ms</>}
         {s.covered!=null&&<> · {s.covered}/{s.tracked} {t('collections checked')}</>}

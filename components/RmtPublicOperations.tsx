@@ -1,5 +1,6 @@
 import {Activity,ArrowUpRight,Bitcoin,Landmark,Radio,ChartNoAxesCombined} from 'lucide-react';
 import './rmt-public-operations.css';
+import {RmtOperationsNav} from './RmtOperationsNav';
 
 export function RmtOperationsLink({es=false}:{es?:boolean}){
  return <a className="rmt-ops-entry" href={es?'/es/operations':'/operations'}>
@@ -16,12 +17,13 @@ const labels={
 export function RmtPublicOperations({es=false}:{es?:boolean}){
  const t=labels[es?'es':'en'];
  const cards=[{copy:t.mint,href:es?'/es/mint-radar':'/mint-radar',Icon:Radio},{copy:es?['Trading NFT simulado','SIMULACIÓN','Consulta la cartera de prueba de LAMMB y sus resultados simulados.']:['NFT Paper Trading','SIMULATION','Follow the LAMMB test portfolio and its simulated results.'],href:es?'/es/operations/nft-trading':'/operations/nft-trading',Icon:ChartNoAxesCombined},{copy:t.mining,href:'/bitcoin-mining',Icon:Bitcoin},{copy:t.treasury,href:es?'/es/treasury':'/treasury',Icon:Landmark}];
- return <main className="rmt-ops-shell">
-  <header className="rmt-ops-nav"><a href={es?'/es':'/'} aria-label={t.home}><img src="/icons/rmt-mark-v5.png" width="30" height="30" alt=""/><strong>RMT<span>.</span></strong></a><a href={es?'/operations':'/es/operations'} hrefLang={es?'en':'es'}>{t.other}</a></header>
-  <section className="rmt-ops-hero"><p>{t.eyebrow}</p><h1>{t.title}<span>.</span></h1><p>{t.body}</p></section>
-  <div className="rmt-ops-grid">{cards.map(({copy,href,Icon},i)=><a className={'rmt-ops-card'+(i===0?' rmt-ops-card-primary':'')} key={href} href={href}>
-   <span className="rmt-ops-icon"><Icon size={21} aria-hidden="true"/></span><small>{copy[1]}</small><h2>{copy[0]}</h2><p>{copy[2]}</p><strong>{t.open} <ArrowUpRight size={15} aria-hidden="true"/></strong>
+ return <main className="rmt-ops-shell ops-workspace" lang={es?'es':'en'}>
+  <RmtOperationsNav es={es}/>
+  <section className="rmt-ops-hero ops-page-title"><h1>{es?'Operaciones':'Operations'}<span>.</span></h1><p>{es?'Herramientas públicas de RMT. Sin cuenta ni billetera.':'Explore RMT’s public tools. No account or wallet needed.'}</p></section>
+  <div className="ops-directory">{cards.map(({copy,href,Icon})=><a className="ops-tool" key={href} href={href}>
+   <span className="rmt-ops-icon"><Icon size={19} aria-hidden="true"/></span><span className="ops-tool-text"><strong>{copy[0]}</strong><span>{copy[2]}</span><small className="ops-tag">{copy[1]}</small></span>
+   <ArrowUpRight className="ops-tool-arrow" size={17} aria-hidden="true"/>
   </a>)}</div>
-  <footer className="rmt-ops-members"><p>{t.note}</p><a href="/lammb-vault#wallet-access">{t.member} <ArrowUpRight size={14} aria-hidden="true"/></a></footer>
+  <footer className="rmt-ops-members"><p>{es?'Herramientas privadas para titulares.':'Private tools for holders.'}</p><a href="/lammb-vault#wallet-access">{t.member} <ArrowUpRight size={14} aria-hidden="true"/></a></footer>
  </main>;
 }

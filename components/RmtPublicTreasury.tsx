@@ -1,3 +1,4 @@
+import {RmtOperationsNav} from './RmtOperationsNav';
 import {ArrowUpRight,Landmark} from 'lucide-react';
 import {ASSETS,formatUnits,type Asset,type AssetTotals} from '@/lib/lammb-vault';
 import './rmt-public-operations.css';
@@ -5,9 +6,9 @@ import './rmt-public-operations.css';
 export function RmtPublicTreasury({data,es=false}:{data:{totals:AssetTotals;count:number}|null;es?:boolean}){
  const t=(en:string,sp:string)=>es?sp:en;
  const rows=(Object.keys(ASSETS) as Asset[]).filter(asset=>data?.totals[asset]!==undefined);
- return <main className="rmt-ops-shell">
-  <header className="rmt-ops-nav"><a href={es?'/es/operations':'/operations'}>{t('← RMT Operations','← Operaciones RMT')}</a><a href={es?'/treasury':'/es/treasury'} hrefLang={es?'en':'es'}>{t('Español','English')}</a></header>
-  <section className="rmt-ops-hero"><p>{t('PUBLIC OPERATIONS','OPERACIONES PÚBLICAS')}</p><h1>{t('Treasury','Tesorería')}<span>.</span></h1><p>{t('Verified creator royalties, reported separately from mining research and simulated NFT trading.','Regalías verificadas de creadores, separadas del análisis minero y de las operaciones NFT simuladas.')}</p></section>
+ return <main className="rmt-ops-shell ops-workspace" lang={es?'es':'en'}>
+  <RmtOperationsNav active="treasury" es={es}/>
+  <section className="rmt-ops-hero ops-page-title"><p>{t('PUBLIC OPERATIONS','OPERACIONES PÚBLICAS')}</p><h1>{t('Treasury','Tesorería')}<span>.</span></h1><p>{t('Verified creator royalties, reported separately from mining research and simulated NFT trading.','Regalías verificadas de creadores, separadas del análisis minero y de las operaciones NFT simuladas.')}</p></section>
   <article className="rmt-ops-card">
    <span className="rmt-ops-icon"><Landmark size={21} aria-hidden="true"/></span><h2>{t('LAMMB royalty receipts','Recibos de regalías de LAMMB')}</h2>
    {data?<><p>{data.count} {t('verified receipts across recipient addresses','recibos verificados entre las direcciones receptoras')}</p>
