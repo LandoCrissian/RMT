@@ -29,3 +29,12 @@ test('failed runs cannot advance the public watermark and expired spot checks di
  assert.equal((await publicRadarObservations(bucket,at+hour)).finalizedScan.through,200);
  assert.deepEqual(await publicRadarObservations(bucket,at+100*hour),{finalizedScan:null,sample:null});
 });
+test('a same-hour lease race cannot roll back the displayed finalized checkpoint',async()=>{
+ const bucket=storage();
+ await recordRadarObservation(bucket,at,'github',scan,published);
+ await recordRadarObservation(bucket,at+10,'github',{status:'concurrent'});
+ await recordRadarObservation(bucket,at+20,'traffic',{...scan,lanes:{mints:{...scan.lanes.mints,through:199}}});
+ const report=await publicRadarObservations(bucket,at+20);
+ assert.deepEqual(report.finalizedScan,{at,through:200,remaining:8});
+ assert.equal(report.sample.matched,7);
+});

@@ -7,9 +7,17 @@ type Publication=Awaited<ReturnType<typeof publishAutonomousMintRadar>>;
 export type RadarSource='github'|'scheduled-backup'|'traffic';
 type Benchmark=NonNullable<Publication['benchmark']>;
 type Observation={at:number;source:RadarSource;status:Scan['status'];lanes?:Scan['lanes'];publication?:Publication['status'];enrichment?:Publication['enrichment']};
-type Log={runs:Observation[];samples:(Benchmark&{at:number})[]};
+type Watermark={at:number;through:number;remaining:number|null};
+type Log={runs:Observation[];samples:(Benchmark&{at:number})[];watermark?:Watermark};
 const empty=():Log=>({runs:[],samples:[]});
 const bucketHour=(at:number)=>Math.floor(at/hour);
+function watermark(data:Log){
+ const observed=data.runs.flatMap(r=>{
+  const lane=r.lanes?.mints;
+  return lane&&lane.status!=='unavailable'?[{at:r.at,through:lane.through,remaining:lane.remaining}]:[];
+ });
+ return [...(data.watermark?[data.watermark]:[]),...observed].sort((a,b)=>b.through-a.through||b.at-a.at)[0];
+}
 export async function readRadarObservations(bucket:R2Bucket){
  const log=await (await bucket.get(key))?.json<Log>();
  return log&&Array.isArray(log.runs)&&Array.isArray(log.samples)?log:empty();
@@ -26,14 +34,16 @@ export async function recordRadarObservation(bucket:R2Bucket,at:number,source:Ra
   const samples=value.samples.filter(r=>r.at>at-max*hour);
   const sample=publication?.status==='observed'&&publication.benchmark;
   if(sample&&!samples.some(r=>r.from===sample.from&&r.through===sample.through))samples.push({...sample,at});
-  const next={runs:runs.sort((a,b)=>b.at-a.at).slice(0,max*3),samples:samples.sort((a,b)=>b.at-a.at).slice(0,max)};
+  const finalized=watermark({...value,runs:[...value.runs,row]});
+  const next={watermark:finalized,runs:runs.sort((a,b)=>b.at-a.at).slice(0,max*3),samples:samples.sort((a,b)=>b.at-a.at).slice(0,max)};
   if(await bucket.put(key,JSON.stringify(next),{onlyIf:prior?{etagMatches:prior.etag}:{etagDoesNotMatch:'*'}}))return true;
  }
  return false;
 }
 export async function publicRadarObservations(bucket:R2Bucket,now:number){
- const {runs,samples}=await readRadarObservations(bucket);
- const current=runs.filter(r=>r.at<=now&&r.at>now-max*hour).find(r=>r.lanes?.mints?.status==='advanced'||r.lanes?.mints?.status==='caught-up');
+ const data=await readRadarObservations(bucket);
+ const {samples}=data;
+ const current=watermark(data);
  const sample=samples.find(s=>s.at<=now&&s.at>now-max*hour)??null;
- return {finalizedScan:current?.lanes?.mints?{at:current.at,through:current.lanes.mints.through,remaining:current.lanes.mints.remaining}:null,sample};
+ return {finalizedScan:current&&current.at<=now&&current.at>now-max*hour?current:null,sample};
 }

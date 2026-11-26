@@ -9,3 +9,5 @@
 - Saved opportunities are local to the browser, with a combined calendar export for current, non-conflicting future starts. Alerts are calendar-client reminders, not server push, external messages or Discord. The six-project 48-hour homepage shelf and immutable original publication dates are unchanged.
 
 The finalized collector gives schedules first access to the secondary provider during a large mint backlog and uses a bounded slice count before handing the budget to the mint lane. Mint-only evidence can now enter the same screening queue without a SeaDrop event. A mint signal does not imply a published schedule, and a subsequent mint never replaces a known finalized schedule. Mint intake and screening quotas are separate and bounded.
+
+A finalized mint watermark is stored independently of the latest per-hour report. A lease race or transient failure does not roll back the displayed checkpoint. The public view still expires old observations.
