@@ -1,0 +1,181 @@
+'use client';
+import {useEffect,useMemo,useRef,useState} from 'react';
+import {ArrowRight,ArrowUpRight,CalendarDays,FolderPlus,Library,Pin,Radio,TrendingUp} from 'lucide-react';
+import type {Project} from '@/lib/catalog';
+import {defaultLibraryPreferences,libraryPreferences,type LibraryDashboardData,type LibraryPreferences} from '@/lib/library-dashboard';
+import {directoryCardUsd,formatFloorEth,formatFloorUsd,lastKnownFloorAge,validFloorPoint} from '@/lib/directory-floor-label';
+import {searchProjects,projectCategoryLabels} from '@/lib/project-search';
+import {projectPath} from '@/lib/project-sharing';
+import {usePublicLocale} from './PublicLocaleContext';
+import {followPublicLink} from './public-link';
+import './library-dashboard.css';
+
+const guestKey='rmt-library-dashboard-v1';
+function localDocument(){
+ try{
+  const value=JSON.parse(localStorage.getItem(guestKey)??'null');
+  return {preferences:libraryPreferences(value?.preferences)??defaultLibraryPreferences,seenAt:Number.isSafeInteger(value?.seenAt)?value.seenAt as number:null};
+ }catch{return {preferences:defaultLibraryPreferences,seenAt:null};}
+}
+export type LibraryVisit={anchor?:number|null; marked:boolean};
+type Props={visit:LibraryVisit;projects:Project[];account:string|null;ready:boolean;query:string;onOpen:(project:Project,updates?:boolean)=>void;
+ onBrowse:()=>void;onPulse:()=>void;onRemove:(p:Project)=>void;canRemove:boolean;onLaunch:(p:Project)=>void;status:React.ReactNode};
+export default function LibraryDashboard({visit,projects,account,ready,query,onOpen,onBrowse,onPulse,onRemove,canRemove,onLaunch,status}:Props){
+ const {t,path,language}=usePublicLocale();
+ const [prefs,setPrefs]=useState(defaultLibraryPreferences),[data,setData]=useState<LibraryDashboardData|null>(null);
+ const [collection,setCollection]=useState(''),[name,setName]=useState(''),[editing,setEditing]=useState(false);
+ const [error,setError]=useState(''),[saveError,setSaveError]=useState(''),[busy,setBusy]=useState(false),[refresh,setRefresh]=useState(0),[visible,setVisible]=useState(12);
+ const [clock,setClock]=useState(0),[localReady,setLocalReady]=useState(false);
+ const revision=useRef(0),saving=useRef(false),live=useRef(false),request=useRef<AbortController|null>(null);
+ const ids=projects.map(p=>p.id).sort().join(',');
+ const scope=account?'':ids;
+ const headers:Record<string,string>=account?{'X-RMT-Account':account}:{'X-RMT-Device-Projects':scope};
+ useEffect(()=>{
+  live.current=true;
+  if(!account){const local=localDocument();setPrefs(local.preferences);if(visit.anchor===undefined)visit.anchor=local.seenAt;}
+  setLocalReady(true);
+  return ()=>{live.current=false;request.current?.abort();};
+ },[account]);
+ useEffect(()=>{
+  if(!ready||!localReady)return;
+  const c=new AbortController();setError('');
+  void fetch('/api/library/dashboard',{signal:c.signal,credentials:account?'same-origin':'omit',cache:'no-store',
+    headers:{...headers,...(visit.anchor!==undefined?{'X-RMT-Library-Seen':String(visit.anchor??0)}:{})}})
+   .then(async r=>{
+    if(!r.ok)throw Error();
+    const d=await r.json<LibraryDashboardData>();
+    if(d.account!==!!account||!Number.isSafeInteger(d.asOf)||!libraryPreferences(d.preferences)||!Array.isArray(d.changes)||!Array.isArray(d.events))throw Error();
+    if(c.signal.aborted)return;
+    setData(d);setClock(Date.now());
+    if(visit.anchor===undefined)visit.anchor=d.seenAt;
+    if(account&&!saving.current){revision.current=d.revision;setPrefs(d.preferences);}
+   }).catch(()=>{if(!c.signal.aborted)setError('Could not load library activity.');});
+  return ()=>c.abort();
+ },[ready,account,localReady,scope,ids,refresh]);
+ useEffect(()=>{
+  if(!data||visit.marked||!ready)return;
+  visit.marked=true;
+  if(!account){
+   try{localStorage.setItem(guestKey,JSON.stringify({preferences:localDocument().preferences,seenAt:data.asOf}));}catch{/* No persistence mode. */}
+  }else if(data.sync){
+   void fetch('/api/library/dashboard',{method:'PUT',credentials:'same-origin',cache:'no-store',
+    headers:{'Content-Type':'application/json','X-RMT-Account':account},
+    body:JSON.stringify({action:'visit',asOf:data.asOf})}).then(r=>{
+     if(!r.ok&&live.current)setSaveError('The next visit could not be recorded.');
+    }).catch(()=>{if(live.current)setSaveError('The next visit could not be recorded.');});
+  }
+ },[data,ready,account]);
+ useEffect(()=>{
+  if(!data)return;
+  const timer=setInterval(()=>{if(document.visibilityState==='visible')setClock(Date.now());},30_000);
+  return ()=>clearInterval(timer);
+ },[data]);
+ async function save(next:LibraryPreferences){
+  const clean=libraryPreferences(next);
+  if(!clean){setSaveError('Use a unique collection name, up to 36 characters.');return false;}
+  if(saving.current)return false;
+  setSaveError('');
+  if(!account){
+   setPrefs(clean);
+   try{localStorage.setItem(guestKey,JSON.stringify({preferences:clean,seenAt:localDocument().seenAt}));}catch{setSaveError('Changes last for this visit only.');}
+   return true;
+  }
+  if(!data?.sync){setSaveError('Library preferences could not sync.');return false;}
+  const controller=new AbortController();request.current=controller;saving.current=true;setBusy(true);
+  try{
+   const r=await fetch('/api/library/dashboard',{method:'PUT',credentials:'same-origin',cache:'no-store',signal:controller.signal,
+     headers:{'Content-Type':'application/json','X-RMT-Account':account},body:JSON.stringify({action:'preferences',revision:revision.current,preferences:clean})});
+   if(!r.ok){if(live.current)setSaveError(r.status===409?'Library preferences changed on another device. Refresh to continue.':'Library preferences could not sync.');return false;}
+   const next=await r.json<{revision:number;preferences:LibraryPreferences}>();
+   if(!live.current||!libraryPreferences(next.preferences))return false;
+   revision.current=next.revision;setPrefs(next.preferences);return true;
+  }catch{if(live.current)setSaveError('Library preferences could not sync.');return false;}
+  finally{saving.current=false;if(live.current)setBusy(false);}
+ }
+ const chosen=prefs.collections.find(c=>c.id===collection);
+ const pinSet=useMemo(()=>new Set(prefs.pinned),[prefs.pinned]);
+ const selected=searchProjects(projects,{query}).filter(p=>!chosen||chosen.projects.includes(p.id));
+ const order=new Map(projects.map((p,i)=>[p.id,i]));
+ selected.sort((a,b)=>Number(pinSet.has(b.id))-Number(pinSet.has(a.id))||
+   (prefs.sort==='name'?a.name.localeCompare(b.name,language,{sensitivity:'base',numeric:true}):
+     prefs.sort==='recent'?(Date.parse(b.listedAt??'')||0)-(Date.parse(a.listedAt??'')||0):(order.get(a.id)??0)-(order.get(b.id)??0))||a.id.localeCompare(b.id));
+ const now=Math.max(clock,Date.now());
+ const market=data?.market&&data.market.expiresAt>now?data.market:null;
+ const events=data?.events.filter(e=>e.startsAt>=now)??[];
+ const date=(at:number,withTime=false)=>new Intl.DateTimeFormat(language,withTime?{month:'short',day:'numeric',hour:'numeric',minute:'2-digit',timeZoneName:'short'}:{month:'short',day:'numeric'}).format(at);
+ const num=new Intl.NumberFormat(language,{maximumFractionDigits:4});
+ const launchables=[...projects].sort((a,b)=>Number(pinSet.has(b.id))-Number(pinSet.has(a.id))).slice(0,4);
+ function launch(p:Project){
+  return <a className="ld-launch" href={p.launchUrl} target="_blank" rel="noopener noreferrer" onClick={()=>onLaunch(p)} aria-label={t('Launch {project} in a new tab').replace('{project}',p.name)}>{t('Launch')} <ArrowUpRight size={15}/></a>;
+ }
+ async function applyCollection(event:React.FormEvent){
+  event.preventDefault();const title=name.trim();if(!title)return;
+  const id=editing&&chosen?chosen.id:crypto.randomUUID();
+  const collections=editing&&chosen?prefs.collections.map(c=>c.id===id?{...c,name:title}:c):[...prefs.collections,{id,name:title,projects:[]}];
+  if(await save({...prefs,collections})){setCollection(id);setVisible(12);setName('');setEditing(false);}
+ }
+ function pin(id:string){return save({...prefs,pinned:pinSet.has(id)?prefs.pinned.filter(p=>p!==id):[...prefs.pinned,id]});}
+ const locked=busy||!ready||!localReady||!!account&&!data?.sync;
+ return <div className="ld">
+  <header className="ld-hero"><span className="ld-kicker"><Library size={16}/> {t('YOUR PERSONAL LAUNCHPAD')}</span><h1>{t('My library')}</h1>
+   <p>{t('Your projects, ready when you are.')}</p><div className="ld-hero-tools">{status}<button type="button" className="button button-outline" onClick={onPulse}>{t('Saved in RMT Pulse')} <ArrowRight size={15}/></button>{ready&&<button type="button" className="text-link" onClick={()=>setRefresh(v=>v+1)}>{t('Refresh')}</button>}</div>
+  </header>
+  {ready&&<div className="ld-insights">
+   <section className="ld-panel"><h2><Radio size={17}/> {t('What’s new')}</h2>
+    {data&&<small>{data.seenAt===null?t('Recent verified activity · past 7 days'):t('Since your previous visit')+' · '+date(data.seenAt,true)}</small>}
+    {!data?(error?null:<p role="status">{t('Loading library activity…')}</p>):!data?.changes.length?<p>{t('No verified changes in this view.')}</p>:<ul>{data.changes.map(item=><li key={item.id}>
+      <a href={path('/projects/'+encodeURIComponent(item.slug)+(item.update?'#updates':''))} onClick={e=>{const p=projects.find(x=>x.slug===item.slug);if(p)followPublicLink(e,()=>onOpen(p,item.update));}}><strong>{item.name}</strong><small>{item.update?item.title:t('New to RMT')} · <time dateTime={new Date(item.at).toISOString()}>{date(item.at)}</time></small></a>
+     </li>)}</ul>}
+    {data?.moreChanges&&<button type="button" className="text-link" onClick={onPulse}>{t('More in RMT Pulse')}</button>}
+   </section>
+   <section className="ld-panel"><h2><CalendarDays size={17}/> {t('Personal calendar')}</h2>
+    <small>{t('Upcoming events from saved and followed projects')}</small>
+    {events.length?<ul>{events.map(e=><li key={e.id}><a href={path('/events/'+encodeURIComponent(e.id))}><strong>{language==='es'?e.es?.title??e.title:e.title}</strong><small>{e.projectName} · <time dateTime={new Date(e.startsAt).toISOString()}>{date(e.startsAt,true)}</time></small></a></li>)}</ul>:data?<p>{t('No upcoming events observed.')}</p>:null}
+    <a href={path('/calendar')} className="text-link">{t('View calendar')}</a>
+   </section>
+   {market&&market.rows.length>0&&<section className="ld-panel"><h2><TrendingUp size={17}/> {t('Market watch')}</h2>
+    <small>{t('Verified OpenSea sales · 24 hours vs. prior 24 hours')} · {date(market.asOf,true)}</small>
+    <ul>{market.rows.map(r=><li key={r.projectId}><a href={r.sourceUrl} target="_blank" rel="noopener noreferrer"><strong>{r.name}</strong><small>{num.format(r.priorSales)} → {num.format(r.sales)} {t('sales')} · {t('Median sale')} {num.format(r.previousMedianEth)} → {num.format(r.medianEth)} ETH</small></a></li>)}</ul>
+   </section>}
+  </div>}
+  {error&&<p role="alert" className="ld-notice">{t(error)} <button type="button" className="text-link" onClick={()=>setRefresh(v=>v+1)}>{t('Try again')}</button></p>}
+  {ready&&launchables.length>0&&!query.trim()&&<section className="ld-quick"><h2>{t('Quick launch')}</h2><div>{launchables.map(p=><div key={p.id}><a href={path(projectPath(p))} onClick={e=>followPublicLink(e,()=>onOpen(p))}>{pinSet.has(p.id)&&<Pin size={13}/>} {p.name}</a>{launch(p)}</div>)}</div></section>}
+  {ready&&<section className="ld-saved" aria-labelledby="ld-saved">
+   <div className="ld-controls">
+    <h2 id="ld-saved">{t('Saved projects')} <span>{num.format(projects.length)}</span></h2>
+    <div>
+     <label>{t('Collection')} <select aria-label={t('Collection')} value={chosen?.id??''} onChange={e=>{setCollection(e.target.value);setVisible(12);setEditing(false);setName('');}}><option value="">{t('All saved projects')}</option>{prefs.collections.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
+     <label>{t('Sort projects')} <select aria-label={t('Sort projects')} value={prefs.sort} disabled={locked} onChange={e=>void save({...prefs,sort:e.target.value as LibraryPreferences['sort']})}><option value="saved">{t('Recently saved')}</option><option value="name">{t('Name A–Z')}</option><option value="recent">{t('Newest on RMT')}</option></select></label>
+     <label>{t('Project layout')} <select aria-label={t('Project layout')} value={prefs.display} disabled={locked} onChange={e=>void save({...prefs,display:e.target.value as LibraryPreferences['display']})}><option value="cards">{t('Cards')}</option><option value="compact">{t('Compact list')}</option></select></label>
+    </div>
+   </div>
+   <details className="ld-collections"><summary><FolderPlus size={16}/> {t('Manage collections')}</summary>
+    <form onSubmit={applyCollection}><label>{t('Collection name')} <input maxLength={36} value={name} onChange={e=>setName(e.target.value)} required /></label>
+    <button className="button button-outline" disabled={locked||!editing&&prefs.collections.length>=20}>{t(editing?'Save name':'Create collection')}</button>
+    {chosen&&!editing&&<button type="button" className="button button-outline" disabled={locked} onClick={()=>{setEditing(true);setName(chosen.name);}}>{t('Rename collection')}</button>}
+    {editing&&<button type="button" className="text-link" onClick={()=>{setEditing(false);setName('');}}>{t('Cancel')}</button>}
+    </form>{chosen&&<details><summary>{t('Remove this collection')}</summary><p>{t('Projects stay in your library.')}</p><button className="button button-outline" type="button" disabled={locked} onClick={async()=>{if(await save({...prefs,collections:prefs.collections.filter(c=>c.id!==chosen.id)})){setCollection('');setName('');setEditing(false);}}}>{t('Remove collection')}</button></details>}
+   </details>
+   {!!saveError&&<p role="status" className="ld-notice">{t(saveError)} {account&&<button type="button" className="text-link" onClick={()=>{setSaveError('');setRefresh(v=>v+1);}}>{t('Refresh')}</button>}</p>}
+   {!selected.length?<div className="ld-panel"><p>{t(query.trim()?'No matching saved projects.':chosen?'No projects in this collection yet.':'Save a project to start your library.')}</p><button type="button" className="button button-outline" onClick={chosen?()=>setCollection(''):onBrowse}>{t(chosen?'All saved projects':'Browse projects')}</button></div>:<div className="ld-projects" data-layout={prefs.display}>{selected.slice(0,visible).map(p=>{
+    const quote=data?.floors[p.id];const valid=validFloorPoint(quote,now)&&now-quote.observedAt<lastKnownFloorAge?quote:null;
+    const usd=valid&&data?directoryCardUsd(valid,data.usdRate,data.lastUsdRate,now):null;
+    const dollars=valid&&usd?formatFloorUsd(valid.wei,usd.centsPerEth,language):null;
+    const art=p.artwork?.logo?.url??p.logo??p.cover;
+    return <article className="ld-card" key={p.id}>
+     <a className="ld-project-title" href={path(projectPath(p))} onClick={e=>followPublicLink(e,()=>onOpen(p))}>
+      {art?.startsWith('/')&&!art.startsWith('//')?<img src={art} alt="" loading="lazy" decoding="async"/>:<span className="ld-monogram">{p.initials}</span>}
+      <span><strong>{p.name}</strong><small>{t(projectCategoryLabels(p)[0])}</small></span>
+     </a>
+     <button type="button" className="ld-pin" aria-label={t('Pin {project}').replace('{project}',p.name)} aria-pressed={pinSet.has(p.id)} disabled={locked} onClick={()=>void pin(p.id)}><Pin size={16}/></button>
+     {valid&&<span className="ld-floor" title={t('OpenSea floor price')+' · '+date(usd?.asOf??valid.observedAt,true)}>{t((usd?usd.stale:valid.expiresAt<=now)?'Last known floor':'Floor')} · {dollars?(dollars.startsWith('<')?dollars:'≈'+dollars)+' USD':formatFloorEth(valid.wei,language)+' ETH'} <small>· {date(usd?.asOf??valid.observedAt,true)}</small></span>}
+     <div className="ld-card-actions">{launch(p)}<details><summary>{t('Organize')}</summary>
+      {prefs.collections.length?<fieldset disabled={locked}><legend>{t('Add to collections')}</legend>{prefs.collections.map(c=><label key={c.id}><input type="checkbox" checked={c.projects.includes(p.id)} onChange={e=>{const add=e.target.checked;void save({...prefs,collections:prefs.collections.map(v=>v.id!==c.id?v:{...v,projects:add?[...v.projects,p.id]:v.projects.filter(x=>x!==p.id)})});}}/>{c.name}</label>)}</fieldset>:<p>{t('Create a collection first.')}</p>}
+      <button type="button" className="text-link" disabled={!canRemove} onClick={()=>onRemove(p)}>{t('Remove from library')}</button>
+     </details></div>
+    </article>;
+   })}</div>}
+   {selected.length>visible&&<button type="button" className="button button-outline ld-more" onClick={()=>setVisible(v=>v+12)}>{t('Show more projects')}</button>}
+  </section>}
+ </div>;
+}

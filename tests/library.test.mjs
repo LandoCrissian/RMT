@@ -11,7 +11,7 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const routeEnvironment = {};
 globalThis.__RMT_LIBRARY_TEST_ENV__ = routeEnvironment;
 const compiled = await build({
-  stdin: {contents: `export * from './lib/server/library'; export {InputError} from './lib/submission-validation'; export {GET} from './app/api/library/route'; export {PUT,DELETE} from './app/api/library/[projectId]/route'; export {POST} from './app/api/library/import/route';`, resolveDir: root, loader: 'ts'},
+  stdin: {contents: `export * from './lib/server/library'; export {InputError} from './lib/submission-validation'; export {GET} from './app/api/library/route'; export {PUT,DELETE} from './app/api/library/[projectId]/route'; export {POST} from './app/api/library/import/route'; export {GET as dashboardGET,PUT as dashboardPUT} from './app/api/library/dashboard/route'; export * from './lib/server/library-dashboard'; export * from './lib/library-dashboard';`, resolveDir: root, loader: 'ts'},
   absWorkingDir: root, bundle: true, write: false, platform: 'node', format: 'esm', target: 'node24',
   plugins: [{name: 'library-test-runtime', setup(build) {
     build.onResolve({filter: /^cloudflare:workers$/}, () => ({path: 'test-runtime', namespace: 'test-runtime'}));
@@ -201,4 +201,51 @@ test('stale or missing account expectations cannot read, modify, or import into 
   const fresh = await api.GET(request('GET', {userId: 'new-account'}));
   assert.equal(fresh.status, 200);
   assert.deepEqual(await fresh.json(), {projectIds: ['lammbs']});
+});
+
+function dashboardBucket(){
+ const rows=new Map();let revision=0;
+ return {
+  async get(key){const row=rows.get(key);return row?{etag:row.etag,json:async()=>JSON.parse(row.value)}:null;},
+  async put(key,value,options={}){const row=rows.get(key),cond=options.onlyIf;
+   if(cond&&(row?row.etag!==cond.etagMatches:cond.etagDoesNotMatch!=='*'))return null;
+   const etag=String(++revision);rows.set(key,{etag,value});return {etag};
+  }
+ };
+}
+test('dashboard preserves private account preferences across reads, protects revisions and merges visit markers',async t=>{
+ const db=database(t),bucket=dashboardBucket(),now=Date.now();
+ const prefs={...api.defaultLibraryPreferences,pinned:['vamps'],display:'compact',collections:[{id:crypto.randomUUID(),name:'Favorites',projects:['vamps']}]};
+ const put=api.saveLibraryDashboard;
+ const first=await put(bucket,'alice',{action:'preferences',revision:0,preferences:prefs},now);
+ assert.equal(first.revision,1);assert.deepEqual(first.preferences,prefs);
+ await put(bucket,'alice',{action:'visit',asOf:now-100},now);
+ await put(bucket,'alice',{action:'visit',asOf:now-200},now);
+ await assert.rejects(put(bucket,'alice',{action:'preferences',revision:0,preferences:prefs},now),rejection(409));
+ const alice=await api.libraryDashboard(db,bucket,'alice',[],null,now);
+ const bob=await api.libraryDashboard(db,bucket,'bob',[],null,now);
+ assert.deepEqual(alice.preferences,prefs);assert.equal(alice.seenAt,now-100);
+ assert.deepEqual(bob.preferences,api.defaultLibraryPreferences);assert.equal(bob.seenAt,null);
+ assert.equal(api.libraryPreferences({...prefs,collections:[...prefs.collections,{id:crypto.randomUUID(),name:' favorites ',projects:[]}]}),null);
+ await assert.rejects(put(bucket,'alice',{action:'visit',asOf:now+100},now),rejection(400));
+});
+
+test('dashboard scopes cache-only evidence to saved projects, not arbitrary account headers',async t=>{
+ const db=database(t),bucket=dashboardBucket(),now=Date.now();
+ const provider=t.mock.method(globalThis,'fetch',async()=>{throw new Error('Dashboard must not contact providers');});
+ await api.saveLibraryProject(db,'reader','ccff00');
+ const q={wei:'100000000000000000',observedAt:now-1000,expiresAt:now+20_000};
+ await bucket.put('intelligence/directory-floors-v1.json',JSON.stringify({attempt:now,quotes:{ccff00:q,lammbs:q}}));
+ const member=await api.libraryDashboard(db,bucket,'reader',['lammbs'],null,now);
+ const local=await api.libraryDashboard(db,bucket,null,['lammbs'],null,now);
+ assert.deepEqual(Object.keys(member.floors),['ccff00']);
+ assert.deepEqual(Object.keys(local.floors),['lammbs']);
+ assert.equal(provider.mock.callCount(),0);
+ routeEnvironment.DB=db;routeEnvironment.BUCKET=bucket;
+ t.after(()=>{delete routeEnvironment.DB;delete routeEnvironment.BUCKET;});
+ const path='/api/library/dashboard';
+ assert.equal((await api.dashboardPUT(request('PUT',{path,authenticated:false}))).status,401);
+ assert.equal((await api.dashboardGET(request('GET',{path,expectedUserId:'wrong'}))).status,409);
+ const response=await api.dashboardGET(request('GET',{path}));
+ assert.equal(response.status,200);assert.equal(response.headers.get('cache-control'),'no-store');
 });

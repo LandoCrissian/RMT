@@ -14,6 +14,7 @@ const bundle = await build({stdin: {contents: `
   export * from './lib/client/activity'; export {getSeedProjects} from './lib/catalog';
   export {InputError} from './lib/submission-validation';
   export * from './lib/pulse'; export {approvedMarkets} from './lib/market-intelligence';
+  export {libraryDashboard} from './lib/server/library-dashboard';
   export {GET} from './app/api/activity/route';
 `, resolveDir: root, loader: 'ts'}, absWorkingDir: root, bundle: true, write: false,
   platform: 'node', format: 'esm', target: 'node24', plugins: [{name: 'activity-test-runtime', setup(build) {
@@ -382,4 +383,20 @@ test('Pulse shows a calendar event once without discarding unrelated builder ann
  const announcement={...base,id:'2',kind:'announcement'};
  const other={...base,id:'3',kind:'event',project:{name:'LAMMBs'}};
  assert.deepEqual(api.dedupePulseEvents([duplicate,announcement,other],events),[announcement,other]);
+});
+
+test('library reports only reviewed changes after the previous visit and upcoming scoped events',async t=>{
+ const db=database(t);owner(db);
+ update(db,'before-library-visit',{published_at:at-1000});
+ update(db,'visible-library-update',{published_at:at+10});
+ update(db,'hidden-library-update',{status:'pending',published_at:at+20});
+ for(const [id,project_id,status] of [['my-event','vamps','published'],['other-event','lammbs','published'],['not-approved','vamps','pending']]){
+  insert(db,'calendar_events',{id,project_id,type_id:'community',status,revision:1,
+   published:status==='published'?JSON.stringify({title:id,startsAt:at+10_000}):null,draft:'{"title":"private"}',
+   actor:'fixture',created_at:at,updated_at:at,published_at:status==='published'?at:null});
+ }
+ const result=await api.libraryDashboard(db,undefined,null,['vamps'],at,at+1000);
+ assert.deepEqual(result.changes.map(x=>x.id),['update-visible-library-update']);
+ assert.deepEqual(result.events.map(x=>x.id),['my-event']);
+ assert.equal(result.market,null);
 });
