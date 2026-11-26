@@ -17,7 +17,7 @@ export function accountContinuation(value: unknown): AccountContinuation | null 
   if (/^\/projects\/[a-zA-Z0-9][a-zA-Z0-9-]{0,119}(?:#updates)?$/.test(value) || /^\/#project\/[a-zA-Z0-9][a-zA-Z0-9-]{0,119}$/.test(value)) {
     return {href: value, label: 'Continue to your project', context: 'Return to the project you were exploring after sign-in.'};
   }
-  if (/^\/(?:\?studio=(?:projects|claims))?#studio$/.test(value)) {
+  if (/^\/(?:\?studio=(?:add|claims|projects(?:&project=[a-z0-9][a-z0-9-]{0,119})?))?#studio$/.test(value)) {
     return {href: value, label: 'Continue to Builder Studio', context: value.includes('studio=projects') ? 'Your project management workspace is ready after sign-in.' : value.includes('studio=claims') ? 'Return to your ownership claims after sign-in.' : 'Continue your project application in Builder Studio after sign-in.'};
   }
   if(value===miningOwnerPath)return {href:value,label:'Return to Mining Desk owner access',context:'Sign in with the existing RMT owner account to manage the Braiins connection.'};
@@ -46,4 +46,10 @@ export function continuationFromSearch(search: string): AccountContinuation | nu
 export function studioSectionFromSearch(search: string): 'add' | 'projects' | 'claims' {
   const values = new URLSearchParams(search).getAll('studio');
   return values.length === 1 && (values[0] === 'projects' || values[0] === 'claims') ? values[0] : 'add';
+}
+
+export function studioProjectFromSearch(search:string):string|null {
+ if(search.length>512||studioSectionFromSearch(search)!=='projects')return null;
+ const values=new URLSearchParams(search).getAll('project');
+ return values.length===1&&/^[a-z0-9][a-z0-9-]{0,119}$/.test(values[0])?values[0]:null;
 }

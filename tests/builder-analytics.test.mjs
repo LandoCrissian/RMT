@@ -9,6 +9,8 @@ const root=fileURLToPath(new URL('../',import.meta.url)),environment={};
 globalThis.__RMT_BUILDER_ANALYTICS_TEST__=environment;
 const bundle=await build({stdin:{contents:`
   export * from './lib/server/builder-analytics';
+  export * from './lib/server/builder-studio'; export {GET as studioGET} from './app/api/projects/[projectId]/studio/route'; export {GET as ownedGET} from './app/api/projects/owned/route';
+  export {studioProjectFromSearch,accountContinuation} from './lib/account-navigation';
   export {GET} from './app/api/projects/[projectId]/analytics/route';
 `,resolveDir:root,loader:'ts'},absWorkingDir:root,bundle:true,write:false,platform:'node',format:'esm',target:'node24',plugins:[{
   name:'test-env',setup(b){b.onResolve({filter:/^cloudflare:workers$/},()=>({path:'env',namespace:'fake'}));
@@ -100,4 +102,47 @@ test('builder analytics reports current category names once while preserving rec
  db.sql.exec("UPDATE taxonomy_categories SET name='Local culture' WHERE id='culture'");
  const renamed=await api.readBuilderAnalytics(db,'owner','vamps','7',now);
  assert.ok(renamed.categories.includes('Local culture'));assert.equal(renamed.current.views,7);
+});
+
+test('builder desk combines measured engagement, scoped review status and approved calendar events without private payloads',async t=>{
+ const db=dbFor(t);
+ const empty=await api.builderStudioReport(db,'owner','vamps',now);
+ assert.equal(empty.metrics.views7d,null);
+ assert.equal(empty.metrics.coverageDays,0);
+ meta(db,3);event(db,'view','private-anonymous-reader',date(now),'Direct');
+ db.sql.prepare('INSERT INTO saved_projects VALUES(?,?,?)').run('private-saver','vamps',now);
+ db.sql.prepare('INSERT INTO project_follows VALUES(?,?,?)').run('private-follower','vamps',now);
+ const row=db.sql.prepare(`INSERT INTO project_updates(id,project_id,project_name,user_id,ownership_revision,kind,title,body,link_label,link_url,status,review_note,revision,published_at,created_at,updated_at)
+ VALUES(?,'vamps','VAMPS','owner',?,'announcement','Private draft title','Private text','','',?,'Private review details',1,NULL,?,?)`);
+ row.run('my-pending',1,'pending',now,now);row.run('old-owner-revision',2,'draft',now,now);
+ const entry=db.sql.prepare(`INSERT INTO calendar_events(id,project_id,type_id,status,revision,published,draft,actor,created_at,updated_at,published_at)
+ VALUES(?,'vamps','community',?,1,?,'{}','owner',?,?,?)`);
+ entry.run('public-event','published',JSON.stringify({title:'Public community event',startsAt:now+5000}),now,now,now);
+ entry.run('private-draft','draft',null,now,now,null);
+ const report=await api.builderStudioReport(db,'owner','vamps',now);
+ assert.deepEqual(report.metrics,{saves:1,followers:1,views7d:1,coverageDays:4});
+ assert.ok(report.review.some(i=>i.id==='my-pending'&&i.status==='pending'));
+ assert.ok(!report.review.some(i=>i.id==='old-owner-revision'));
+ assert.deepEqual(report.upcoming.map(e=>e.id),['public-event']);
+ assert.doesNotMatch(JSON.stringify(report),/Private text|Private review details|private-(saver|follower|anonymous)/);
+ db.sql.exec("UPDATE project_owners SET status='revoked'");
+ await assert.rejects(api.builderStudioReport(db,'owner','vamps',now),e=>e.status===404);
+});
+
+test('studio and project directory reads are account-bound, require verification and reject guessed projects',async t=>{
+ dbFor(t);
+ const request=(user,account=user)=>new Request('https://rmt.dev/api/project',{headers:user?{
+  'OAI-Authenticated-User-Id':user,'OAI-Authenticated-User-Email':user+'@example.com','X-RMT-Account':account
+ }:{}});
+ const params={params:Promise.resolve({projectId:'vamps'})};
+ assert.equal((await api.studioGET(request(null),params)).status,401);
+ assert.equal((await api.studioGET(request('owner','other'),params)).status,409);
+ assert.equal((await api.studioGET(request('outsider'),params)).status,404);
+ const r=await api.studioGET(request('owner'),params);
+ assert.equal(r.status,200);assert.equal(r.headers.get('cache-control'),'no-store');
+ assert.equal((await api.ownedGET(request('owner','other'))).status,409);
+ assert.equal(api.studioProjectFromSearch('?studio=projects&project=vamps'),'vamps');
+ assert.equal(api.studioProjectFromSearch('?studio=projects&project=vamps&project=lammbs'),null);
+ assert.equal(api.accountContinuation('/es?studio=projects&project=vamps#studio')?.href,'/es?studio=projects&project=vamps#studio');
+ assert.equal(api.accountContinuation('/?studio=projects&project=%2F%2Fevil.example#studio'),null);
 });
