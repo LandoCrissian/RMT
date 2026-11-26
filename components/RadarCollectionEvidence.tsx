@@ -17,7 +17,7 @@ export function RadarCollectionEvidence({row,evidence,es}:{row:FeedCard;evidence
  const t=(en:string,sp:string)=>es?sp:en;
  const website=evidence?.website;
  const x=evidence?.x??row.profile?.officialXProfile;
- const link=(url:string,label:string)=><a href={url} target="_blank" rel="noreferrer">{label} <ArrowUpRight size={13} aria-hidden="true"/></a>;
+ const link=(url:string,label:string)=><a href={url} rel="noreferrer">{label} <ArrowUpRight size={13} aria-hidden="true"/></a>;
  const checked=evidence&&new Date(evidence.checkedAt);
  const date=new Intl.DateTimeFormat(es?'es-US':'en-US',{dateStyle:'medium',timeStyle:'short',timeZone:'UTC'});
  return <section className="radar-evidence" aria-label={t('Collection evidence','Fuentes de la colección')}>

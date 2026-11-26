@@ -5,10 +5,10 @@ import {readFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
 const {outputFiles:[bundle]}=await build({stdin:{
  contents:`export {renderToStaticMarkup} from 'react-dom/server';export {createElement} from 'react';
- export {RadarIntelligence} from './components/RadarIntelligence';export {RadarCollectionEvidence,RadarArtwork} from './components/RadarCollectionEvidence';`,
+ export {RadarIntelligence,RadarProjectTimeline} from './components/RadarIntelligence';export {RadarCollectionEvidence,RadarArtwork} from './components/RadarCollectionEvidence';`,
  resolveDir:process.cwd()},bundle:true,platform:'node',format:'cjs',write:false,jsx:'automatic',define:{'process.env.NODE_ENV':'"production"'}});
 const pkg={exports:{}};new Function('module','exports','require',bundle.text)(pkg,pkg.exports,createRequire(import.meta.url));
-const {createElement,renderToStaticMarkup,RadarIntelligence,RadarCollectionEvidence,RadarArtwork}=pkg.exports;
+const {createElement,renderToStaticMarkup,RadarIntelligence,RadarProjectTimeline,RadarCollectionEvidence,RadarArtwork}=pkg.exports;
 const render=(component,props)=>renderToStaticMarkup(createElement(component,props));
 const at=Date.UTC(2026,10,26,17);
 const events=[
@@ -55,4 +55,17 @@ test('marketplace coverage is reported as pending or partial without implying an
  assert.match(view('pending'),/OpenSea matches have not been confirmed here yet/);
  assert.match(view('partial'),/OpenSea coverage is partial/);
  assert.match(view('pending'),/0 updates/);
+});
+
+test('Radar destinations are native same-tab links, including external evidence and activity',()=>{
+ const collection=render(RadarCollectionEvidence,{row:{...row,market:events[1].href},es:false});
+ const activity=render(RadarIntelligence,{intel,error:false,es:false,scope:{kind:'all'}});
+ const timeline=render(RadarProjectTimeline,{events,es:true});
+ for(const html of [collection,activity,timeline]){
+  assert.match(html,/href="https:\/\/opensea.io\/collection\/second" rel="noreferrer"/);
+  assert.doesNotMatch(html,/target=|window\.open/);
+ }
+ assert.match(timeline,/href="\/es\/projects\/by-the-river#updates"/);
+ const feed=readFileSync('components/MintRadarFeed.tsx','utf8');
+ assert.doesNotMatch(feed,/target="_blank"|window\.open/);
 });

@@ -65,7 +65,7 @@ export function RadarIntelligence({intel,error,es,scope}:{intel:Intelligence|nul
    <p className="radar-intel-note">{t('Recorded matches and published updates. Times in UTC.','Coincidencias registradas y novedades publicadas. Horas en UTC.')}</p>
    <ol>{data.slice(0,limit).map(e=>{
     const external=e.href.startsWith('https://'), url=!external&&es?'/es'+e.href:e.href;
-    return <li key={e.id}><a href={url} {...(external?{target:'_blank',rel:'noreferrer'}:{})}>
+    return <li key={e.id}><a href={url} {...(external?{rel:'noreferrer'}:{})}>
      <span className="radar-intel-event"><strong>{e.title||e.name}</strong><small>{e.title?e.name+' · ':''}{labels[e.kind]}</small></span>
      <time dateTime={new Date(e.at).toISOString()}>{date.format(e.at)}</time><ArrowUpRight size={14} aria-hidden="true"/>
     </a></li>;
@@ -98,7 +98,7 @@ export function RadarProjectTimeline({events,es}:{events:RadarIntelEvent[];es:bo
   <small>{t('Evidence recorded in UTC. Activity is not a launch or eligibility guarantee.','Evidencia registrada en UTC. La actividad no garantiza el lanzamiento ni la elegibilidad.')}</small>
   <ol>{events.map(e=>{
    const external=e.href.startsWith('https://');
-   return <li key={e.id}><a href={external?e.href:(es?'/es':'')+e.href} {...(external?{target:'_blank',rel:'noreferrer'}:{})}>{e.title??labels[e.kind]} <ArrowUpRight size={13} aria-hidden="true"/></a><time dateTime={new Date(e.at).toISOString()}>{date.format(e.at)}</time></li>;
+   return <li key={e.id}><a href={external?e.href:(es?'/es':'')+e.href} {...(external?{rel:'noreferrer'}:{})}>{e.title??labels[e.kind]} <ArrowUpRight size={13} aria-hidden="true"/></a><time dateTime={new Date(e.at).toISOString()}>{date.format(e.at)}</time></li>;
   })}</ol>
  </section>;
 }
