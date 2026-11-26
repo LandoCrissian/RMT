@@ -3,6 +3,7 @@ import {refreshMintRadar} from '@/lib/server/lammb-mint-radar';
 import {refreshDirectoryFloors} from '@/lib/server/directory-floors';
 import {requireMarketCollector} from '@/lib/server/collector-identity';
 import {chainProviders,refreshChainShadow} from '@/lib/server/chain-market';
+import {observeProvisionalDiscovery} from '@/lib/server/nft-discovery-provisional';
 import {advanceDiscovery} from '@/lib/server/nft-discovery';
 import {refreshMarket} from '@/lib/server/market-intelligence';
 import {operationSample,observeOperationsDomains,recordOperation} from '@/lib/server/operations';
@@ -13,6 +14,10 @@ export const dynamic='force-dynamic';
 export function POST(request:Request){return handle(async()=>{
   const run=await requireMarketCollector(request);
   const env=runtime(), at=Date.now(), operation=request.headers.get('x-rmt-market-operation');
+  if(operation==='nft-discovery-provisional'){
+    if(env.RMT_NFT_DISCOVERY_PROVISIONAL!=='1')return json({status:'disabled'});
+    return json(await observeProvisionalDiscovery(env.BUCKET));
+  }
   if(operation==='nft-discovery-shadow'){
     if(env.RMT_NFT_DISCOVERY_SHADOW!=='1')return json({status:'disabled'});
     return json(await advanceDiscovery(env.BUCKET,undefined,at,env.RMT_NFT_DISCOVERY_BACKFILL_FROM));
