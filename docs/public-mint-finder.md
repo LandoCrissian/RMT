@@ -10,4 +10,12 @@ When the separately gated finalized shadow collector runs, it also maintains a b
 
 Two independent live Robinhood RPCs agreed on the three supported drops. The checked price for Guns of the Hood was 0.00003 ETH before gas, maximum 10 per wallet. A public test address had 10 remaining under the checked cap. Wearers was 0.001 ETH and 8BITS HOOD was 0.0001 ETH before gas. All had positive prices. The default batched application reader later reproduced the values at block 123482335. These are dated observations at the source block, not a promise about later conditions.
 
-A local Chrome preview displayed genuine captured on-chain terms and the correct no-verified-free result. The English and Spanish layouts had no horizontal overflow at 320, 375, 390, 430 and 1120 CSS pixels. The isolated worker preview did not complete the live wallet request. The API route's authorization and happy path passed with test doubles, and the actual wallet reader independently completed against live RPC, including its block-hash recheck. A hosted end-to-end smoke check remains part of the rollout. Nothing was deployed.
+A local Chrome preview displayed genuine captured on-chain terms and the correct no-verified-free result. The English and Spanish layouts had no horizontal overflow at 320, 375, 390, 430 and 1120 CSS pixels.
+
+## Wallet smoke check
+
+Build with `npm run build`, then run `node scripts/smoke-public-mint-wallet.mjs` with public Robinhood RPC access. It reads live evidence for a fixed public test address, then uses the actual compiled RMT Worker with an in-memory D1/R2 and network-free replay of those responses. It checks both languages, the wallet POST and its `no-store` header, exact agreement with the live proof, cross-origin rejection, moderation and the no-result outage path. The test never sends a transaction or modifies production.
+
+The native local Worker returned HTTP 503 after its DNS lookups failed for both RPC hosts. Ordinary Node requests reached the same endpoints. The compiled Worker replay returned HTTP 200 and the same on-chain public-cap result at block 123486057. The HTTP result was 10 remaining for the public test address. This was a replay of real chain responses, not a test of hosted network access.
+
+After an approved rollout, load the hosted finder and perform a public test-wallet check through the hosted UI. The result must carry a fresh block and match a public RPC read at that block. If the hosted runtime cannot verify the chain, keep the finder disabled. Production was not changed by these checks.
