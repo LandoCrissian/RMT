@@ -69,3 +69,18 @@ test('curated project lookup uses one scoped visibility check with no unreviewed
  assert.match(queries[0],/visibility<>'public'/);
  assert.deepEqual(projects,[{id:'guns-of-the-hood',slug:'guns-of-the-hood',name:'Reviewed name'}]);
 });
+test('finalized mint and schedule lanes reconcile provisional rows independently',async()=>{
+ const store=bucket();
+ await set(store,[row(known.contract,'mint','a'),row(other.contract,'schedule','b')]);
+ const boundaries={anchor:100,floor:101};
+ const cursor=(lane,n)=>({...boundaries,point:{number:n,hash},segment:'intelligence/nft-discovery-shadow-v1/'+lane+'/'+'f'.repeat(64)+'.json'});
+ await store.put('intelligence/nft-discovery-shadow-v1/state.json',JSON.stringify({
+  version:1,floor:100,split:101,lanes:{mints:cursor('mints',500),phases:cursor('phases',499),backfill:{...cursor('backfill',100),anchor:99,floor:100}},
+ }));
+ const data=await u.mintChainPreview(store,now,async ids=>{
+  assert.deepEqual(ids,[other.projectId]);
+  return [{id:other.projectId,slug:'safe-project',name:'Known'}];
+ });
+ assert.equal(data.events.length,1);
+ assert.equal(data.events[0].kind,'schedule');
+});

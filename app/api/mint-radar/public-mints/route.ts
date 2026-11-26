@@ -3,6 +3,7 @@ import {runtime} from '@/lib/server/runtime';
 import {json} from '@/lib/server/http';
 import {readPublicMintFinder,refreshPublicMintFinder} from '@/lib/server/public-mint-finder';
 import {readRadarSnapshotTime} from '@/lib/server/autonomous-mint-radar';
+import {publicRadarObservations} from '@/lib/server/radar-observability';
 import {recoverStaleRadar} from '@/lib/server/radar-recovery';
 export const dynamic='force-dynamic';
 export async function GET(req:Request){
@@ -13,9 +14,9 @@ export async function GET(req:Request){
   waitUntil(recoverStaleRadar(env.BUCKET,env.DB,now,env.RMT_NFT_DISCOVERY_BACKFILL_FROM).catch(()=>null));
  waitUntil(refreshPublicMintFinder(env.BUCKET,now).catch(()=>null));
  try{
-  const [rows,chainCheckedAt]=await Promise.all([readPublicMintFinder(env.BUCKET,env.DB,now),
-   readRadarSnapshotTime(env.BUCKET,now).catch(()=>null)]);
-  return json({status:'ok',rows,chainCheckedAt});
+  const [rows,chainCheckedAt,discovery]=await Promise.all([readPublicMintFinder(env.BUCKET,env.DB,now),
+   readRadarSnapshotTime(env.BUCKET,now).catch(()=>null),publicRadarObservations(env.BUCKET,now).catch(()=>null)]);
+  return json({status:'ok',rows,chainCheckedAt,discovery});
  }
  catch{return json({status:'unavailable'});}
 }

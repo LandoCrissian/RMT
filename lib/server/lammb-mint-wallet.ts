@@ -1,7 +1,7 @@
 import {publicMintDrops,type PublicMintDrop} from '../public-mint-finder';
 import {keccak_256} from '@noble/hashes/sha3';
 import {bytesToHex,hexToBytes} from '@noble/hashes/utils';
-import {addressWord,chainUnavailable,parseBlock,publicMintChain,safeNumber,tag,vaultChain,wordValue,type VaultRpc} from './lammb-rpc';
+import {addressWord,genesisBalance,chainUnavailable,parseBlock,publicMintChain,safeNumber,tag,vaultChain,wordValue,type VaultRpc} from './lammb-rpc';
 import {originalSuitedApeContract,publicWalletCheck,walletDrops,type HolderCheck,type WalletDrop} from '../lammb-mint-wallet';
 
 const seaDrop='0x00005ea00ac477b1030ce78506496e8c2de24bf5';
@@ -66,4 +66,9 @@ export async function suitedApeHolderRead(wallet:string,chain=vaultChain):Promis
   const raw=await rpc('eth_call',[{to:originalSuitedApeContract,data:'0x70a08231'+addressWord(wallet),gas:'0x493e0'},tag(head.number)]);
   return {kind:'holder-balance',holdings:safeNumber(wordValue(raw)),block:head.number,timestamp:head.timestamp};
  });
+}
+
+// Current holdings are not a mint snapshot, allowlist or holder-gate login.
+export function genesisHolderRead(wallet:string,chain=vaultChain):Promise<HolderCheck>{
+ return chain(async(rpc,head)=>({kind:'holder-balance',holdings:await genesisBalance(rpc,wallet,tag(head.number)),block:head.number,timestamp:head.timestamp}));
 }

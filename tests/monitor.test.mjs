@@ -13,7 +13,7 @@ const compiled = await build({
   absWorkingDir: root, bundle: true, write: false, platform: 'node', format: 'esm', target: 'node24',
   plugins: [{name: 'monitor-test-runtime', setup(build) {
     build.onResolve({filter: /^cloudflare:workers$/}, () => ({path: 'test-runtime', namespace: 'test-runtime'}));
-    build.onLoad({filter: /.*/, namespace: 'test-runtime'}, () => ({contents: 'export const env = globalThis.__RMT_MONITOR_TEST_ENV__;'}));
+    build.onLoad({filter: /.*/, namespace: 'test-runtime'}, () => ({contents: 'export const env = globalThis.__RMT_MONITOR_TEST_ENV__; export function waitUntil(task){void task;}'}));
   }}],
 });
 const api = await import(`data:text/javascript;base64,${Buffer.from(compiled.outputFiles[0].text).toString('base64')}`);

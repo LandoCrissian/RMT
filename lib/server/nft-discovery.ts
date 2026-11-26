@@ -215,6 +215,13 @@ export async function replayDiscovery(store:Pick<Store,'get'>,lane:Lane,page?:{k
  }
  return {rows:rows.sort(byPosition),next:key?{key,through}:null,from:through+1,through:pageEnd};
 }
+export async function discoveryWatermarks(store:Store){
+ const object=await store.get(prefix+'state.json');
+ if(!object)return null;
+ const {lanes}=readState(await object.text());
+ return {phases:lanes.phases.point.number,mints:lanes.mints.point.number};
+}
+
 export async function advanceDiscovery(store:Store|undefined,providers:ChainProvider[]=chainProviders(),now=Date.now(),fromBlock?:string){
  if(!store)return {status:'not-configured' as const};
  const key=prefix+'state.json',current=await store.get(key);

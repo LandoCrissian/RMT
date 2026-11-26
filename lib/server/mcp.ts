@@ -1,3 +1,5 @@
+import {recoverStaleRadar} from './radar-recovery';
+import {refreshMintChainPreview} from './mint-radar-chain-preview';
 import {refreshMarket} from './market-intelligence';
 import {observeMarket} from './lammb-market';
 import {controlRole,capabilitiesForRole} from './control-access';
@@ -82,7 +84,7 @@ function object(input: unknown): Record<string, unknown> | null {
   return input && typeof input === "object" && !Array.isArray(input) ? input as Record<string, unknown> : null;
 }
 
-async function callTool(request: Request, input: unknown) {
+async function callTool(request: Request, input: unknown, background?: (task:Promise<unknown>)=>void) {
   const params = object(input);
   if (!params || typeof params.name !== "string") throw new RpcError(-32602, "Provide a tool name.");
   const definition = toolDefinitions.find(tool => tool.name === params.name);
@@ -95,7 +97,18 @@ async function callTool(request: Request, input: unknown) {
     }
     let result: unknown;
     if (params.name === "rmt_collect_lammb_market") {
-      result={observation:await observeMarket(database(),runtime())};
+      const env=runtime(),db=database();
+      if(background&&env.BUCKET&&env.RMT_NFT_DISCOVERY_BACKUP==='1'&&env.RMT_NFT_DISCOVERY_PUBLIC==='1'&&env.RMT_NFT_DISCOVERY_SHADOW==='1'){
+        const bucket=env.BUCKET;
+        background((async()=>{
+          const access=await controlRole(db,user.userId,env.RMT_ADMIN_USER_IDS);
+          if(access.role!=='owner')return;
+          const now=Date.now();
+          await Promise.allSettled([recoverStaleRadar(bucket,db,now,env.RMT_NFT_DISCOVERY_BACKFILL_FROM,undefined,'scheduled-backup'),
+            ...(env.RMT_NFT_DISCOVERY_PROVISIONAL==='1'?[refreshMintChainPreview(bucket,now)]:[])]);
+        })().catch(()=>null));
+      }
+      result={observation:await observeMarket(db,env)};
     } else if (params.name === "rmt_collect_intelligence") {
       const env=runtime();
       const access=await controlRole(database(),user.userId,env.RMT_ADMIN_USER_IDS);
@@ -121,7 +134,7 @@ async function callTool(request: Request, input: unknown) {
   }
 }
 
-export async function handleMcpRequest(request: Request): Promise<Response> {
+export async function handleMcpRequest(request: Request, background?: (task:Promise<unknown>)=>void): Promise<Response> {
   let id: string | number | null = null;
   try {
     const rpc = await readRpc(request);
@@ -137,7 +150,7 @@ export async function handleMcpRequest(request: Request): Promise<Response> {
         result = {supportedVersions: ["2026-07-28"], capabilities: {tools: {}}, serverInfo: {name: "RMT Review Monitor", version: "0.4.0"}};
         break;
       case "tools/list": result = {tools: toolDefinitions}; break;
-      case "tools/call": result = await callTool(request, rpc.params); break;
+      case "tools/call": result = await callTool(request, rpc.params, background); break;
       default: throw new RpcError(-32601, "Method not found.", 200);
     }
     return json({jsonrpc: "2.0", id, result});

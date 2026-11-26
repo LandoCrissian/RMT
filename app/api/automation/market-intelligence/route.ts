@@ -6,6 +6,9 @@ import {requireMarketCollector} from '@/lib/server/collector-identity';
 import {chainProviders,refreshChainShadow} from '@/lib/server/chain-market';
 import {refreshMintChainPreview} from '@/lib/server/mint-radar-chain-preview';
 import {refreshPublicMintIntake} from '@/lib/server/public-mint-intake';
+import {recordRadarObservation,readRadarObservations} from '@/lib/server/radar-observability';
+import {readOpenSeaRotationHealth} from '@/lib/server/opensea-rotation';
+import {openSeaCooldown} from '@/lib/server/opensea-cooldown';
 import {advanceDiscovery} from '@/lib/server/nft-discovery';
 import {refreshMarket} from '@/lib/server/market-intelligence';
 import {operationSample,observeOperationsDomains,recordOperation} from '@/lib/server/operations';
@@ -16,6 +19,19 @@ export const dynamic='force-dynamic';
 export function POST(request:Request){return handle(async()=>{
   const run=await requireMarketCollector(request);
   const env=runtime(), at=Date.now(), operation=request.headers.get('x-rmt-market-operation');
+  if(operation==='nft-discovery-health'){
+    const bucket=env.BUCKET;
+    if(!bucket)return json({status:'not-configured'});
+    const [history,renewal,cooldownUntil]=await Promise.all([
+      readRadarObservations(bucket),readOpenSeaRotationHealth(bucket,env.RMT_OPENSEA_ROTATION_KEY,at).catch(()=>({state:'unavailable'})),
+      openSeaCooldown(bucket,at)]);
+    const last=history.runs.find(r=>r.source==='github'&&r.enrichment&&!['not-needed','cooldown'].includes(r.enrichment.status));
+    const diagnostic=last?.enrichment?.status==='marketplace-http'&&'code' in last.enrichment&&[401,403].includes(last.enrichment.code??0)
+      ? 'marketplace-rejected-credential' : last?.enrichment?.status??'no-attempt-recorded';
+    return json({status:'ok',history,marketplace:{diagnostic,lastAttemptAt:last?.at??null,
+      bootstrapConfigured:Boolean(env.RMT_OPENSEA_READ_TOKEN),
+      rotationConfigured:/^[0-9a-f]{64}$/i.test(env.RMT_OPENSEA_ROTATION_KEY??''),renewal,cooldownUntil}});
+  }
   if(operation==='nft-discovery-provisional'){
     if(env.RMT_NFT_DISCOVERY_PROVISIONAL!=='1')return json({status:'disabled'});
     return json(env.BUCKET?await refreshMintChainPreview(env.BUCKET,at):{status:'not-configured'});
@@ -34,10 +50,12 @@ export function POST(request:Request){return handle(async()=>{
         const publicRadar=await publishAutonomousMintRadar(env.BUCKET,env.DB,r,at,
           Math.min(result.lanes.phases.through,result.lanes.mints.through),
           env.RMT_OPENSEA_READ_TOKEN,env.RMT_OPENSEA_ROTATION_KEY,result.lanes.phases.through);
+        waitUntil(recordRadarObservation(env.BUCKET,at,'github',result,publicRadar).catch(()=>false));
         return json({...result,publicRadar});
       }
       waitUntil(refreshPublicMintIntake(env.BUCKET,at).catch(()=>null));
     }
+    if(env.BUCKET)waitUntil(recordRadarObservation(env.BUCKET,at,'github',result).catch(()=>false));
     return json(result);
   }
   const kind:OperationKind=operation==='chain-shadow'?'chain':operation==='directory-floors'?'floors':'sales';

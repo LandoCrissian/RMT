@@ -1,3 +1,4 @@
+import {discoveryWatermarks} from './nft-discovery';
 import {observeProvisionalDiscovery,readProvisionalDiscovery} from './nft-discovery-provisional';
 import {chainProviders} from './chain-market';
 import {approvedMarkets} from '../market-intelligence';
@@ -57,10 +58,11 @@ export async function loadChainPreviewProjects(db:D1Database,ids:readonly string
  });
 }
 export async function mintChainPreview(bucket:R2Bucket,now:number,loadProjects:(ids:readonly string[])=>Promise<PreviewProject[]>):Promise<PreviewResponse>{
- const data=await readProvisionalDiscovery(bucket,now);
+ const [data,finalized]=await Promise.all([readProvisionalDiscovery(bucket,now),discoveryWatermarks(bucket)]);
  if(!data)return {status:'unavailable'};
  const ids=new Map<string,PreviewEvent['kind']>();
  for(const row of [...data.rows].reverse()){
+  if(finalized&&row.block<=(row.kind==='schedule'?finalized.phases:finalized.mints))continue;
   const id=pinByContract.get(row.contract);
   if(id&&(row.kind==='schedule'||row.kind==='mint')&&!ids.has(id))ids.set(id,row.kind);
  }

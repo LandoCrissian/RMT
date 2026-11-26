@@ -35,3 +35,5 @@ export function ethPrice(wei:string){
  const s=wei.padStart(19,'0'),fraction=s.slice(-18).replace(/0+$/,'');
  return s.slice(0,-18)+(fraction?'.'+fraction:'');
 }
+
+export const genesisHolderCheck='lammb-genesis-holding';

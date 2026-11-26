@@ -9,7 +9,8 @@ const doubles={
  [wallet]:`import {state} from '@/lib/server/runtime';
  export async function publicMintWalletRead(slug,address){state.calls.push([slug,address]);return {publicStatus:'room',publicRemaining:10,block:500};}
  export async function walletMintRead(slug,address){return {legacy:slug};}
- export async function suitedApeHolderRead(address){return {holdings:1};}`
+ export async function suitedApeHolderRead(address){return {holdings:1};}
+ export async function genesisHolderRead(address){return {kind:"holder-balance",holdings:3,block:500,timestamp:1795700000};}`
 };
 const mock={name:'route-doubles',setup(b){
  b.onResolve({filter:/^@\/lib\/server\/(runtime|lammb-wallet|lammb-mint-wallet)$/},a=>({path:a.path.slice(1),namespace:'doubles'}));
@@ -37,4 +38,11 @@ test('off, hidden, cross-origin and arbitrary address-as-slug inputs never reach
  assert.equal((await invoke(addr)).status,400);
  assert.equal((await invoke('guns-of-the-hood','https://rmtlaunch.fun','0x'+'0'.repeat(40))).status,400);
  assert.equal(state.calls.length,1);
+});
+test('Genesis holder lookup exposes a current balance, never mint eligibility, and respects moderation',async()=>{
+ const slug='lammb-genesis-holding', out=await invoke(slug);
+ assert.equal(out.status,200);
+ assert.deepEqual(await out.json(),{kind:'holder-balance',holdings:3,block:500,timestamp:1795700000});
+ state.hidden=true;assert.equal((await invoke(slug)).status,404);state.hidden=false;
+ state.enabled=false;assert.equal((await invoke(slug)).status,400);state.enabled=true;
 });

@@ -39,3 +39,11 @@ test('traffic recovery never scans a fresh snapshot and atomically bounds repeat
  await u.recoverStaleRadar(bucket,{},now+26*60_000,undefined,collect);
  assert.equal(count,2);
 });
+test('saved calendar exports only future non-conflicting events in one calendar',()=>{
+ const [row]=u.joinRadarCalendar([],[event],false);
+ const exported=u.radarCalendarIcs([row,{...row,id:'second',at:now+7_200_000},{...row,id:'conflict',conflict:true}],now,true);
+ assert.equal(exported.match(/BEGIN:VCALENDAR/g).length,1);
+ assert.equal(exported.match(/BEGIN:VEVENT/g).length,2);
+ assert.match(exported,/Comprueba cambios/);
+ assert.doesNotMatch(exported,/conflict/);
+});
