@@ -3,6 +3,7 @@ import {refreshMintRadar} from '@/lib/server/lammb-mint-radar';
 import {refreshDirectoryFloors} from '@/lib/server/directory-floors';
 import {requireMarketCollector} from '@/lib/server/collector-identity';
 import {chainProviders,refreshChainShadow} from '@/lib/server/chain-market';
+import {advanceDiscovery} from '@/lib/server/nft-discovery';
 import {refreshMarket} from '@/lib/server/market-intelligence';
 import {operationSample,observeOperationsDomains,recordOperation} from '@/lib/server/operations';
 import type {OperationKind} from '@/lib/operations';
@@ -12,6 +13,10 @@ export const dynamic='force-dynamic';
 export function POST(request:Request){return handle(async()=>{
   const run=await requireMarketCollector(request);
   const env=runtime(), at=Date.now(), operation=request.headers.get('x-rmt-market-operation');
+  if(operation==='nft-discovery-shadow'){
+    if(env.RMT_NFT_DISCOVERY_SHADOW!=='1')return json({status:'disabled'});
+    return json(await advanceDiscovery(env.BUCKET,undefined,at,env.RMT_NFT_DISCOVERY_BACKFILL_FROM));
+  }
   const kind:OperationKind=operation==='chain-shadow'?'chain':operation==='directory-floors'?'floors':'sales';
   const record=(result:unknown)=>recordOperation(env.BUCKET,kind,operationSample(kind,result,at,run))
     .catch(()=>console.warn('RMT operations observation could not be stored',kind));

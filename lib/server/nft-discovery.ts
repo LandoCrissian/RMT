@@ -1,0 +1,273 @@
+import {chainProviders,type ChainProvider} from './chain-market';
+import {isAddress,parseBlock,quantity,safeNumber,tag,txPattern} from './lammb-rpc';
+
+export const SEADROP='0x00005ea00ac477b1030ce78506496e8c2de24bf5';
+export const topics={
+ erc721:'0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef',
+ single:'0xc3d58168c5ae7397731d063d5bbf3d657854427343f4c083240f7aacaa2d0f62',
+ batch:'0x4a39dc06d4c0dbc64b70af90fd698a233a518aa5d07e595d983b8c0526c8f7fb',
+ consecutive:'0xdeaa91b6123d068f5821d0fb0678463d1a8a6079fe8af5de3ce5e896dcf9133d',
+ publicDrop:'0x3e30d8e1f739ea4795c481b21c23f905e938b80339305f3508e43c558e5dead3',
+} as const;
+const zero='0x'+'0'.repeat(64), chain='0x1237', chainId=4663;
+const knownNoise=new Set(['0x58daec3116aae6d93017baaea7749052e8a04fa7']);
+const pos=(v:unknown)=>safeNumber(quantity(v));
+const hash=(v:unknown)=>typeof v==='string'&&txPattern.test(v)?v.toLowerCase():null;
+const addr=(v:string)=>/^0x0{24}[a-f0-9]{40}$/.test(v)&&v!==zero?'0x'+v.slice(26):null;
+const word=(v:string)=>BigInt('0x'+v);
+type Filter='phases'|'mints';
+type Lane=Filter|'backfill';
+type Point={number:number;hash:string};
+type Log={id:string;block:number;blockHash:string;tx:string;index:number;contract:string};
+type Schedule={priceWei:string;starts:number;ends:number;walletCap:number;feeBps:number;restrictedFeeRecipient:boolean};
+export type Evidence=Log & ({kind:'schedule';schedule:Schedule|null}|{kind:'mint';standard:'erc721'|'erc1155'|'erc2309';units:string;tokens:[string,string][]});
+const byPosition=(a:Log,b:Log)=>a.block-b.block||a.index-b.index||a.id.localeCompare(b.id);
+function parseBatch(words:string[]):[string,string][]|null {
+ if(words.length<6||word(words[0])!==BigInt(64))return null;
+ const n=word(words[2]);
+ if(n<BigInt(1)||n>BigInt(256)||word(words[1])!==BigInt(96)+BigInt(32)*n||words.length!==4+2*Number(n)||word(words[3+Number(n)])!==n)return null;
+ return words.slice(3,3+Number(n)).flatMap((id,i)=>{
+  const amount=word(words[4+Number(n)+i]);
+  return amount?[[word(id).toString(),amount.toString()]]:[];
+ });
+}
+function decode(raw:unknown,shape:'phases'|'erc721'|'other',from:number,through:number):Evidence|null {
+ if(!raw||typeof raw!=='object')throw Error('invalid log');
+ const l=raw as Record<string,unknown>, tx=hash(l.transactionHash),blockHash=hash(l.blockHash),
+  index=pos(l.logIndex),block=pos(l.blockNumber);
+ if(!tx||!blockHash||block<from||block>through||l.removed!==false&&l.removed!==undefined||!isAddress(l.address)||
+   !Array.isArray(l.topics)||l.topics.length>4||!l.topics.every(v=>hash(v))||
+   typeof l.data!=='string'||!/^0x(?:[\da-f]{2})*$/i.test(l.data))throw Error('invalid log');
+ const t=l.topics.map(v=>v.toLowerCase()) as string[];
+ // Wrong ABI shapes can be emitted by any contract. Quarantine by omitting those
+ // individual events, rather than letting a lookalike stop an entire mint scan.
+ if((l.data.length-2)%64!==0||l.data.length>2+516*64){
+  if(shape==='phases')throw Error('invalid schedule data');
+  return null;
+ }
+ const w=l.data.slice(2).toLowerCase().match(/.{64}/g)??[];
+ const contract=l.address.toLowerCase(), base={id:[blockHash,tx,index].join(':'),tx,blockHash,block,index,contract};
+ if(shape==='phases'){
+  const collection=t[1]&&addr(t[1]);
+  if(contract!==SEADROP||t[0]!==topics.publicDrop||t.length!==2||!collection||w.length!==6)throw Error('invalid schedule log');
+  const [price,start,end,cap,fee,restricted]=w.map(word);
+  if(price>=BigInt(2)**BigInt(80)||start>=BigInt(2)**BigInt(48)||end>=BigInt(2)**BigInt(48)||cap>BigInt(65535)||fee>BigInt(10000)||restricted>BigInt(1))throw Error('invalid schedule words');
+  return { ...base, contract:collection, kind:'schedule',schedule:end>start&&cap>BigInt(0)?{
+    priceWei:price.toString(),starts:Number(start),ends:Number(end),walletCap:Number(cap),feeBps:Number(fee),restrictedFeeRecipient:restricted===BigInt(1),
+   }:null};
+ }
+ if(shape==='erc721'){
+  if(t[0]!==topics.erc721||t[1]!==zero)throw Error('unexpected signature');
+  // ERC-20 emits the same signature, but its value is not indexed.
+  if(t.length!==4||w.length||!addr(t[2])||knownNoise.has(contract))return null;
+  return {...base,kind:'mint',standard:'erc721',units:'1',tokens:[[BigInt(t[3]).toString(),'1']]};
+ }
+ if(t[2]!==zero||![topics.single,topics.batch,topics.consecutive].some(sig=>sig===t[0]))throw Error('unexpected signature');
+ if(t.length!==4||!addr(t[3])||knownNoise.has(contract))return null;
+ if(t[0]===topics.consecutive){
+  if(w.length!==1||word(w[0])<BigInt(t[1]))return null;
+  return {...base,kind:'mint',standard:'erc2309',units:(word(w[0])-BigInt(t[1])+BigInt(1)).toString(),tokens:[[BigInt(t[1]).toString(),word(w[0]).toString()]]};
+ }
+ const tokens:[string,string][]|null=t[0]===topics.single?
+   w.length===2&&word(w[1])>BigInt(0)?[[word(w[0]).toString(),word(w[1]).toString()]]:null:parseBatch(w);
+ if(!tokens?.length)return null;
+ return {...base,kind:'mint',standard:'erc1155',units:tokens.reduce((sum,item)=>sum+BigInt(item[1]),BigInt(0)).toString(),tokens};
+}
+const filters={
+ phases:{address:SEADROP,topics:[topics.publicDrop]},
+ erc721:{topics:[topics.erc721,zero,null,null]},
+ other:{topics:[[topics.single,topics.batch,topics.consecutive],null,zero,null]},
+};
+export async function scanDiscovery(provider:ChainProvider,filter:Filter|'all',from:number,through:number) {
+ const keys=filter==='all'?['phases','erc721','other'] as const:filter==='mints'?['erc721','other'] as const:['phases'] as const;
+ const batches=await Promise.all(keys.map(async key=>{
+  const result=await provider.rpc('eth_getLogs',[{...filters[key],fromBlock:tag(from),toBlock:tag(through)}]);
+  if(!Array.isArray(result)||result.length>=1000)throw Error('uncertain log coverage');
+  return result.flatMap(raw=>{const row=decode(raw,key,from,through);return row?[row]:[];});
+ }));
+ const logs=new Map<string,Evidence>(), seenBlocks=new Map<number,string>();
+ for(const row of batches.flat()){
+  const prior=logs.get(row.block+':'+row.index), h=seenBlocks.get(row.block);
+  if(h&&h!==row.blockHash||prior&&JSON.stringify(prior)!==JSON.stringify(row))throw Error('conflicting evidence');
+  logs.set(row.block+':'+row.index,row);
+  seenBlocks.set(row.block,row.blockHash);
+ }
+ return [...logs.values()].sort(byPosition);
+}
+export function discoveryCandidates(rows:Evidence[]) {
+ const candidates=new Map<string,{key:string;contract:string;firstMint?:Evidence&{kind:'mint'};schedule?:Evidence&{kind:'schedule'};status:'unverified'}>();
+ for(const row of [...rows].sort(byPosition)){
+  const key=chainId+':'+row.contract;
+  const entry=candidates.get(key)??{key,contract:row.contract,status:'unverified' as const};
+  if(row.kind==='mint')entry.firstMint??=row;
+  else entry.schedule=row;
+  candidates.set(key,entry);
+ }
+ return [...candidates.values()];
+}
+
+const prefix='intelligence/nft-discovery-shadow-v1/';
+const historicalBlocks=65_536, initialLiveBlocks=768, maxSegmentBytes=2_000_000;
+type Cursor={anchor:number;floor:number;point:Point;segment:string|null};
+type State={version:1;floor:number;split:number;lanes:Record<Lane,Cursor>};
+type Segment={version:1;lane:Lane;from:number;to:Point;prior:string|null;rows:Evidence[]};
+type Store={
+ get(key:string):Promise<{etag:string;text():Promise<string>}|null>;
+ put(key:string,value:string,options:{onlyIf:{etagMatches?:string;etagDoesNotMatch?:string}}):Promise<unknown>;
+};
+const lanes=['phases','mints','backfill'] as const;
+class Divergence extends Error{}
+async function blockAt(p:ChainProvider,n:number){
+ const block=parseBlock(await p.rpc('eth_getBlockByNumber',[tag(n),false]));
+ if(block.number!==n)throw Error('wrong block');
+ return block;
+}
+async function head(p:ChainProvider){
+ const [id,tip]=await Promise.all([p.rpc('eth_chainId',[]),p.rpc('eth_getBlockByNumber',['finalized',false])]);
+ if(id!==chain)throw Error('wrong chain');
+ return parseBlock(tip);
+}
+async function initialState(providers:ChainProvider[],now:number,historicalFloor:number|null):Promise<State|null>{
+ for(const p of providers){
+  try{
+   const tip=await head(p);
+   if(tip.number<initialLiveBlocks+2||tip.timestamp>now/1000+60||tip.timestamp<now/1000-1800)continue;
+   const split=tip.number-initialLiveBlocks+1, floor=historicalFloor??Math.max(1,split-historicalBlocks);
+   if(floor<1||floor>=split||split-floor>1_000_000)continue;
+   const [live,past]=await Promise.all([blockAt(p,split-1),blockAt(p,floor-1)]);
+   return {version:1,floor,split,lanes:{
+    phases:{anchor:live.number,floor:split,point:live,segment:null},
+    mints:{anchor:live.number,floor:split,point:live,segment:null},
+    backfill:{anchor:past.number,floor,point:past,segment:null},
+   }};
+  }catch{/* try the next provider without writing state */}
+ }
+ return null;
+}
+function readState(text:string):State {
+ const s=JSON.parse(text) as State;
+ if(s.version!==1||!Number.isSafeInteger(s.split)||!Number.isSafeInteger(s.floor)||s.floor<1||s.split<s.floor||
+  !lanes.every(lane=>{
+   const cursor=s.lanes?.[lane],floor=lane==='backfill'?s.floor:s.split;
+   return cursor&&cursor.floor===floor&&cursor.anchor===floor-1&&Number.isSafeInteger(cursor.point?.number)&&
+    cursor.point.number>=cursor.anchor&&hash(cursor.point.hash)&&
+    (lane!=='backfill'||cursor.point.number<s.split)&&
+    (cursor.segment===null?cursor.point.number===cursor.anchor:
+      typeof cursor.segment==='string'&&cursor.segment.startsWith(prefix+lane+'/')&&/^([a-f0-9]{64})\.json$/.test(cursor.segment.split('/').at(-1)??''));
+  }))throw Error('invalid discovery state');
+ return s;
+}
+async function prepare(p:ChainProvider,lane:Lane,cursor:Cursor,split:number,tip:Point) {
+ const prior=await blockAt(p,cursor.point.number);
+ if(prior.hash!==cursor.point.hash)throw new Divergence();
+ const from=prior.number+1,stop=lane==='backfill'?Math.min(tip.number,split-1):tip.number;
+ if(from>stop)return null;
+ const initial=8192;
+ const widths=[...new Set([initial,4096,1024,256,1].map(n=>Math.min(n,p.logCap,stop-from+1)))];
+ for(const width of widths){
+  if(!Number.isSafeInteger(width)||width<1)throw Error('invalid provider range');
+  const to=from+width-1;
+  try{
+   const [rows,end]=await Promise.all([scanDiscovery(p,lane==='backfill'?'all':lane,from,to),blockAt(p,to)]);
+   if(rows.some(row=>row.block===to&&row.blockHash!==end.hash))throw new Divergence();
+   // Recheck the range seam after fetching logs. No inferred movement on a provider error.
+   if((await blockAt(p,prior.number)).hash!==prior.hash)throw new Divergence();
+   const segment:Segment={version:1,lane,from,to:{number:end.number,hash:end.hash},prior:cursor.segment,rows};
+   return segment;
+  }catch(e){if(e instanceof Divergence)throw e;}
+ }
+ throw Error('provider range unavailable');
+}
+async function contentDigest(body:string){
+ const bytes=new TextEncoder().encode(body);
+ if(bytes.length>maxSegmentBytes)throw Error('segment exceeds storage budget');
+ return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('');
+}
+async function storeSegment(store:Store,segment:Segment){
+ const body=JSON.stringify(segment),key=prefix+segment.lane+'/'+await contentDigest(body)+'.json';
+ const written=await store.put(key,body,{onlyIf:{etagDoesNotMatch:'*'}});
+ if(!written&&(await (await store.get(key))?.text())!==body)throw Error('segment unavailable');
+ return key;
+}
+// Internal replay only. Pass the response cursor back to fetch the next bounded page.
+export async function replayDiscovery(store:Pick<Store,'get'>,lane:Lane,page?:{key:string;through:number;hash?:string}){
+ const stateObject=await store.get(prefix+'state.json');
+ if(!stateObject)return {rows:[] as Evidence[],next:null};
+ const cursor=readState(await stateObject.text()).lanes[lane];
+ let key=page?page.key:cursor.segment, through=page?.through??cursor.point.number, expectedHash=page?page.hash:cursor.point.hash;
+ const rows:Evidence[]=[];
+ for(let steps=0;key&&steps<4;steps++){
+  const name=key.split('/').at(-1);
+  if(!name||!/^[a-f0-9]{64}\.json$/.test(name)||key!==prefix+lane+'/'+name)throw Error('invalid replay path');
+  const body=await (await store.get(key))?.text();
+  if(!body||await contentDigest(body)+'.json'!==name)throw Error('missing or changed evidence');
+  const segment=JSON.parse(body) as Segment;
+  if(segment.version!==1||segment.lane!==lane||segment.to.number!==through||
+   expectedHash&&segment.to.hash!==expectedHash||!Number.isSafeInteger(segment.from)||segment.from<cursor.floor||
+   segment.from>through||!Array.isArray(segment.rows)||segment.rows.some(row=>row.block<segment.from||row.block>through)||
+   (segment.from===cursor.floor?segment.prior!==null:typeof segment.prior!=='string'))throw Error('invalid evidence chain');
+  rows.push(...segment.rows);
+  through=segment.from-1;
+  expectedHash=undefined;
+  key=segment.prior;
+ }
+ return {rows:rows.sort(byPosition),next:key?{key,through}:null};
+}
+export async function advanceDiscovery(store:Store|undefined,providers:ChainProvider[]=chainProviders(),now=Date.now(),fromBlock?:string){
+ if(!store)return {status:'not-configured' as const};
+ const key=prefix+'state.json',current=await store.get(key);
+ const historicalFloor=fromBlock===undefined?null:/^[1-9][0-9]{0,14}$/.test(fromBlock)?Number(fromBlock):NaN;
+ if(Number.isNaN(historicalFloor))return {status:'invalid-backfill-floor' as const};
+ const previous=current?readState(await current.text()):await initialState(providers,now,historicalFloor);
+ if(current&&previous&&historicalFloor!==null&&previous.floor!==historicalFloor)return {status:'backfill-floor-locked' as const};
+ if(!previous)return {status:'unavailable' as const};
+ const next=structuredClone(previous);
+ const stats:Partial<Record<Lane,{through:number;observations:number;status:'advanced'|'caught-up'|'unavailable';remaining:number|null}>>={};
+ // Share identity verification and head lookups across lanes, but keep their checkpoints independent.
+ const heads=new Map<ChainProvider,Promise<ReturnType<typeof parseBlock>>>();
+ const collected=await Promise.all(lanes.map(async lane=>{
+  const cursor=previous.lanes[lane];
+  for(const p of providers){
+   try{
+    if(!heads.has(p))heads.set(p,head(p));
+    const tip=await heads.get(p)!;
+    if(tip.number<cursor.point.number||tip.timestamp<now/1000-1800||tip.timestamp>now/1000+60)continue;
+    const segment=await prepare(p,lane,cursor,previous.split,tip);
+    // After a successful first slice, use a little more of the budget on the live mint lane.
+    // Failing to fetch this second slice does not consume the unscanned interval.
+    if(lane==='mints'&&segment&&segment.to.number<tip.number&&p.logCap>=4096){
+     try{
+      const next=await prepare(p,lane,{...cursor,point:segment.to},previous.split,tip);
+      if(next&&segment.rows.length+next.rows.length<1500){
+       segment.to=next.to;
+       segment.rows.push(...next.rows);
+      }
+     }catch(e){if(e instanceof Divergence)throw e;}
+    }
+    return {lane,segment,diverged:false,available:true,finalized:tip.number};
+   }catch(e){
+    if(e instanceof Divergence)return {lane,segment:null,diverged:true,available:false};
+   }
+  }
+  return {lane,segment:null,diverged:false,available:false};
+ }));
+ // A contradictory finalized hash blocks all writes so an operator can investigate.
+ if(collected.some(x=>x.diverged))return {status:'checkpoint-mismatch' as const};
+ let advanced=0;
+ for(const {lane,segment,available,finalized} of collected){
+  if(segment){
+   const path=await storeSegment(store,segment);
+   next.lanes[lane]={...previous.lanes[lane],point:segment.to,segment:path};
+   advanced++;
+  }
+  stats[lane]={through:next.lanes[lane].point.number,observations:segment?.rows.length??0,
+    status:segment?'advanced':available?'caught-up':'unavailable',remaining:typeof finalized==='number'?
+      Math.max(0,(lane==='backfill'?previous.split-1:finalized)-next.lanes[lane].point.number):null};
+ }
+ if(advanced){
+  const saved=await store.put(key,JSON.stringify(next),{onlyIf:current?{etagMatches:current.etag}:{etagDoesNotMatch:'*'}});
+  if(!saved)return {status:'concurrent' as const};
+ }
+ return {status:advanced?'observed' as const:collected.every(x=>x.available)?'recent' as const:'unavailable' as const,
+   floor:previous.floor,split:previous.split,lanes:stats};
+}

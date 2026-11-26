@@ -28,3 +28,7 @@ jobs:
       - name: Advance chain shadow only
         if: github.event.schedule == '2,32,47 * * * *'
         run: node scripts/refresh-market-intelligence.mjs --chain-shadow
+      - name: Observe NFT discovery in isolation
+        if: ${{ !cancelled() && vars.RMT_NFT_DISCOVERY_SHADOW == '1' }}
+        continue-on-error: true
+        run: node scripts/refresh-market-intelligence.mjs --nft-discovery-shadow
