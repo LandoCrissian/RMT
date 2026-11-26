@@ -70,7 +70,7 @@ export async function listingEligibility(db:D1Database,project:Project,projects:
   return final.meta.changes===1?result:manualEligibility('The project listing changed during assessment.');
 }
 export async function projectAssessment(db:D1Database,id:string,fresh=false){
-  const {projects}=await catalog(db);
+  const {projects}=await catalog(db,{includeRadar:true});
   const project=projects.find(p=>p.id===id);
   if(!project)throw new InputError('This project was not found.',404);
   return {project,eligibility:await listingEligibility(db,project,projects,fresh)};

@@ -1,3 +1,4 @@
+import {isRadarProjectId,storefrontReady} from '@/lib/storefront-readiness';
 import {communitySlug} from '../project-permalinks';
 import {checkActiveSelection,readTaxonomy,activeCuratedClassification} from './taxonomy';
 import {applyReviewedCommunityArtwork} from '@/lib/reviewed-community-artwork';
@@ -198,12 +199,20 @@ async function buildCatalog(db:D1Database,includeHidden=false) {
   return{projects,categories:taxonomy.categories,counts:{curated:projects.filter(p=>p.source==='curated').length,community:projects.filter(p=>p.source==='community').length},
     controls:controls.results,submissions:rows.results,overrides:overrides.results};
 }
-export async function catalog(db:D1Database){const {projects,counts,categories}=await buildCatalog(db);return{projects,counts,categories};}
+export async function catalog(db:D1Database,options:{includeRadar?:boolean;radarReference?:string}={}){
+  const {projects,categories}=await buildCatalog(db);
+  const storefront=projects.filter(storefrontReady);
+  const reference=options.radarReference;
+  const linked=reference&&isRadarProjectId(reference)?projects.find(p=>p.id===reference):undefined;
+  return {projects:options.includeRadar?projects:linked&&!storefront.includes(linked)?[...storefront,linked]:storefront,
+    counts:{curated:storefront.filter(p=>p.source==='curated').length,community:storefront.filter(p=>p.source==='community').length},
+    categories};
+}
 /** Private administrative projection; never return its supporting records publicly. */
 export async function administrativeCatalog(db:D1Database){return buildCatalog(db,true);}
 
 export async function findPublicProject(db:D1Database, projectId:string):Promise<Project> {
-  const project = (await catalog(db)).projects.find(value=>value.id===projectId);
+  const project = (await catalog(db,{radarReference:projectId})).projects.find(value=>value.id===projectId);
   if (!project) throw new InputError('This project was not found.',404);
   return project;
 }

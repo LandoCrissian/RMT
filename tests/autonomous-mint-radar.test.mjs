@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFile,readdir} from 'node:fs/promises';
 import {DatabaseSync} from 'node:sqlite';
 import {build} from 'esbuild';
-const {outputFiles}=await build({stdin:{contents:"export * from './lib/server/autonomous-mint-radar';export * from './lib/server/chain-project-screen';export {scanDiscovery} from './lib/server/nft-discovery';export {sortMintIntake} from './lib/server/public-mint-intake';",resolveDir:process.cwd()},bundle:true,platform:'node',format:'esm',write:false});
+const {outputFiles}=await build({stdin:{contents:"export * from './lib/server/autonomous-mint-radar';export * from './lib/server/chain-project-screen';export {scanDiscovery} from './lib/server/nft-discovery';export {sortMintIntake} from './lib/server/public-mint-intake';export {catalog,administrativeCatalog} from './lib/server/repository';export {projectShowcase} from './lib/server/project-showcase';export {homepageRecentProjects} from './lib/project-discovery';",resolveDir:process.cwd()},bundle:true,platform:'node',format:'esm',write:false});
 const u=await import('data:text/javascript;base64,'+Buffer.from(outputFiles[0].text).toString('base64'));
 const fixture=JSON.parse(await readFile(new URL('./fixtures/robinhood-goth-discovery.json',import.meta.url)));
 const source={rpc:async()=>fixture.schedules};
@@ -62,8 +62,27 @@ test('chain-first inserts yield public IDs despite taxonomy triggers and keep mo
   assert.deepEqual(await u.populateUnclaimed(db,[drop],now),rows);
   const bucket={get:async()=>({json:async()=>({at:now,rows})})};
   assert.equal((await u.readAutonomousMintDrops(bucket,db,now)).length,1);
+  assert.ok(!(await u.catalog(db)).projects.some(p=>p.id===id),'chain identity alone does not publish to the storefront');
+  assert.ok((await u.administrativeCatalog(db)).projects.some(p=>p.id===id),'moderation remains available');
+  assert.equal((await u.projectShowcase(db,id)).project.id,id,'old Radar links still work');
+  assert.ok(!u.homepageRecentProjects((await u.projectShowcase(db,id)).projects,now).some(p=>p.id===id));
+  const asset='fe000000-0000-4000-b000-00000000000f';
+  const edit={summary:'Screened Cypress is a collection of generative forest scenes released by the Cypress team.',
+    stage:'live',category:'Community',website:'https://cypress.example.org/',launchUrl:'https://cypress.example.org/',xProfile:'',links:[]};
+  sql.prepare("UPDATE project_controls SET payload_json=? WHERE project_id=?").run(JSON.stringify(edit),id);
+  assert.ok(!(await u.catalog(db)).projects.some(p=>p.id===id),'reviewed text and website without artwork are insufficient');
+  sql.prepare(`INSERT INTO control_project_artwork (id,project_id,uploader_id,object_key,kind,mime,width,height,byte_size,digest,status,created_at)
+    VALUES(?,?,'fixture','fixture-art','logo','image/png',640,640,1024,?,'ready',?)`).run(asset,id,'a'.repeat(64),now);
+  sql.prepare("UPDATE project_controls SET artwork_override=1,logo_asset_id=? WHERE project_id=?").run(asset,id);
+  const released=(await u.catalog(db)).projects.find(p=>p.id===id);
+  assert.equal(released?.artwork.logo.id,asset);
+  assert.equal(released.listedAt,new Date(now).toISOString(),'promotion does not rewrite first-listing history');
+  assert.ok(u.homepageRecentProjects([released],now).length===1);
+  assert.deepEqual(u.homepageRecentProjects([released],now+48*3600000),[]);
+
   sql.prepare("UPDATE project_controls SET visibility='hidden' WHERE project_id=?").run(id);
   await u.populateUnclaimed(db,[drop],now);
   assert.equal((await u.readAutonomousMintDrops(bucket,db,now)).length,0);
+  assert.equal(await u.projectShowcase(db,id),null,'moderated records are unavailable even as direct Radar links');
  }finally{sql.close();}
 });

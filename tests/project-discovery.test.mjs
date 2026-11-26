@@ -138,3 +138,10 @@ test('peak launch windows retain all eligible additions in order, even beyond a 
  const batch=Array.from({length:65},(_,i)=>makeProject('peak-'+i,{listedAt:new Date(now-i*60_000).toISOString()}));
  assert.deepEqual(ids(homepageRecentProjects([...batch].reverse(),now)),ids(batch));
 });
+
+test('an unready Radar reference cannot become a homepage slide through a direct-link refresh',()=>{
+ const now=Date.parse('2026-11-26T16:00:00Z'), listedAt=new Date(now-60_000).toISOString();
+ const direct=makeProject('chain-4663-'+'1'.repeat(40),{listedAt,cover:'community',contentOrigin:'admin'});
+ const manual=makeProject('manual-project',{listedAt});
+ assert.deepEqual(ids(homepageRecentProjects([direct,manual],now)),[manual.id]);
+});

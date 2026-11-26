@@ -24,7 +24,7 @@ export async function ownProjectEdits(db:D1Database,userId:string){
 }
 export async function ownedProjects(db:D1Database,userId:string){
   const [directory,owners,overrides,edits,controls]=await Promise.all([
-    catalog(db),db.prepare("SELECT * FROM project_owners WHERE user_id=? AND status='active'").bind(userId).all<OwnerRow>(),
+    catalog(db,{includeRadar:true}),db.prepare("SELECT * FROM project_owners WHERE user_id=? AND status='active'").bind(userId).all<OwnerRow>(),
     db.prepare("SELECT p.project_id,p.revision,p.payload_json FROM project_overrides p JOIN project_edits e ON e.id=p.edit_id AND e.status='approved'").all<{project_id:string;revision:number;payload_json:string}>(),ownProjectEdits(db,userId),
     db.prepare('SELECT project_id,artwork_override FROM project_controls').all<{project_id:string;artwork_override:number}>(),
   ]);

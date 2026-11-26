@@ -59,7 +59,8 @@ import './platform.css';
 import './project-art-direction.css';
 import './mobile-refinement.css';
 import DiscoveryWidgets, {useDiscoveryWidgetOrder} from './DiscoveryWidgets';
-import RecentProjectShelf from './RecentProjectShelf';
+import DiscoveryCarousel from './DiscoveryCarousel';
+import {radarReferenceFromLocation,storefrontReady} from '@/lib/storefront-readiness';
 import {parseDensity,directoryPageSize,pageForItem,type DirectoryDensity} from '@/lib/mobile-discovery';
 
 function WorkspaceLoading() {
@@ -294,7 +295,8 @@ function HubContent({ initialNow,publishedEvents,marketEnabled,initialProjectId,
     if(!replacePending&&(catalogRequest.current||Date.now()-catalogFetchedAt.current<30_000))return;
     if(replacePending)setCatalogLoaded(false);
     catalogRequest.current?.abort();const controller=new AbortController();catalogRequest.current=controller;
-    try{const response=await fetch('/api/catalog',{cache:'no-store',credentials:'same-origin',signal:controller.signal});if(!response.ok)throw new Error();const data=await response.json() as {projects?:Project[];categories?:TaxonomyCategory[]};if(!Array.isArray(data.projects))throw new Error();if(!controller.signal.aborted){setProjects(data.projects);setCatalogCategories(data.categories ?? legacyCategories);setCatalogError(false);catalogFetchedAt.current=Date.now();}}catch{if(!controller.signal.aborted){setCatalogError(true);}}finally{if(catalogRequest.current===controller){catalogRequest.current=null;if(!controller.signal.aborted)setCatalogLoaded(true);}}
+    try{const reference=radarReferenceFromLocation(location.pathname,location.hash,location.search);
+    const response=await fetch(reference?'/api/catalog?reference='+encodeURIComponent(reference):'/api/catalog',{cache:'no-store',credentials:'same-origin',signal:controller.signal});if(!response.ok)throw new Error();const data=await response.json() as {projects?:Project[];categories?:TaxonomyCategory[]};if(!Array.isArray(data.projects))throw new Error();if(!controller.signal.aborted){setProjects(data.projects);setCatalogCategories(data.categories ?? legacyCategories);setCatalogError(false);catalogFetchedAt.current=Date.now();}}catch{if(!controller.signal.aborted){setCatalogError(true);}}finally{if(catalogRequest.current===controller){catalogRequest.current=null;if(!controller.signal.aborted)setCatalogLoaded(true);}}
   }
 
   useEffect(() => {
@@ -574,7 +576,8 @@ function HubContent({ initialNow,publishedEvents,marketEnabled,initialProjectId,
   const DirectoryHeading = hasSearch ? 'h1' : 'h2';
   const directoryKey = [section, activeCategories.join(','), normalizeProjectQuery(query), directorySort].join('|');
   const pageSize=directoryPageSize(density,directoryView);
-  const page = useMemo(()=>discoverProjects(projects, { query, categories: activeCategories, savedIds: section === 'library' ? saved : undefined, sort: directorySort, page: directoryPaging.key === directoryKey ? directoryPaging.page : 1,pageSize }),[projects,query,directoryKey,directorySort,directoryPaging,pageSize,section==='library'?saved:null]);
+  const storefront = useMemo(()=>projects.filter(storefrontReady),[projects]);
+  const page = useMemo(()=>discoverProjects(storefront, { query, categories: activeCategories, savedIds: section === 'library' ? saved : undefined, sort: directorySort, page: directoryPaging.key === directoryKey ? directoryPaging.page : 1,pageSize }),[storefront,query,directoryKey,directorySort,directoryPaging,pageSize,section==='library'?saved:null]);
   const [arrivalClock,setArrivalClock] = useState(initialNow??0);
   useEffect(()=>{
     const clock=()=>setArrivalClock(Date.now());
@@ -582,17 +585,17 @@ function HubContent({ initialNow,publishedEvents,marketEnabled,initialProjectId,
     window.addEventListener('focus',clock);
     return()=>{clearInterval(interval);window.removeEventListener('focus',clock);};
   },[]);
-  const latest = homepageRecentProjects(projects,arrivalClock);
+  const latest = homepageRecentProjects(storefront,arrivalClock);
   const isSearchScoped = section === 'library' || activeCategories.length > 0;
   const searchScope = section === 'library' ? (scopeNames ? scopeNames + ' in your library' : 'your library') : scopeNames || 'all projects';
-  const matchesOutsideScope = hasSearch && isSearchScoped ? searchProjects(projects, { query }).length - page.total : 0;
+  const matchesOutsideScope = hasSearch && isSearchScoped ? searchProjects(storefront, { query }).length - page.total : 0;
   const isDirectory = !['studio', 'review', 'claim', 'account', 'activity', 'profile', 'member', 'control'].includes(section);
   useEffect(()=>{
     if(!isDirectory)return;
     const timer=window.setInterval(()=>{if(document.visibilityState==='visible')void refreshCatalog();},60_000);
     return()=>window.clearInterval(timer);
   },[isDirectory]);
-  const featuredProjects = orderedSpotlights(projects);
+  const featuredProjects = orderedSpotlights(storefront);
   const discoveryLanding=section==='discover'&&!hasSearch&&!activeCategories.length;
   const discoveryWidgets=useDiscoveryWidgetOrder();
   const publicPaused=maintenance&&!['account','control'].includes(section);
@@ -642,7 +645,7 @@ function HubContent({ initialNow,publishedEvents,marketEnabled,initialProjectId,
   const personalProjects=personalCategories.size?projects.filter(p=>!saved.includes(p.id)&&categoryOverlap(p)>0).sort((a,b)=>categoryOverlap(b)-categoryOverlap(a)||a.name.localeCompare(b.name)).slice(0,3):[];
   const selectedCategories=new Set(selected?.classification?[selected.classification.primary,...selected.classification.secondary]:[]);
   const sharedCategories=(p:Project)=>p.classification?[p.classification.primary,...p.classification.secondary].filter(id=>selectedCategories.has(id)).length:Number(p.category===selected?.category);
-  const relatedProjects = selected ? projects.filter(project => project.id !== selected.id).sort((a, b) => sharedCategories(b)-sharedCategories(a) || a.name.localeCompare(b.name)).slice(0, 3) : [];
+  const relatedProjects = selected ? storefront.filter(project => project.id !== selected.id).sort((a, b) => sharedCategories(b)-sharedCategories(a) || a.name.localeCompare(b.name)).slice(0, 3) : [];
   const reviewedDestinations=new Set(selected?.links.map(l=>l.url.replace(/\/$/,''))??[]);
   const connections=selected?projects.filter(p=>p.id!==selected.id&&[p.website,p.launchUrl,...(p.collections??[]).map(c=>c.url)]
     .some(url=>url&&reviewedDestinations.has(url.replace(/\/$/,'')))).slice(0,3):[];
@@ -672,6 +675,7 @@ function HubContent({ initialNow,publishedEvents,marketEnabled,initialProjectId,
   const showcase = selected && enrichment && !maintenance && <div className={'detail-inner' + (enhancedLayout ? ' enriched-project' : '')} onClickCapture={event=>{const anchor=(event.target as Element).closest<HTMLAnchorElement>('a[href]');if(anchor&&selected&&!session.isAdmin&&!maintenance){try{const target=new URL(anchor.href);if(target.origin!==window.location.origin && target.protocol==='https:' && !anchor.closest('.showcase-share-actions'))recordSiteMetric('outbound',selected.id,target.hostname);}catch{}}}} style={{ '--project-accent': projectAccent(selected) } as React.CSSProperties}>
         <ShowcaseHero project={selected} enrichment={enrichment} experiences={selectedExperiences} logo={<ProjectLogo project={selected}/>} onBack={closeProject} standalone={standaloneShowcase}/>
         <div className="detail-body showcase-body">
+          {!storefrontReady(selected)&&<aside className="showcase-radar-note"><Radio size={18} aria-hidden="true"/><span>{t("Mint Radar discovery. Artwork and project details are still being reviewed.")}</span><a href={path('/mint-radar')}>{t("Open Mint Radar")} <ArrowUpRight size={14} aria-hidden="true"/></a></aside>}
           {selected.classification && selected.classification.secondary.length > 0 && <ul className="showcase-secondary-categories" aria-label={t("Additional project categories")}>{projectCategoryLabels(selected).slice(1).map(label => <li key={label}>{t(label)}</li>)}</ul>}
           <div className="showcase-actionbar">
             <a className="button button-lime showcase-launch" href={selected.launchUrl} target="_top" rel="noopener noreferrer">{t(selected.presentation?.labels?.[selected.launchUrl] || (selected.launchUrl === selected.officialXProfile ? 'Visit on X' : selected.launchLabel))} <ArrowUpRight size={18} /></a>
@@ -772,13 +776,18 @@ function HubContent({ initialNow,publishedEvents,marketEnabled,initialProjectId,
           {discoveryLanding&&<RmtOperationsLink es={language==='es'}/>}
           {discoveryLanding&&<div className="fresh-discovery" aria-label={t('What’s new on RMT')}>
             {discoveryWidgets.primary.map(item=>item==='arrivals'
-              ?<RecentProjectShelf key={item} projects={latest} now={arrivalClock} es={language==='es'} onBrowse={browseNewest}
-                renderProject={(project,age)=><a className="fresh-card fresh-project" href={projectUrl(project)} aria-label={t('Explore')+' '+project.name} onClick={event=>followPublicLink(event,()=>openProject(project))}>
+              ?<DiscoveryCarousel key={item} kind="arrivals" title={t("New to RMT")}
+                action={<button className="fresh-see-all" type="button" onClick={browseNewest}>{t("See all")}<ArrowRight size={13}/></button>}
+                empty={<p className="discovery-shelf-note">{t("No recent additions yet.")}</p>}
+                slides={latest.map(project=>({id:project.id,content:<a className="fresh-card fresh-project" href={projectUrl(project)} aria-label={t("Explore")+' '+project.name} onClick={event=>followPublicLink(event,()=>openProject(project))}>
                   <div className="fresh-art" aria-hidden="true"><Cover project={project} thumbnail/></div>
-                  <span className="fresh-card-copy"><strong>{project.name}</strong><small>{t(projectCategoryLabels(project)[0])} <span aria-hidden="true">·</span> {age}</small></span><ArrowUpRight size={14} aria-hidden="true"/>
-                </a>}/>
+                  <span className="fresh-card-copy"><strong>{project.name}</strong><small>{t(projectCategoryLabels(project)[0])}</small></span><ArrowUpRight size={14} aria-hidden="true"/>
+                </a>}))}/>
               :<UpcomingProjectEvents key={item} projects={projects} widget initialNow={initialNow} published={publishedEvents}/>)}
           </div>}
+          {discoveryLanding&&<a className="fresh-radar-link" href={path('/mint-radar')}>
+            <Radio size={17} aria-hidden="true"/><span><strong>{t("Fresh discoveries")}</strong><small>{t("Early finds from Mint Radar")}</small></span><ArrowRight size={16} aria-hidden="true"/>
+          </a>}
           {discoveryLanding&&featuredProjects.length>0&&<section className="mobile-refine-spotlight"><ProjectSpotlights projects={featuredProjects} saved={saved} canSave={library.canSave} onOpen={openProject} onSave={toggleSave}/></section>}
           {section === 'library' && <>
             {library.status==='ready'&&<section className="library-dashboard-shell"><LibraryDashboard visit={libraryVisit()} key={followAccount??'device'} projects={savedProjects} account={followAccount} ready query={query}
@@ -795,7 +804,7 @@ function HubContent({ initialNow,publishedEvents,marketEnabled,initialProjectId,
           {section !== 'library' && <section ref={directoryRef} className="directory-section discovery-directory" aria-labelledby="directory-heading">
             <div className="section-heading"><div><DirectoryHeading id="directory-heading" className="directory-heading" tabIndex={-1}>{t(hasSearch ? 'Search results' : section === 'discover' ? 'Project directory' : scopeNames)}<span className="count-pill">{page.total}</span></DirectoryHeading>{!hasSearch && <p>{t("Find your people. Open something new.")}</p>}</div></div>
             <div className="browse-toolbar">
-              {section === 'discover' && <DirectoryFilters categories={categoryOptions} selected={activeCategories} onApply={setCategoryIds} projects={projects} query={query}/>}
+              {section === 'discover' && <DirectoryFilters categories={categoryOptions} selected={activeCategories} onApply={setCategoryIds} projects={storefront} query={query}/>}
               <div className="browse-controls"><span className="browse-result-range" aria-live="polite" aria-atomic="true">{page.total ? language==='es'?`${page.start}–${page.end} de ${page.total} proyectos`:`${page.start}–${page.end} of ${page.total} projects` : t("No projects in this view")}</span><div className="browse-options"><label className="browse-sort"><ListFilter size={14} /><span className="sr-only">{t("Sort projects")}</span><select aria-label={t("Sort projects")} value={directorySort} onChange={event => setDirectorySort(event.target.value as DirectorySort)}><option value="name">{t("Name A–Z")}</option><option value="recent">{t("Newest on RMT")}</option></select><ChevronDown size={13} /></label><div className="view-switch density-switch" role="group" aria-label={t("Project layout")}>
                 {([2,3,4] as const).map(columns=><button type="button" key={columns} className={directoryView==='grid'&&(density??(wide?4:2))===columns?'view-active':''} aria-label={t(columns+' columns')} aria-pressed={directoryView==='grid'&&(density??(wide?4:2))===columns} onClick={()=>changeDirectoryView('grid',columns)}>{columns}</button>)}
                 <button type="button" className={directoryView==='list'?'view-active':''} aria-label={t("List view")} aria-pressed={directoryView==='list'} onClick={()=>changeDirectoryView('list')}><List size={18}/></button></div></div></div>

@@ -1,0 +1,11 @@
+# Discover and Mint Radar
+
+Baseline Sites v118. The public catalog included 85 listings at audit time, 52 of which were automatically screened Radar records with no catalog artwork. The expanded recent shelf showed four cards initially and extended down the page. In a 390 CSS-pixel browser fixture it measured about 239 pixels.
+
+Discover now uses the shared compact carousel with a 5.5-second interval. Swipe, arrows, pause, reduced motion, focus/hover gating, and the user's saved widget order stay in use. The shelf includes all eligible arrivals in the existing 48-hour first-listing window, without a six-item cap. New entries do not increase its height. At 320, 375, 390, 430 and 1280 CSS pixels the shelf measured 108 pixels with 15 eligible fixtures and no document-wide overflow. Both languages, auto-advance, drag and manual next were exercised in a Chromium browser fixture, not on a physical phone.
+
+A stable chain discovery ID separates Radar provenance from the legacy catalog source label. The default public catalog, search, activity and sitemap consume only the storefront projection. Mint Radar retains its own rows and approved moderation status. A public direct Radar link can still resolve one specific record with a pending notice and noindex. Hidden/archived projects remain unavailable. Existing claims, moderation, and builder editing can still resolve Radar records. Nothing was deleted or migrated.
+
+For an automatically discovered record, storefront entry requires the existing review process to result in accepted public artwork, meaningful project copy and an official website or reviewed OpenSea collection link. Once those approved fields exist, the next read includes the project without a separate promotion step. Existing non-Radar listings are unchanged. Its original listing time is unchanged, so older projects may be added to the directory without returning to the recent carousel. This release does not add any external artwork fetching, new collectors, or enrichment jobs.
+
+Tests cover more than six arrivals, burst windows, first-listing age, draft information not reaching Discover, publication after reviewed metadata and ready media, direct Radar links, and continued moderation. The Radar collector and its credential, rate limits, and schedule were unchanged.

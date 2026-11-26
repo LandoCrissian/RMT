@@ -1,3 +1,4 @@
+import {storefrontReady} from '@/lib/storefront-readiness';
 import { cache } from 'react';
 import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
@@ -21,6 +22,7 @@ export async function projectPageMetadata({params}: ProjectPageProps, language: 
   const project=showcase.project;
   const localized=projectCopy(project,'description',language);
   const base=projectMetadata(project);
+  if(!storefrontReady(project))base.robots={index:false,follow:true};
   const alternates=projectAlternates(slug,language);
   if(language==='en')return {...base,alternates};
   return {...base,description:localized,alternates,openGraph:{...base.openGraph,url:alternates.canonical,description:localized},twitter:{...base.twitter,description:localized}};

@@ -1,5 +1,6 @@
 import {parseRadarDrop, radarObject, type Drop, type Radar} from '../lammb-mint-radar';
 import {collectionSlug} from '../radar-directory';
+import {radarPlaceholderDescription} from '../storefront-readiness';
 import {normalizeName, projectIdentityKey} from '../submission-validation';
 import type {Project} from '../catalog';
 import {administrativeCatalog} from './repository';
@@ -54,7 +55,7 @@ export async function populateUnclaimed(db: D1Database, drops: Drop[], now: numb
   if (projects.some(p => normalizeName(p.name) === normalizeName(drop.name))) continue;
   // Store a system-sourced listing in the existing moderation catalog. Stable IDs
   // and atomic guards prevent duplicate listings or reviving a hidden record.
-  const description = 'Discovered on Robinhood Chain. The collection contract was checked on-chain. Unclaimed listing.';
+  const description = radarPlaceholderDescription;
   const project: Project = {id, slug: id, name: drop.name, tagline: description, description,
    category: 'Community', stage: 'building', website: '', launchUrl: url, launchLabel: 'View contract', links: [],
    initials: drop.name.slice(0, 2).toUpperCase(), accent: '#c6ff42', cover: 'community', claimed: false,

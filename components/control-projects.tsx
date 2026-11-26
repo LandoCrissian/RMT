@@ -1,4 +1,6 @@
 'use client';
+import {storefrontReady} from '@/lib/storefront-readiness';
+import {usePublicLocale} from './PublicLocaleContext';
 import PresentationEditor from './PresentationEditor';
 import SpotlightEditor from './SpotlightEditor';
 import {isSpotlight,spotlightFor} from '@/lib/spotlight';
@@ -36,6 +38,7 @@ export default function ControlProjects({api,onToast,onDirty,onReview,spotlights
   </div>;
 }
 function ProjectDetail({api,id,onToast,onDirty,onReview,onBack,onChanged,onCreated}:Props&{id:string;onBack:()=>void;onChanged:()=>void;onCreated:(id:string)=>void}){
+  const {t}=usePublicLocale();
   const choices=useCategoryChoices(),[categoryIds,setCategoryIds]=useState<string[]>(['communities']);
   const creating=id==='new',path='/api/control/projects/'+encodeURIComponent(id),scope=creating?'project-create':'project:'+id;
   const result=useControlResource(api,creating?null:path,controlProjectResponse,scope),mutation=useControlMutation(api,scope);
@@ -63,6 +66,7 @@ function ProjectDetail({api,id,onToast,onDirty,onReview,onBack,onChanged,onCreat
   if(spotlightOpen && saved)return <SpotlightEditor api={api} item={saved} onDirty={setArtDirty} onReload={reload} onClose={()=>setSpotlightOpen(false)} onToast={onToast}/>;
   return <article className="cc-detail"><button className="cc-text-button cc-detail-back" type="button" onClick={onBack}><ArrowLeft size={15}/>Back to projects</button>{result.error?<ErrorPanel message={result.error} onRetry={()=>void reload()}/>:!creating&&!saved?<Loading label="Opening project…"/>:<>
     <div className="cc-detail-title"><div><span className="cc-eyebrow">{creating?'NEW PROJECT':saved!.origin==='curated'?'CURATED PROJECT':'PROJECT MANAGEMENT'}</span><h3>{creating?'Add something worth opening.':saved!.project.name}</h3></div>{!creating&&<StatusBadge value={saved!.visibility}/>}</div>
+    {saved&&!storefrontReady(saved.project)&&<p className="cc-footnote"><strong>{t("Mint Radar only")}</strong> · {t("Publish reviewed artwork, a description and an official link to add this project to Discover.")}</p>}
     {editing?<form className="cc-project-form" onSubmit={event=>{event.preventDefault();begin('save');}}>
       <Field label="Project name"><input value={form.name} minLength={2} maxLength={80} required disabled={mutation.busy||mutation.needsRefresh} onChange={event=>edit('name',event.target.value)} placeholder="Project name"/></Field>
       <Field label="Short description" hint={form.summary.length+'/280 · at least 30 characters'}><textarea value={form.summary} minLength={30} maxLength={280} rows={4} required disabled={mutation.busy||mutation.needsRefresh} onChange={event=>edit('summary',event.target.value)} placeholder="What is this project building, and what can visitors explore?"/></Field>

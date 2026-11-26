@@ -50,5 +50,5 @@ export async function readRadarProfiles(db:D1Database|undefined,frames:RadarFram
  const tracked=[...extra,...radarWatchlist(frames,now).map(({drop})=>drop.slug),...discovered.map(d=>d.slug)];
  for(const a of mintAnnouncements(now)){if(a.destination){const slug=collectionSlug(a.destination);if(slug)tracked.push(slug);}}
  if(!tracked.length)return {};
- return radarDirectoryProfiles((await catalog(db)).projects,tracked);
+ return radarDirectoryProfiles((await catalog(db,{includeRadar:true})).projects,tracked);
 }

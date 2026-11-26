@@ -1,11 +1,10 @@
 import type { Project } from './catalog';
 import { searchProjects } from './project-search';
+import {storefrontReady} from './storefront-readiness';
 
 export type DirectorySort = 'name' | 'recent';
 export const DIRECTORY_PAGE_SIZE = 8;
 const DEFAULT_RECENT_PROJECTS = 6;
-export const HOME_ARRIVALS_INITIAL = 4;
-export const HOME_ARRIVALS_STEP = 6;
 const MAX_PAGE_SIZE = 48;
 
 type DiscoveryOptions = {
@@ -84,6 +83,6 @@ export const HOME_ARRIVALS_WINDOW_MS = 48 * 60 * 60 * 1000;
 export function homepageRecentProjects(projects: readonly Project[], now: number): Project[] {
   return projects.filter(project => {
     const first = listingTime(project);
-    return first !== null && first <= now && now - first < HOME_ARRIVALS_WINDOW_MS;
+    return storefrontReady(project) && first !== null && first <= now && now - first < HOME_ARRIVALS_WINDOW_MS;
   }).sort(byRecent);
 }
