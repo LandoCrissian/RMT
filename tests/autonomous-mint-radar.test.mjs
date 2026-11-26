@@ -1,6 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {readFile} from 'node:fs/promises';
+import {readFile,readdir} from 'node:fs/promises';
+import {DatabaseSync} from 'node:sqlite';
 import {build} from 'esbuild';
 const {outputFiles}=await build({stdin:{contents:"export * from './lib/server/autonomous-mint-radar';export * from './lib/server/chain-project-screen';export {scanDiscovery} from './lib/server/nft-discovery';export {sortMintIntake} from './lib/server/public-mint-intake';",resolveDir:process.cwd()},bundle:true,platform:'node',format:'esm',write:false});
 const u=await import('data:text/javascript;base64,'+Buffer.from(outputFiles[0].text).toString('base64'));
@@ -45,4 +46,24 @@ test('a contract name is bounded ABI text and only an exact router read confirms
  assert.equal(u.corroboratedChainPhase(evidence,rpcTerms).start,s.starts*1000);
  assert.equal(u.corroboratedChainPhase(evidence,null),null);
  assert.equal(u.corroboratedChainPhase(evidence,rpcTerms.slice(0,-64)+word(2)),null);
+});
+
+test('chain-first inserts yield public IDs despite taxonomy triggers and keep moderation intact',async()=>{
+ const sql=new DatabaseSync(':memory:');
+ try{
+  for(const f of (await readdir('drizzle')).filter(x=>x.endsWith('.sql')).sort())sql.exec(await readFile('drizzle/'+f,'utf8'));
+  function prepare(query,params=[]){return {bind:(...args)=>prepare(query,args),
+   all:async()=>({results:sql.prepare(query).all(...params)}),first:async()=>sql.prepare(query).get(...params)};}
+  const db={prepare},now=Date.now(),drop={contract:'0x'+'c'.repeat(40),slug:'chain-4663-'+'c'.repeat(40),
+   name:'Screened Cypress',chainIdentityBlock:123,at:now,active:null,phases:[],remaining:null,minted:null};
+  const rows=await u.populateUnclaimed(db,[drop],now);
+  assert.equal(rows.length,1);
+  const id=rows[0].projectId;
+  assert.deepEqual(await u.populateUnclaimed(db,[drop],now),rows);
+  const bucket={get:async()=>({json:async()=>({at:now,rows})})};
+  assert.equal((await u.readAutonomousMintDrops(bucket,db,now)).length,1);
+  sql.prepare("UPDATE project_controls SET visibility='hidden' WHERE project_id=?").run(id);
+  await u.populateUnclaimed(db,[drop],now);
+  assert.equal((await u.readAutonomousMintDrops(bucket,db,now)).length,0);
+ }finally{sql.close();}
 });

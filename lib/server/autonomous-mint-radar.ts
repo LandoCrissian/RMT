@@ -38,7 +38,7 @@ export function reconcileAutonomousDrop(candidate: Candidate, radar: Radar, now:
  return {...canonical, active: canonical.active === phase.id ? phase.id : null, phases: [phase], discoveryBlock:candidate.evidence.block};
 }
 
-async function populateUnclaimed(db: D1Database, drops: Drop[], now: number): Promise<Published[]> {
+export async function populateUnclaimed(db: D1Database, drops: Drop[], now: number): Promise<Published[]> {
  if (!drops.length) return [];
  const {projects} = await administrativeCatalog(db);
  const rows: Published[] = [];
@@ -63,9 +63,10 @@ async function populateUnclaimed(db: D1Database, drops: Drop[], now: number): Pr
    (project_id,source,definition_json,name_override,normalized_name,normalized_host,base_override_revision,visibility,featured,revision,created_at,updated_at)
    SELECT ?,'admin',?,'',?,?,0,'public',0,1,?,?
    WHERE NOT EXISTS(SELECT 1 FROM submissions WHERE status<>'rejected' AND (normalized_name=? OR normalized_host=?))
-     AND (SELECT COUNT(*) FROM project_controls WHERE project_id LIKE 'chain-4663-%') < 100`)
-   .bind(id,JSON.stringify({...project,initialCategories:['nft']}),name,host,now,now,name,host).run();
-  if (inserted.meta.changes === 1) { rows.push({drop, projectId: id}); projects.push(project); }
+     AND (SELECT COUNT(*) FROM project_controls WHERE project_id LIKE 'chain-4663-%') < 100
+   RETURNING project_id`)
+   .bind(id,JSON.stringify({...project,initialCategories:['nft']}),name,host,now,now,name,host).first<{project_id:string}>();
+  if (inserted?.project_id === id) { rows.push({drop, projectId: id}); projects.push(project); }
  }
  return rows;
 }
