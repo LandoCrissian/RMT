@@ -56,3 +56,10 @@
 .lv-manager header{margin:18px 0 22px}.lv-manager .lv-card>*{margin-bottom:11px}.lv-manager .lv-manager-grid{margin-top:16px}
 @media(max-width:800px){.lv-shell{width:calc(100% - 32px)}.lv-hero{padding:42px 28px;min-height:330px}.lv-seal{transform:scale(.8) rotate(7deg);transform-origin:right;margin:0}.lv-public-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.lv-gate,.lv-plan,.lv-member{padding:24px}}
 @media(max-width:590px){.lv-top{min-height:57px}.lv-shell{width:calc(100% - 24px)}.lv-hero{min-height:325px;padding:28px 19px;border-radius:16px}.lv-hero::before{background-image:linear-gradient(87deg,#151c13f0 11%,#141b11c9 61%,#141c0fa8 100%),url('/projects/lammb-skyline.webp')}.lv-seal{display:none}.lv-gate,.lv-plan,.lv-member{padding:18px;gap:11px}.lv-gate,.lv-plan,.lv-public-grid,.lv-member-grid,.lv-manager-grid{grid-template-columns:minmax(0,1fr)}.lv-card,.lv-ledger,.lv-gate-action{padding:14px}.lv-ledger li{grid-template-columns:minmax(0,1fr) minmax(0,1fr);padding-top:7px}.lv-ledger a{grid-column:2;justify-self:start}.lv-public,.lv-member{margin-top:31px}}
+.lv-holder-details{margin-top:24px;border:1px solid var(--lv-line);background:var(--lv-panel);border-radius:13px}
+.lv-holder-details>summary{display:flex;align-items:center;gap:9px;min-height:48px;padding:8px 13px;list-style:none;cursor:pointer}
+.lv-holder-details>summary::-webkit-details-marker{display:none}
+.lv-holder-details>summary span{margin-left:auto;color:var(--lv-muted);font-size:13px}
+.lv-holder-details[open]>summary svg:last-child{transform:rotate(180deg)}
+.lv-holder-details>.lv-gate{margin:0;border-width:1px 0 0;border-radius:0}
+.lv-holder-details>.lv-member{margin:12px}

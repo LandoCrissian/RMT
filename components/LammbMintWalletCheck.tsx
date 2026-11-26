@@ -1,5 +1,5 @@
 'use client';
-import {useRef,useState} from 'react';
+import {useEffect,useRef,useState} from 'react';
 import {ChevronDown,Wallet,ArrowUpRight} from 'lucide-react';
 import {ethPrice,isWalletDrop,mutantHolderCheck,walletDrops,type HolderCheck,type WalletCheck,type WalletDrop} from '../lib/lammb-mint-wallet';
 
@@ -10,7 +10,12 @@ const copy={
 export function LammbMintWalletCheck({es}:{es:boolean}){
  const t=copy[es?'es':'en'],[address,setAddress]=useState(''),[slug,setSlug]=useState<WalletDrop|typeof mutantHolderCheck>('wearers');
  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[result,setResult]=useState<WalletCheck|HolderCheck|null>(null);
- const request=useRef(0);
+ const request=useRef(0),panel=useRef<HTMLDetailsElement>(null);
+ useEffect(()=>{
+  const reveal=()=>{if(location.hash==='#mint-wallet'&&panel.current){panel.current.open=true;panel.current.querySelector('summary')?.focus({preventScroll:true});}};
+  reveal();window.addEventListener('hashchange',reveal);return()=>window.removeEventListener('hashchange',reveal);
+ },[]);
+ const selected=slug===mutantHolderCheck?'Mutant Broker Apes':walletDrops[slug].name;
  const clear=()=>{request.current++;setError('');setResult(null);setBusy(false);};
  const check=async(e:React.FormEvent)=>{e.preventDefault();const id=++request.current;setResult(null);setError('');
   const wallet=address.trim();if(!/^0x[0-9a-f]{40}$/i.test(wallet)||/^0x0{40}$/i.test(wallet)){setError(t.bad);return;}
@@ -22,7 +27,7 @@ export function LammbMintWalletCheck({es}:{es:boolean}){
   }catch{if(id===request.current)setError(t.err);}finally{if(id===request.current)setBusy(false);}
  };
  const number=(n:number)=>n.toLocaleString(es?'es':'en-US');
- return <details className="md-wallet"><summary><Wallet size={17} aria-hidden="true"/><strong>{t.title}</strong><ChevronDown size={16} aria-hidden="true"/></summary>
+ return <details className="md-wallet" id="mint-wallet" ref={panel}><summary><Wallet size={17} aria-hidden="true"/><strong>{t.title}</strong><ChevronDown size={16} aria-hidden="true"/></summary>
  <div className="md-wallet-body"><p>{t.about}</p>
  <form onSubmit={check}><label>{t.address}<input value={address} onChange={e=>{clear();setAddress(e.target.value);}} placeholder="0x…" autoComplete="off" autoCapitalize="off" spellCheck={false} required maxLength={42}/></label>
  <label>{t.drop}<select value={slug} onChange={e=>{const x=e.target.value;if(isWalletDrop(x)||x===mutantHolderCheck){clear();setSlug(x);}}}>{Object.entries(walletDrops).map(([k,v])=><option key={k} value={k}>{v.name}</option>)}<option value={mutantHolderCheck}>{es?'Mutant Broker Apes · requisito de titularidad':'Mutant Broker Apes · holder prerequisite'}</option></select></label>
@@ -35,7 +40,7 @@ export function LammbMintWalletCheck({es}:{es:boolean}){
   <p>{es?'Este saldo no confirma la elegibilidad para acuñar ni una asignación. Consulta el registro final y la lista del creador.':'This balance does not confirm mint eligibility or allocation. Check the creator’s final snapshot and allowlist.'}</p>
   <a href={'https://robinhoodchain.blockscout.com/block/'+result.block} target="_blank" rel="noreferrer noopener">{t.source} {number(result.block)} <ArrowUpRight size={12} aria-hidden="true"/></a>
  </section>}
- {result&&!('holdings' in result)&&<section className="md-wallet-result" aria-label={t.report}><h3>{t[result.publicStatus]}</h3>
+ {result&&!('holdings' in result)&&<section className="md-wallet-result" aria-label={t.report}><h3>{selected} · {t[result.publicStatus]}</h3>
   <dl className="md-facts"><div><dt>{t.wallet}</dt><dd>{number(result.minted)}</dd></div><div><dt>{t.left}</dt><dd>{result.publicRemaining===null?t.na:number(result.publicRemaining)}</dd></div><div><dt>{t.supply}</dt><dd>{number(result.collectionRemaining)}</dd></div></dl>
   <p>{t.price} · {ethPrice(result.nativePriceWei)} ETH</p>
   <p>{t.at} <time dateTime={new Date(result.timestamp*1000).toISOString()}>{new Intl.DateTimeFormat(es?'es':'en-US',{dateStyle:'medium',timeStyle:'medium',timeZone:'UTC'}).format(result.timestamp*1000)} UTC</time> · <a href={'https://robinhoodchain.blockscout.com/block/'+result.block} target="_blank" rel="noreferrer noopener">{t.source} {number(result.block)} <ArrowUpRight size={12} aria-hidden="true"/></a></p>

@@ -6,6 +6,9 @@ export const localizedPublicPaths = {
   directory: {en:'/', es:'/es'},
   guide: {en:'/guide', es:'/es/guia'},
   calendar: {en:'/calendar', es:'/es/calendar'},
+  operations: {en:'/operations', es:'/es/operations'},
+  mintRadar: {en:'/mint-radar', es:'/es/mint-radar'},
+  treasury: {en:'/treasury', es:'/es/treasury'},
 } as const;
 
 export type PublicSurface = keyof typeof localizedPublicPaths;
@@ -43,6 +46,9 @@ export function localizedPath(url: string, language: PublicLanguage): string {
   if (path === '/' || path === '/es') return localizedPublicPaths.directory[language] + tail;
   if (path === '/guide' || path === '/es/guia') return localizedPublicPaths.guide[language] + tail;
   if (path === '/calendar' || path === '/es/calendar') return localizedPublicPaths.calendar[language] + tail;
+  if (path === '/operations' || path === '/es/operations') return localizedPublicPaths.operations[language] + tail;
+  if (path === '/mint-radar' || path === '/es/mint-radar') return localizedPublicPaths.mintRadar[language] + tail;
+  if (path === '/treasury' || path === '/es/treasury') return localizedPublicPaths.treasury[language] + tail;
   const project = path.match(/^\/(?:es\/)?(projects|events)\/([A-Za-z0-9_%.-]+)\/?$/);
   return project ? (language === 'es' ? '/es' : '') + '/' + project[1] + '/' + project[2] + tail : url;
 }

@@ -45,3 +45,34 @@
 .md-live{margin-bottom:18px}.md-rank-note{font-size:12px;color:#b7bec6;margin:0 0 10px}.md-live>.md-source{margin-bottom:8px}.md-timing{display:flex;gap:8px;flex-wrap:wrap;justify-content:space-between;margin:0 12px;padding:7px 0;border-top:1px solid var(--line);font-size:12px;color:#dce9c8}.md-checked{margin-inline:12px}.md-live .md-phases strong{overflow-wrap:anywhere}
 .md-wallet{border:1px solid var(--line);border-radius:9px;background:var(--panel);margin:0 0 12px;color:#dae2d4}.md-wallet>summary{display:flex;align-items:center;min-height:44px;padding:6px 12px;gap:8px;cursor:pointer;list-style:none}.md-wallet>summary::-webkit-details-marker{display:none}.md-wallet>summary>svg:last-child{margin-left:auto}.md-wallet[open]>summary>svg:last-child{transform:rotate(180deg)}.md-wallet>summary:focus-visible{outline:2px solid var(--lime);outline-offset:2px}.md-wallet-body{padding:10px 12px;border-top:1px solid var(--line);color:#c2cbd0;font-size:13px}.md-wallet-body form{display:grid;grid-template-columns:1.8fr 1fr auto;gap:8px;align-items:end;margin:9px 0}.md-wallet-body label{display:grid;gap:4px;min-width:0;font-size:12px}.md-wallet-body :is(input,select){min-height:44px;width:100%;border:1px solid #46504c;background:#111616;color:var(--text);padding:7px 9px;border-radius:7px;font-size:16px}.md-wallet-body button{min-height:44px}.md-wallet-small{margin:7px 0;font-size:12px}.md-wallet-error{margin:8px 0;color:#ffc99b}.md-wallet-result{border:1px solid #424e3b;padding:10px;margin:10px 0;border-radius:8px}.md-wallet-result .md-facts{margin:8px 0 3px}.md-wallet-result a{color:#ddf1a7;display:inline-flex;align-items:center;gap:3px}.md-wallet-result p+p{margin-top:3px}@media(max-width:650px){.md-wallet-body form{grid-template-columns:minmax(0,1fr)}.md-wallet-body button{justify-self:start}}
 .md-paper-card{padding:12px}.md-paper-card>p{font-size:12px;color:#c0c9cf}.md-paper-card>.md-facts,.md-paper-card>.md-details{margin-inline:0}.md-paper-card .md-phases time{text-align:right;flex-shrink:0;font-size:11px}.md-paper-card>.md-rank-note{margin-top:8px}
+/* Public radar: RMT graphite surfaces and a single accent for emphasis. */
+.md-shell :focus-visible{outline:2px solid var(--lime);outline-offset:3px}
+.md-intro-public{align-items:start;margin:24px 0;padding:clamp(20px,4vw,44px);border:1px solid var(--line);border-radius:19px;background:radial-gradient(ellipse at 100% 0%,#252d16 0%,transparent 60%),var(--panel)}
+.md-intro-public h1{font-size:clamp(37px,6vw,68px);letter-spacing:-.065em}
+.md-intro-public h1>span{color:var(--lime)}
+.md-intro-public .md-eyebrow{color:var(--lime);letter-spacing:.14em}
+.md-intro-public .md-dek{max-width:56ch;margin-top:10px;color:#c6cbd0}
+.md-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}
+.md-actions .button{min-height:44px;text-decoration:none}
+.md-announcement{display:grid;grid-template-rows:auto auto 1fr auto}
+.md-announcement .md-card-head{padding:15px 15px 7px}
+.md-announcement-time{font-size:12px;color:#d2dad0;padding:0 15px 8px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.md-featured{border-color:#4a582e;background:linear-gradient(145deg,#22291a,var(--panel) 75%)}
+.md-featured .md-state{background:#33431e;color:#dff7a5}
+.md-disclosure{margin:14px 0;border:1px solid var(--line);border-radius:11px;background:var(--panel)}
+.md-disclosure>summary{list-style:none;cursor:pointer;min-height:48px;display:flex;gap:8px;align-items:center;justify-content:space-between;padding:8px 13px}
+.md-disclosure>summary::-webkit-details-marker{display:none}
+.md-disclosure>summary span{display:inline-flex;align-items:center;gap:5px;color:#bbc4ca;font-size:12px}
+.md-disclosure[open]>summary svg{transform:rotate(180deg)}
+.md-disclosure-body{border-top:1px solid var(--line);padding:12px}
+.md-disclosure-body .md-live{margin:0}
+.md-disclosure-body .md-live>.md-section-title{margin-top:0}
+.md-wallet-section{margin-top:22px}
+#mint-wallet,#mint-highlights{scroll-margin-top:18px}
+@media(max-width:650px){
+ .md-intro-public{display:flex;flex-direction:column;gap:12px;margin:15px 0 18px}
+ .md-intro-public .md-mode{margin:0;order:-1}
+ .md-announcement .md-card-head{padding:12px 12px 6px}
+ .md-announcement-time{padding-inline:12px}
+ .md-announced{gap:8px}
+}

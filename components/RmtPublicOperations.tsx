@@ -1,0 +1,27 @@
+import {Activity,ArrowUpRight,Bitcoin,Landmark,Radio} from 'lucide-react';
+import './rmt-public-operations.css';
+
+export function RmtOperationsLink({es=false}:{es?:boolean}){
+ return <a className="rmt-ops-entry" href={es?'/es/operations':'/operations'}>
+  <span className="rmt-ops-icon"><Activity size={18} aria-hidden="true"/></span>
+  <span><strong>{es?'Operaciones RMT':'RMT Operations'}</strong><small>{es?'Radar de acuñación, minería y tesorería':'Mint Radar, Bitcoin research and treasury'}</small></span>
+  <ArrowUpRight size={17} aria-hidden="true"/>
+ </a>;
+}
+
+const labels={
+ en:{home:'Back to RMT',other:'Español',eyebrow:'PUBLIC OPERATIONS',title:'See what RMT is building',body:'Follow upcoming mints, Bitcoin mining research, and verified royalty receipts. No account or wallet needed.',open:'Open',mint:['Mint Radar','PUBLIC · READ-ONLY','See highlighted drops, review mint phases and check a public wallet for supported collections.'],mining:['Bitcoin Mining','RESEARCH · SIMULATION','Compare modeled hashpower costs with holding Bitcoin. Simulated results are not mining revenue.'],treasury:['Treasury','VERIFIED RECEIPTS','See the creator royalty receipts RMT has verified and learn how the LAMMB treasury is accounted for.'],member:'LAMMB holder access',note:'Private tools remain in the Vault. Public operations are open to everyone.'},
+ es:{home:'Volver a RMT',other:'English',eyebrow:'OPERACIONES PÚBLICAS',title:'Mira lo que construye RMT',body:'Sigue próximas acuñaciones, el análisis de minería de Bitcoin y los recibos de regalías verificados. Sin cuenta ni billetera.',open:'Abrir',mint:['Radar de acuñación','PÚBLICO · SOLO LECTURA','Ve las colecciones destacadas, revisa las fases y consulta una billetera pública para las colecciones compatibles.'],mining:['Minería de Bitcoin','ANÁLISIS · SIMULACIÓN','Compara los costos estimados de potencia con mantener Bitcoin. Las simulaciones no son ingresos mineros. Panel en inglés.'],treasury:['Tesorería','RECIBOS VERIFICADOS','Consulta las regalías de creadores verificadas por RMT y cómo se registran en LAMMB.'],member:'Acceso para titulares de LAMMB',note:'Las herramientas privadas siguen en la bóveda. Las operaciones públicas están abiertas a todos.'}
+} as const;
+export function RmtPublicOperations({es=false}:{es?:boolean}){
+ const t=labels[es?'es':'en'];
+ const cards=[{copy:t.mint,href:es?'/es/mint-radar':'/mint-radar',Icon:Radio},{copy:t.mining,href:'/bitcoin-mining',Icon:Bitcoin},{copy:t.treasury,href:es?'/es/treasury':'/treasury',Icon:Landmark}];
+ return <main className="rmt-ops-shell">
+  <header className="rmt-ops-nav"><a href={es?'/es':'/'} aria-label={t.home}><img src="/icons/rmt-mark-v5.png" width="30" height="30" alt=""/><strong>RMT<span>.</span></strong></a><a href={es?'/operations':'/es/operations'} hrefLang={es?'en':'es'}>{t.other}</a></header>
+  <section className="rmt-ops-hero"><p>{t.eyebrow}</p><h1>{t.title}<span>.</span></h1><p>{t.body}</p></section>
+  <div className="rmt-ops-grid">{cards.map(({copy,href,Icon},i)=><a className={'rmt-ops-card'+(i===0?' rmt-ops-card-primary':'')} key={href} href={href}>
+   <span className="rmt-ops-icon"><Icon size={21} aria-hidden="true"/></span><small>{copy[1]}</small><h2>{copy[0]}</h2><p>{copy[2]}</p><strong>{t.open} <ArrowUpRight size={15} aria-hidden="true"/></strong>
+  </a>)}</div>
+  <footer className="rmt-ops-members"><p>{t.note}</p><a href="/lammb-vault#wallet-access">{t.member} <ArrowUpRight size={14} aria-hidden="true"/></a></footer>
+ </main>;
+}

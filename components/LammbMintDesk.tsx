@@ -1,5 +1,6 @@
 import React from 'react';
 import {ArrowLeft,ArrowUpRight,ChevronDown,Clock3,Layers3} from 'lucide-react';
+import {LammbMintWalletCheck} from './LammbMintWalletCheck';
 import {mintDrops,reviewedDrop,type MintDrop} from '../lib/lammb-mint-desk';
 
 const strings={
@@ -11,14 +12,25 @@ type Language=keyof typeof strings;
 function art(path:string,provided:Record<string,string>){return provided[path]??path;}
 export function LammbMintDesk({language='en',portable=false,images={},radar}:{language?:Language;portable?:boolean;images?:Record<string,string>;radar?:React.ReactNode}){
  const t=strings[language],es=language==='es',base=portable?'https://rmtlaunch.fun':'';
- const home=base+(es?'/es':'/');
+ const home=base+(es?'/es':'/'), operations=base+(es?'/es/operations':'/operations');
  return <main className="md-shell" lang={language} id="mint-desk">
   <header className="md-nav">
    <a className="md-brand" href={home} aria-label={t.home}><img src={art('/icons/rmt-mark-v5.png',images)} width="29" height="29" alt=""/><span>RMT<span>.</span></span></a>
-   <nav aria-label={t.nav}><a href={base+'/lammb-vault'}>{t.vault}</a>{!portable&&<a className="md-lang" href={es?'/lammb-vault/mint-desk':'/es/lammb-vault/mint-desk'} hrefLang={es?'en':'es'}>{t.language}</a>}<a className="md-directory" href={home}><ArrowLeft size={14} aria-hidden="true"/>{t.directory}</a></nav>
+   <nav aria-label={t.nav}><a href={operations}>{es?"Operaciones":"Operations"}</a>{!portable&&<a className="md-lang" href={es?'/mint-radar':'/es/mint-radar'} hrefLang={es?'en':'es'}>{t.language}</a>}<a className="md-directory" href={home}><ArrowLeft size={14} aria-hidden="true"/>{t.directory}</a></nav>
   </header>
-  <header className="md-intro"><div><p className="md-eyebrow">{t.intro}</p><h1>{t.title}</h1><p className="md-dek">{t.dek}</p></div><span className="md-mode"><span/>{t.preview}</span></header>
+  {radar?<header className="md-intro md-intro-public">
+   <div><p className="md-eyebrow">{es?'RMT OPERACIONES · ROBINHOOD CHAIN':'RMT OPERATIONS · ROBINHOOD CHAIN'}</p>
+    <h1>{es?'Radar de acuñación':'Mint Radar'}<span>.</span></h1>
+    <p className="md-dek">{es?'Descubre próximas acuñaciones, revisa las fases y consulta tu cupo en los proyectos compatibles.':'Find upcoming mints, review their phases, and check your wallet for supported drops.'}</p>
+    <div className="md-actions"><a className="button button-lime" href="#mint-highlights">{es?'Ver destacados':'See highlights'}</a><a className="button button-outline" href="#mint-wallet">{es?'Consultar billetera':'Check a wallet'}</a></div>
+   </div>
+   <span className="md-mode"><span/>{es?'Público · solo lectura':'Public · read-only'}</span>
+  </header>:<header className="md-intro"><div><p className="md-eyebrow">{t.intro}</p><h1>{t.title}</h1><p className="md-dek">{t.dek}</p></div><span className="md-mode"><span/>{t.preview}</span></header>}
   {radar}
+  {radar?<section className="md-wallet-section" aria-labelledby="md-wallet-title">
+   <div className="md-section-title"><h2 id="md-wallet-title">{es?'Tu billetera':'Your wallet'}</h2><span>{es?'Sin conexión ni firma':'No connection or signature'}</span></div>
+   <LammbMintWalletCheck es={es}/>
+  </section>:<>
   <div className="md-source md-snapshot"><Clock3 size={16} aria-hidden="true"/><p>{t.sourceNote}</p><time dateTime="2026-11-25">{t.reviewed}</time></div>
   <section aria-labelledby="mint-observed">
    <div className="md-section-title"><h2 id="mint-observed">{t.observed}</h2></div>
@@ -28,6 +40,7 @@ export function LammbMintDesk({language='en',portable=false,images={},radar}:{la
    <div className="md-section-title"><h2 id="mint-archive">{t.past}</h2><span>{t.archived}</span></div>
    {mintDrops.filter(d=>d.state==='ended').map(d=><DropCard key={d.id} d={d} t={t} base={base} es={es} images={images}/>)}
   </section>
+  </>}
   <footer className="md-footer"><Layers3 size={17} aria-hidden="true"/><div><strong>{t.next}</strong><p>{t.nextBody}</p></div></footer>
  </main>;
 }

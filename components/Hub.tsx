@@ -7,6 +7,7 @@ import {
   Music2, Plus, Search, ShieldCheck, Terminal, Wrench, X, Copy, Share2, Layers3,
   UserRound, Cloud, LoaderCircle, RefreshCw, AlertCircle, List, ChevronLeft, ChevronDown, Megaphone, Radio,
 } from 'lucide-react';
+import {RmtOperationsLink} from './RmtPublicOperations';
 import ProjectIntelligence from './ProjectIntelligence';
 import {useDirectoryFloors} from './use-directory-floors';
 import {formatFloorUsd} from '@/lib/directory-floor-label';
@@ -725,6 +726,7 @@ function HubContent({ initialNow,publishedEvents,marketEnabled,initialProjectId,
           <Icon size={19} strokeWidth={1.8} /><span>{t(label)}</span>
           {id === 'library' && savedProjects.length > 0 && <span className="nav-count">{savedProjects.length}</span>}
         </button>)}
+        <a className="nav-item" href={path('/operations')}><Radio size={19} strokeWidth={1.8}/><span>{language==='es'?'Operaciones RMT':'RMT Operations'}</span></a>
         <a className="nav-item" href={path('/calendar')}><Compass size={19} strokeWidth={1.8}/><span>{t("Ecosystem calendar")}</span></a>
         <button className={'nav-item ' + (section === 'account' || section === 'profile' ? 'nav-active' : '')} onClick={() => go('account')} aria-current={section === 'account' || section === 'profile' ? 'page' : undefined}><UserRound size={19} strokeWidth={1.8} /><span>{t("My account")}</span></button>
       </nav>
@@ -758,6 +760,7 @@ function HubContent({ initialNow,publishedEvents,marketEnabled,initialProjectId,
         {section==='claim'&&!site.settings.claimsOpen&&<p className='site-intake-notice'>New ownership claims are temporarily paused. Your existing claim remains saved.</p>}
         {standaloneShowcase ? <article className="standalone-showcase" aria-labelledby="project-title">{showcase}</article> : publicPaused?<section className='site-pause'><Wrench size={34}/><h1>A little work behind the scenes.</h1><p>{site.settings.maintenance.message}</p><div className='site-pause-actions'><button className='button button-lime' onClick={()=>{void site.refresh();void refreshCatalog();}}>{t("Check again")} <RefreshCw size={16}/></button><button className='button button-outline' onClick={()=>go('account')}>{t("My account")} <UserRound size={16}/></button></div></section>:isDirectory ? <>
           {section!=='library'&&!hasSearch && <div className="page-heading"><div><div className="eyebrow">{t(heading.eyebrow)}</div><h1>{t(heading.title)}</h1><p>{t(heading.description)}</p></div><button className="directory-jump" onClick={focusDirectory}>{t("Browse projects")} <span>{page.total}</span><ArrowRight size={15} /></button></div>}
+          {discoveryLanding&&<RmtOperationsLink es={language==='es'}/>}
           {discoveryLanding&&<div className="fresh-discovery" aria-label={t('What’s new on RMT')}>
             {discoveryWidgets.primary.map(item=>item==='arrivals'
               ?<DiscoveryCarousel key={item} kind="arrivals" title={t("New to RMT")}

@@ -117,7 +117,7 @@ export default function LammbMarketDesk({initial}:{initial:Overview|null}){
       <div className="lm-herocopy"><div className="lm-kicker"><Bitcoin size={16}/> LAMMB GENESIS</div>
         <h1>Bitcoin Mining Desk</h1>
         <p>Track what it costs to mine Bitcoin against simply holding it.</p>
-        <div className="lm-actions"><a className="lm-button lm-primary" href={miningOwnerPath} target="_top"><ShieldCheck size={16}/> Owner access <ArrowRight size={15}/></a><a className="lm-button" href="#holder-access"><Wallet size={16}/> Holder tools</a></div>
+        <div className="lm-actions"><a className="lm-button" href="#markets">Mining overview <ArrowRight size={15}/></a></div>
       </div>
     </header>
     <div className="lm-strip"><span><span className="lm-dot lime"/> <strong>Paper mining only</strong></span><span><i className={'lm-dot '+(!sample||stale?'amber':'lime')}/> {sample&&!stale?'Market snapshot verified':sample?'Last snapshot is stale':'Waiting for market data'}</span></div>
@@ -139,22 +139,6 @@ export default function LammbMarketDesk({initial}:{initial:Overview|null}){
     </section>
 
     <LammbSpotSignal signal={publicError?null:overview?.phase4??null}/>
-    <details id="holder-access" className="lm-disclosure"><summary>Holder tools &amp; access levels</summary>
-      <p className="lm-leadin">Verify a Genesis wallet with a message signature. No transaction or token approval is requested.</p>
-      <div className="lm-card lm-access"><h3><Wallet size={19}/> Verify a Genesis wallet</h3><LammbWalletPanel access={wallet} id="market-provider" market/></div>
-      <ul className="lm-tiers" aria-label="Vault access levels"><li><strong>5+</strong><span>Vault ledger &amp; pool activity</span></li><li><strong>10+</strong><span>Private paper replay &amp; evidence coverage</span></li><li><strong>25+</strong><span>Time-stamped decision log &amp; export</span></li></ul>
-      {privateError&&<p className="lm-note" role="status">Private data couldn’t be rechecked. The public dashboard is still available.</p>}
-      <LammbSpotReplay replay={desk?.phase4??null}/>
-      {desk&&<LammbScalePortfolios reports={desk.portfolios??null}/>}
-      {p&&<div className="lm-card lm-private"><div className="lm-card-head"><h3><LockKeyhole size={18}/> Legacy paper replay</h3><span>{role==='owner'?'OWNER':'VERIFIED HOLDER'}</span></div>
-        <p>{sats(PAPER_START)} fictional starting balance. An assumed fill settles only after {PAPER_HOURS} consecutive observations.</p>
-        <dl><div><dt>Simulated cash</dt><dd>{sats(p.cash)}</dd></div><div><dt>Settled simulated P&amp;L</dt><dd>{sats(p.pnl)}</dd></div><div><dt>Evidence coverage</dt><dd>{p.samples} / {PAPER_CYCLES} hours</dd></div></dl>
-        <p>{p.blocked?'A missing hour froze an open paper position.':p.open?'A paper position is awaiting evidence.':'No open paper position.'} {p.settled} settled · {p.losses} losses.</p>
-        {desk?.decisions&&<details className="lm-log"><summary>Founders Circle decision log</summary><button className="lm-button" type="button" onClick={exportLog}><Download size={16}/> Export JSON</button>
-          <ul>{desk.decisions.slice(-16).reverse().map((item,i)=><li key={item.hour+'-'+i}><time dateTime={new Date(item.hour).toISOString()}>{clock(item.hour)}</time><span>{item.decision}</span><strong>{item.profit===undefined?'—':sats(item.profit)}</strong></li>)}</ul>
-          {desk.decisions.length===0&&<p>Waiting for observations.</p>}</details>}
-      </div>}
-    </details>
     <details className="lm-disclosure"><summary>Paper results &amp; royalties</summary>
     <section className="lm-section" aria-labelledby="lm-evidence-title"><div className="lm-kicker">02 / PROOF OF WORK</div><h2 id="lm-evidence-title">Paper vs. actual</h2><div className="lm-evidence">
       <article className="lm-card"><Activity size={21}/><div className="lm-kicker">SIMULATED ONLY</div><h3>Mine or keep the sats?</h3>
@@ -162,7 +146,7 @@ export default function LammbMarketDesk({initial}:{initial:Overview|null}){
         <p className="lm-source">Model includes estimated fees and an exit reserve. No trade or BTC purchase.</p></article>
       <article className="lm-card"><Landmark size={21}/><div className="lm-kicker">VERIFIED ON-CHAIN RECEIPTS</div><h3>LAMMB royalties</h3>
         {overview?.treasury?<><Amounts totals={overview.treasury.totals} empty="No verified royalty receipts logged."/><p>{overview.treasury.count} verified {overview.treasury.count===1?'receipt':'receipts'}. These are royalties, not mined BTC or a wallet balance.</p></>:<p>{refreshing?'Checking the royalty ledger…':'Verified royalty totals are unavailable right now.'}</p>}
-        <a href="/lammb-vault#treasury">Treasury details <ArrowUpRight size={15}/></a></article>
+        <a href="/treasury">Treasury details <ArrowUpRight size={15}/></a></article>
       <article className="lm-card"><Bitcoin size={21}/><div className="lm-kicker">ACTUAL MINING</div><h3>BTC paid out</h3><p>No verified BTC mining payout is published in this desk. Simulated sats and royalty receipts are never counted as mining income.</p><a href="/lammb-vault#wallet-access">5+ holder mining activity <ArrowUpRight size={15}/></a></article>
     </div></section>
 
@@ -185,6 +169,23 @@ export default function LammbMarketDesk({initial}:{initial:Overview|null}){
       </details>
     </section>
     </details>
-    <footer className="lm-footer"><strong>RMT<span>.</span> / LAMMB VAULT</strong><a href="/lammb-vault">Back to the Vault <ArrowUpRight size={15}/></a></footer>
+    <details id="holder-access" className="lm-disclosure"><summary>Holder tools &amp; access levels</summary>
+      <a className="lm-button" href={miningOwnerPath} target="_top"><ShieldCheck size={16}/> Owner access <ArrowRight size={15}/></a>
+      <p className="lm-leadin">Verify a Genesis wallet with a message signature. No transaction or token approval is requested.</p>
+      <div className="lm-card lm-access"><h3><Wallet size={19}/> Verify a Genesis wallet</h3><LammbWalletPanel access={wallet} id="market-provider" market/></div>
+      <ul className="lm-tiers" aria-label="Vault access levels"><li><strong>5+</strong><span>Vault ledger &amp; pool activity</span></li><li><strong>10+</strong><span>Private paper replay &amp; evidence coverage</span></li><li><strong>25+</strong><span>Time-stamped decision log &amp; export</span></li></ul>
+      {privateError&&<p className="lm-note" role="status">Private data couldn’t be rechecked. The public dashboard is still available.</p>}
+      <LammbSpotReplay replay={desk?.phase4??null}/>
+      {desk&&<LammbScalePortfolios reports={desk.portfolios??null}/>}
+      {p&&<div className="lm-card lm-private"><div className="lm-card-head"><h3><LockKeyhole size={18}/> Legacy paper replay</h3><span>{role==='owner'?'OWNER':'VERIFIED HOLDER'}</span></div>
+        <p>{sats(PAPER_START)} fictional starting balance. An assumed fill settles only after {PAPER_HOURS} consecutive observations.</p>
+        <dl><div><dt>Simulated cash</dt><dd>{sats(p.cash)}</dd></div><div><dt>Settled simulated P&amp;L</dt><dd>{sats(p.pnl)}</dd></div><div><dt>Evidence coverage</dt><dd>{p.samples} / {PAPER_CYCLES} hours</dd></div></dl>
+        <p>{p.blocked?'A missing hour froze an open paper position.':p.open?'A paper position is awaiting evidence.':'No open paper position.'} {p.settled} settled · {p.losses} losses.</p>
+        {desk?.decisions&&<details className="lm-log"><summary>Founders Circle decision log</summary><button className="lm-button" type="button" onClick={exportLog}><Download size={16}/> Export JSON</button>
+          <ul>{desk.decisions.slice(-16).reverse().map((item,i)=><li key={item.hour+'-'+i}><time dateTime={new Date(item.hour).toISOString()}>{clock(item.hour)}</time><span>{item.decision}</span><strong>{item.profit===undefined?'—':sats(item.profit)}</strong></li>)}</ul>
+          {desk.decisions.length===0&&<p>Waiting for observations.</p>}</details>}
+      </div>}
+    </details>
+    <footer className="lm-footer"><strong>RMT<span>.</span> / OPERATIONS</strong><a href="/operations">Back to RMT Operations <ArrowUpRight size={15}/></a></footer>
   </main>;
 }

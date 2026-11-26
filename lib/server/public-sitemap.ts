@@ -24,7 +24,7 @@ export async function availableSitemap(loadPublicCatalog: () => Promise<{project
       for (const url of Object.values(pair)) alternateLinks.set(url, links);
     }
     const urls = new Set([
-      ...['/', '/calendar', '/guide'].map(path => RMT_PUBLIC_ORIGIN + path),
+      ...['/', '/calendar', '/guide', '/bitcoin-mining'].map(path => RMT_PUBLIC_ORIGIN + path),
       ...alternateLinks.keys(),
       ...projects.map(project=>projectShareUrl(project)),
     ]);
