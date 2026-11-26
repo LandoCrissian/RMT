@@ -1,0 +1,45 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {build} from 'esbuild';
+const {outputFiles}=await build({stdin:{contents:"export * from './lib/radar-intelligence';export {advanceRadarEnrichment,enrichmentDelay,mergeIntelligenceEvents} from './lib/server/radar-intelligence';",resolveDir:process.cwd()},bundle:true,platform:'node',format:'esm',write:false});
+const v=await import('data:text/javascript;base64,'+Buffer.from(outputFiles[0].text).toString('base64'));
+const address='0x'+'a'.repeat(40), id='chain-4663-'+address.slice(2), now=1795710000000;
+const fixture={collection:'project-one',contracts:[{chain:'robinhood',address}],image_url:'https://i.seadn.io/collection.png',project_url:'https://example.org/',twitter_username:'verified_team'};
+test('enrichment requires the exact chain and contract at both marketplace steps',()=>{
+ assert.equal(v.contractCollection({collection:'project-one',address,contract_standard:'erc721'},address),'project-one');
+ assert.equal(v.contractCollection({collection:'project-one',address:address.replace('a','b'),contract_standard:'erc721'},address),null);
+ assert.equal(v.collectionEvidence({...fixture,contracts:[{address,chain:'ethereum'}]},id,'project-one',{},now),null);
+ assert.equal(v.collectionEvidence({...fixture,collection:'wrong'},id,'project-one',{},now),null);
+ assert.equal(v.collectionEvidence({...fixture,is_nsfw:true},id,'project-one',{},now),null);
+});
+test('marketplace attribution cannot authorize unreviewed external sites or X handles',()=>{
+ const result=v.collectionEvidence(fixture,id,'project-one',{},now);
+ assert.equal(result.image,fixture.image_url);assert.equal(result.website,null);assert.equal(result.x,null);
+ const approved=v.collectionEvidence(fixture,id,'project-one',{website:'https://example.org/about',x:'https://x.com/Verified_Team'},now);
+ assert.equal(approved.website,'https://example.org/about');assert.equal(approved.x,'https://x.com/verified_team');
+ assert.equal(v.collectionEvidence({...fixture,image_url:'https://i.seadn.io.evil.example/a.png'},id,'project-one',{},now).image,null);
+ assert.deepEqual(v.radarEvidenceEvents(approved,{...approved,checkedAt:now+1000},'Collection'),[]);
+ const events=v.radarEvidenceEvents(undefined,approved,'Collection');
+ assert.equal(v.mergeIntelligenceEvents([...events,...events]).length,4);
+});
+test('rechecks stay bounded and adapt to recency and repeated misses',()=>{
+ const old=now-5*86400000;
+ assert.equal(v.enrichmentDelay(now,now,0,false),15*60000);
+ assert.equal(v.enrichmentDelay(now,old,0,false),60*60000);
+ assert.equal(v.enrichmentDelay(now,old,8,false),12*3600000);
+ assert.equal(v.enrichmentDelay(now,now,2,true),6*3600000);
+});
+test('parallel ticks reserve one slot and a 429 stops all collection requests',async()=>{
+ const state=new Map();let seq=0,calls=0;
+ const bucket={get:async k=>state.get(k)??null,put:async(k,body,{onlyIf}={})=>{
+  const prior=state.get(k);if(onlyIf?.etagMatches!==undefined&&prior?.etag!==onlyIf.etagMatches||onlyIf?.etagDoesNotMatch==='*'&&prior)return null;
+  const object={etag:String(++seq),json:async()=>JSON.parse(body)};state.set(k,object);return object;
+ }};
+ const db={prepare:()=>({all:async()=>({results:[{id,name:'QA',created:now,website:null,x:null}]})})};
+ const fetcher=async()=>{calls++;return new Response('',{status:429,headers:{'retry-after':'3600'}});};
+ const run=at=>v.advanceRadarEnrichment(bucket,db,at,'fake-test-credential',undefined,fetcher);
+ await Promise.all([run(now),run(now),run(now)]);
+ assert.equal(calls,1);
+ assert.equal(await run(now+25*60000),'deferred');
+ assert.equal(calls,1);
+});

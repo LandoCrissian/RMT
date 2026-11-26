@@ -75,6 +75,10 @@ try{
   currency:'0x'+'0'.repeat(40),limit:1,cap:null}],remaining:null,minted:null};
  await bucket.put('intelligence/autonomous-mint-radar-v1.json',JSON.stringify({at:Date.now(),
   rows:[{drop:sample,projectId:'guns-of-the-hood'},{drop:{...sample,slug:'hidden-sample',name:'Hidden Sample'},projectId:'hidden-test'}]}));
+ const intel=await mf.dispatchFetch(origin+'/api/mint-radar/intelligence');
+ assert.equal(intel.status,200);
+ const intelligence=await intel.json();
+ assert.ok(Array.isArray(intelligence.events)&&Array.isArray(intelligence.data));
  for(const [route,heading] of [['/mint-radar','Mint highlights'],['/es/mint-radar','Acuñaciones destacadas']]){
   const page=await mf.dispatchFetch(origin+route);
   assert.equal(page.status,200,route);
