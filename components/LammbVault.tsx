@@ -55,7 +55,7 @@ export default function LammbVault(){
         <div className="lv-eyebrow"><span/> RMT × LAMMBs Genesis</div>
         <h1>LAMMB <em>Vault.</em></h1>
         <p>Follow Bitcoin mining research and verified creator royalties. Open the holder ledger with five Genesis NFTs in one wallet.</p>
-        <div className="lv-hero-actions"><a className="lv-btn primary" href="/lammb-vault/market">Bitcoin Mining Desk <ArrowUpRight size={17}/></a><a className="lv-btn" href="#wallet-access"><LockKeyhole size={17}/> Holder access</a><a className="lv-btn" href="#treasury"><ArrowDown size={17}/> Public treasury</a><a className="lv-btn" href={MONEY_LAB_PATH}><ArrowUpRight size={17}/> Open Money Lab</a></div>
+        <div className="lv-hero-actions"><a className="lv-btn primary" href="/lammb-vault/market">Bitcoin Mining Desk <ArrowUpRight size={17}/></a><a className="lv-btn" href="#wallet-access"><LockKeyhole size={17}/> Holder access</a><a className="lv-btn" href="#treasury"><ArrowDown size={17}/> Public treasury</a><a className="lv-btn" href="/lammb-vault/mint-desk">Mint Desk <ArrowUpRight size={17}/></a><a className="lv-btn" href={MONEY_LAB_PATH}><ArrowUpRight size={17}/> Open Money Lab</a></div>
       </div>
       <div className="lv-seal" aria-hidden="true"><span>GENESIS</span><strong>5<em>+</em></strong><span>WALLET ACCESS</span></div>
     </header>

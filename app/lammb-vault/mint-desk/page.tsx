@@ -1,5 +1,9 @@
+import {runtime} from '@/lib/server/runtime';
+import {readMintRadar} from '@/lib/server/lammb-mint-radar';
+import {LammbLiveRadar} from '@/components/LammbLiveRadar';
 import {LammbMintDesk} from '@/components/LammbMintDesk';
 import '@/components/lammb-mint-desk.css';
 import type {Metadata} from 'next';
 export const metadata:Metadata={title:'Mint Desk | RMT',description:'Reviewed Robinhood Chain mint phases and access rules.',robots:{index:false,follow:false}};
-export default function Page(){return <LammbMintDesk/>;}
+export const dynamic='force-dynamic';
+export default async function Page(){const now=Date.now(),value=await readMintRadar(runtime().BUCKET,now).catch(()=>null);return <LammbMintDesk radar={<LammbLiveRadar r={value?.r??null} now={now} es={false}/>}/>;}

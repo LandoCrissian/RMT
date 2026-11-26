@@ -9,7 +9,7 @@ const strings={
 type Language=keyof typeof strings;
 
 function art(path:string,provided:Record<string,string>){return provided[path]??path;}
-export function LammbMintDesk({language='en',portable=false,images={}}:{language?:Language;portable?:boolean;images?:Record<string,string>}){
+export function LammbMintDesk({language='en',portable=false,images={},radar}:{language?:Language;portable?:boolean;images?:Record<string,string>;radar?:React.ReactNode}){
  const t=strings[language],es=language==='es',base=portable?'https://rmtlaunch.fun':'';
  const home=base+(es?'/es':'/');
  return <main className="md-shell" lang={language} id="mint-desk">
@@ -18,7 +18,8 @@ export function LammbMintDesk({language='en',portable=false,images={}}:{language
    <nav aria-label={t.nav}><a href={base+'/lammb-vault'}>{t.vault}</a>{!portable&&<a className="md-lang" href={es?'/lammb-vault/mint-desk':'/es/lammb-vault/mint-desk'} hrefLang={es?'en':'es'}>{t.language}</a>}<a className="md-directory" href={home}><ArrowLeft size={14} aria-hidden="true"/>{t.directory}</a></nav>
   </header>
   <header className="md-intro"><div><p className="md-eyebrow">{t.intro}</p><h1>{t.title}</h1><p className="md-dek">{t.dek}</p></div><span className="md-mode"><span/>{t.preview}</span></header>
-  <div className="md-source"><Clock3 size={16} aria-hidden="true"/><p>{t.sourceNote}</p><time dateTime="2026-11-25">{t.reviewed}</time></div>
+  {radar}
+  <div className="md-source md-snapshot"><Clock3 size={16} aria-hidden="true"/><p>{t.sourceNote}</p><time dateTime="2026-11-25">{t.reviewed}</time></div>
   <section aria-labelledby="mint-observed">
    <div className="md-section-title"><h2 id="mint-observed">{t.observed}</h2></div>
    <div className="md-cards">{mintDrops.filter(d=>d.state==='observed').map(d=><DropCard key={d.id} d={d} t={t} base={base} es={es} images={images}/>)}</div>
