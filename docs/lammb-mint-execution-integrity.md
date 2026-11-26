@@ -45,3 +45,17 @@ hourly market intake are unchanged. Successful observations are not promised.
 Mint discovery and offer scans respect the existing shared OpenSea cooldown.
 Open paper lots remain eligible for exit review on a fresh empty discovery frame,
 while such a frame never opens a new entry lane.
+
+## First positive paper result
+
+The conditional head write pins the first evidence frame that takes cumulative
+realized paper P&L above zero with a profitable, exact-token simulated exit.
+The Mint Desk replays that frame and checks its immutable evidence before
+showing the receipt. That historical milestone is separate from current
+portfolio P&L. The receipt itemizes entry cost, gross proceeds, exit gas,
+fees and royalties, and the time and block of the exact-token check. Missing
+or invalid evidence cannot create a receipt.
+
+The page also shows a live shared marketplace cooldown from cached storage,
+separately from the most recent completed decision. No marketplace calls are
+needed to display the portfolio, cooldown or receipt.

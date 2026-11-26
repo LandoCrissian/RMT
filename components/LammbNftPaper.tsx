@@ -1,3 +1,4 @@
+import type {PaperProfitReceipt} from '../lib/server/lammb-nft-journal';
 import {bankroll,limits,strategy,type LegacyAudit,type Paper,type Reason} from '../lib/lammb-nft-paper';
 const labels:Record<Reason,[string,string]>={
  'no-market':['No reviewed public mint in this scan','No hubo acuñación pública revisada'],
@@ -11,12 +12,13 @@ const labels:Record<Reason,[string,string]>={
  risk:['Risk limit or minimum edge not met','No se cumplió el límite o margen mínimo'],
  acquired:['Paper acquisition','Adquisición simulada'],exited:['Paper sale','Venta simulada'],listed:['Paper listing','Anuncio simulado'],drawdown:['Drawdown stop','Pausa por caída'],
 };
-export function LammbNftPaper({state,es,audit,tip}:{state:Paper;es:boolean;audit?:LegacyAudit;tip?:string|null}){
+export function LammbNftPaper({state,es,audit,tip,pausedUntil,receipt}:{state:Paper;es:boolean;audit?:LegacyAudit;tip?:string|null;pausedUntil?:number|null;receipt?:PaperProfitReceipt|null}){
  const i=es?1:0,t=(a:string,b:string)=>es?b:a;
  const usd=(v:number)=>new Intl.NumberFormat(es?'es-US':'en-US',{style:'currency',currency:'USD'}).format(v/100);
  const date=(n:number)=>new Intl.DateTimeFormat(es?'es':'en-US',{dateStyle:'medium',timeStyle:'short',timeZone:'UTC'}).format(n)+' UTC';
  const eth=state.initialEth&&state.lastEth?Math.floor(bankroll*state.lastEth/state.initialEth):null;
  const checkText:Record<string,string>={
+  'cooldown':t('The scan paused when the marketplace entered cooldown.','La consulta se pausó por el periodo de espera del mercado.'),
   'not-checked':t('An offer check was unavailable.','No se pudo consultar las ofertas.'),
   'quota-reserve':t('No offers checked. The collector reserved its remaining request budget.','No se consultaron ofertas. El recolector reservó las solicitudes disponibles.'),
   'http-429':t('The marketplace rate-limited this scan. No trades were booked.','El mercado limitó las solicitudes. No se contabilizaron operaciones.'),
@@ -31,6 +33,21 @@ export function LammbNftPaper({state,es,audit,tip}:{state:Paper;es:boolean;audit
     <dl className="md-facts"><div><dt>{t('Cash benchmark','Referencia en efectivo')}</dt><dd>{usd(bankroll)}</dd></div><div><dt>{t('Hold ETH benchmark','Referencia mantener ETH')}</dt><dd>{eth===null?'—':usd(eth)}</dd></div><div><dt>{t('Max drawdown','Caída máxima')}</dt><dd>{usd(state.drawdown)}</dd></div></dl>
     <p className="md-rank-note">{state.run?t('Last decision check','Última revisión')+' · '+date(state.run):t('Waiting for the first eligible radar cycle.','Esperando el primer ciclo del radar.')}{state.fxAt?t(' · ETH quote ',' · Cotización ETH ')+date(state.fxAt):''}</p>
     {!legacy&&!!state.run&&<p className="md-rank-note">{checkText[state.checks.status]??(state.checks.status==='observed'?t('Offers with complete proof','Ofertas con verificación completa')+' · '+state.checks.count:t('A complete offer check was not available.','No se pudo completar la verificación de ofertas.'))}</p>}
+    {!legacy&&pausedUntil&&<p className="md-rank-note">{t('Marketplace reads paused until','Consultas al mercado en pausa hasta')} <time dateTime={new Date(pausedUntil).toISOString()}>{date(pausedUntil)}</time>.</p>}
+    {!legacy&&receipt&&<section className="md-card" aria-labelledby="md-profit-title">
+     <h3 id="md-profit-title">{t('First net-positive paper result','Primer resultado neto positivo en simulación')}</h3>
+     <p>{receipt.slug} #{receipt.token} · {t('Exact NFT, simulated sale','NFT exacto, venta simulada')} · <time dateTime={new Date(receipt.at).toISOString()}>{date(receipt.at)}</time></p>
+     <dl className="md-facts">
+       <div><dt>{t('Total entry cost','Costo total de entrada')}</dt><dd>{usd(receipt.entryCost)}</dd></div>
+       <div><dt>{t('Gross sale','Venta bruta')}</dt><dd>{usd(receipt.gross)}</dd></div>
+       <div><dt>{t('Fees and royalties','Comisiones y regalías')}</dt><dd>{usd(receipt.deductions)}</dd></div>
+       <div><dt>{t('Exit gas','Gas de salida')}</dt><dd>{usd(receipt.exitGas)}</dd></div>
+       <div><dt>{t('Net on this sale','Neto de esta venta')}</dt><dd>{usd(receipt.net)}</dd></div>
+       <div><dt>{t('Realized total at the time','Total realizado en ese momento')}</dt><dd>{usd(receipt.portfolio)}</dd></div>
+     </dl>
+     <p className="md-rank-note">{t('Verified paper evidence','Evidencia simulada verificada')} · {t('Block','Bloque')} {receipt.block} · <code>{receipt.evidence.slice(0,12)}</code></p>
+    </section>}
+    {!legacy&&!receipt&&<p className="md-rank-note">{t('No net-positive paper result has been verified yet.','Aún no se ha verificado un resultado neto positivo en simulación.')}</p>}
     {!legacy&&state.realized===0&&<p className="md-rank-note">{t('An open position or advertised bid is not profit. Net profit is recorded only after a simulated sale and costs.','Una posición abierta o una oferta anunciada no es ganancia. Solo se registra la ganancia neta tras una venta simulada y sus costos.')}</p>}
     {state.stopped&&<p>{t('New entries paused by drawdown control.','Nuevas entradas en pausa por caída.')}</p>}
     {legacy&&<p>{t('Legacy records are retained. Forecasts and new paper fills are paused because prior lots lack exact-token evidence.','Se conservan los registros anteriores. Las previsiones y nuevas operaciones simuladas están en pausa porque faltan pruebas del token exacto.')}</p>}

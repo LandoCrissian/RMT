@@ -10,7 +10,7 @@ import {currentPhase,radarObject,type Radar} from '../lammb-mint-radar';
 import {walletDrops,isWalletDrop,type WalletDrop} from '../lammb-mint-wallet';
 import {verifyMintCollection,walletMintRead} from './lammb-mint-wallet';
 import {auditLegacy,paperChain,paperMoney,replayNftPaper,seedPaper,strategy,type Frame,type Lot,type Paper,type Quote} from '../lammb-nft-paper';
-import {baseline,legacyKey,paperKey,saveEvidence,type PaperHead} from './lammb-nft-journal';
+import {baseline,firstPositiveFrame,legacyKey,paperKey,readPaperProfitReceipt,saveEvidence,type PaperHead} from './lammb-nft-journal';
 import {holdOpenSea,openSeaCooldown,openSeaRetryAfter} from './opensea-cooldown';
 const zero='0x'+'0'.repeat(40),zeroKey='0x'+'0'.repeat(64);
 const hash=(input:string)=>bytesToHex(keccak_256(hexToBytes(input)));
@@ -182,18 +182,25 @@ export async function readNftPaper(bucket:R2Bucket|undefined){
  const object=await bucket?.get(paperKey);
  if(object){const head=await object.json<PaperHead>();return {object,...head,legacyObject:null};}
  const legacyObject=await bucket?.get(legacyKey),old=await legacyObject?.json<LegacyStored>(),state=old?.state??seedPaper();
- return {object:null,legacyObject:legacyObject??null,state,audit:auditLegacy(state),tip:null,lease:old?.lease??0,retryAt:old?.retryAt??0};
+ return {object:null,firstProfit:undefined,legacyObject:legacyObject??null,state,audit:auditLegacy(state),tip:null,lease:old?.lease??0,retryAt:old?.retryAt??0};
+}
+// The public desk reads stored state only. Viewing it does not place orders or request market data.
+export async function readPaperDesk(bucket:R2Bucket|undefined,now:number){
+ const [paper,shared]=await Promise.all([readNftPaper(bucket),bucket?openSeaCooldown(bucket,now).catch(()=>null):null]);
+ const pausedUntil=Math.max(shared??0,paper.retryAt);
+ const receipt=bucket&&paper.firstProfit?await readPaperProfitReceipt(bucket,paper).catch(()=>null):null;
+ return {...paper,pausedUntil:pausedUntil>now?pausedUntil:null,receipt};
 }
 export async function advanceNftPaper(bucket:R2Bucket,radar:Radar,bootstrap:string|undefined,rotation:string|undefined,now=Date.now(),read:typeof fetch=fetch,clock=Date.now){
  const source=radar.frames[0];if(!source||now<source.at||now-source.at>7_200_000||!['observed','no-verified-records'].includes(radar.status))return;
- const {object,state,lease,retryAt,audit,tip,legacyObject}=await readNftPaper(bucket);
+ const {object,state,lease,retryAt,audit,tip,legacyObject,firstProfit}=await readNftPaper(bucket);
  if(state.sourceAt>=source.at||now-lease<120_000||now<retryAt)return;
  // When discovery is empty only manage existing inventory. No new market lane opens.
  if(radar.status==='no-verified-records'&&!state.inventory.length)return;
  // Defer without claiming the observation, so it can still be used while fresh after cooldown.
  if(now<radar.retryAt||await openSeaCooldown(bucket,now))return;
  const previous=tip??await saveEvidence(bucket,baseline(state));
- const lock=await bucket.put(paperKey,JSON.stringify({state,lease:now,audit,tip:previous,retryAt} satisfies PaperHead),
+ const lock=await bucket.put(paperKey,JSON.stringify({state,lease:now,audit,tip:previous,retryAt,firstProfit} satisfies PaperHead),
   {onlyIf:object?{etagMatches:object.etag}:{etagDoesNotMatch:'*'}});
  if(!lock)return;
  if(!object&&(await bucket.head(legacyKey))?.etag!==legacyObject?.etag){
@@ -220,6 +227,8 @@ export async function advanceNftPaper(bucket:R2Bucket,radar:Radar,bootstrap:stri
  for(const [slug,lot] of [...candidates].slice(0,2)){
   let reason:Paper['log'][number]['reason']='not-checked';
   if(token&&cashRate&&status==='observed')try{
+   const hold=await openSeaCooldown(bucket,clock());
+   if(hold){status='cooldown';retry=Math.max(retry,hold);break;}
    const response=await read('https://api.opensea.io/api/v2/offers/collection/'+slug+'?limit=4',{headers:{'x-api-key':token,accept:'application/json'},redirect:'manual',signal:AbortSignal.timeout(3500)});
    if(!response.ok){
     status='http-'+response.status;
@@ -246,5 +255,5 @@ export async function advanceNftPaper(bucket:R2Bucket,radar:Radar,bootstrap:stri
  const next=replayNftPaper(state,frame,audit);
  if(next.state===state)return;
  const committedTip=await saveEvidence(bucket,{version:1,kind:'decision',previous,frame,state:next.state,decisions:next.decisions});
- await bucket.put(paperKey,JSON.stringify({state:next.state,lease:now,audit,tip:committedTip,retryAt:retry} satisfies PaperHead),{onlyIf:{etagMatches:lock.etag}});
+ await bucket.put(paperKey,JSON.stringify({state:next.state,lease:now,audit,tip:committedTip,retryAt:retry,firstProfit:firstProfit??(firstPositiveFrame(state,next)?committedTip:undefined)} satisfies PaperHead),{onlyIf:{etagMatches:lock.etag}});
 }

@@ -1,6 +1,6 @@
 import {test} from 'node:test';import assert from 'node:assert/strict';import {build} from 'esbuild';import {readFile} from 'node:fs/promises';
-const {outputFiles:[b]}=await build({stdin:{contents:"export * from './lib/lammb-nft-paper';export {parseFundedCandidate,bidFunded,exactTransfer,readNftPaper,advanceNftPaper,firstFundedBid} from './lib/server/lammb-nft-paper';export * from './lib/server/lammb-nft-journal';export {holdOpenSea} from './lib/server/opensea-cooldown';export {refreshMintRadar} from './lib/server/lammb-mint-radar';",resolveDir:process.cwd()},bundle:true,platform:'node',format:'esm',write:false});
-const {strategy,seedPaper,replayNftPaper,parseFundedCandidate,bidFunded,paperMoney,auditLegacy,baseline,saveEvidence,replayEvidence,paperKey,legacyKey,stablePaperJson,exactTransfer,readNftPaper,advanceNftPaper,firstFundedBid,holdOpenSea,refreshMintRadar}=await import('data:text/javascript;base64,'+Buffer.from(b.text).toString('base64'));
+const {outputFiles:[b]}=await build({stdin:{contents:"export * from './lib/lammb-nft-paper';export {parseFundedCandidate,bidFunded,exactTransfer,readNftPaper,readPaperDesk,advanceNftPaper,firstFundedBid} from './lib/server/lammb-nft-paper';export * from './lib/server/lammb-nft-journal';export {holdOpenSea} from './lib/server/opensea-cooldown';export {refreshMintRadar} from './lib/server/lammb-mint-radar';",resolveDir:process.cwd()},bundle:true,platform:'node',format:'esm',write:false});
+const {strategy,seedPaper,replayNftPaper,parseFundedCandidate,bidFunded,paperMoney,auditLegacy,baseline,saveEvidence,replayEvidence,readPaperProfitReceipt,firstPositiveFrame,paperKey,legacyKey,stablePaperJson,exactTransfer,readNftPaper,readPaperDesk,advanceNftPaper,firstFundedBid,holdOpenSea,refreshMintRadar}=await import('data:text/javascript;base64,'+Buffer.from(b.text).toString('base64'));
 const t=Date.UTC(2026,11,1),hour=3600000,status={status:'observed',count:1};
 const word=n=>'0x'+BigInt(n).toString(16).padStart(64,'0');
 const contract='0xb94f7011dae3f7a909a2c5b62b4dbcaa16e81b28', rate=200000;
@@ -172,4 +172,31 @@ test('an empty discovery frame can manage an existing lot but cannot open a fres
  const blank=new Bucket();
  await advanceNftPaper(blank,radar,undefined,undefined,at,async()=>{throw new Error('no entry lane');},()=>at);
  assert.equal((await readNftPaper(blank)).state.run,0);
+});
+
+test('profit receipt requires a positive net realized portfolio after verified exact-token settlement',async()=>{
+ const db=new Bucket(),steps=[t,t+hour,t+2*hour];
+ let state=seedPaper(),tip=await saveEvidence(db,baseline(state));
+ for(const at of steps){
+  const previous=tip,f=frame(at,at===t?[q(t)]:at===t+hour?[]:[exit(state,at)]),result=replayNftPaper(state,f);
+  assert.equal(firstPositiveFrame(state,result),at===steps[2]);
+  if(at===steps[2])assert.equal(firstPositiveFrame({...state,realized:10},result),false);
+  assert.equal(firstPositiveFrame(state,{...result,state:{...result.state,realized:0}}),false);
+  tip=await saveEvidence(db,{version:1,kind:'decision',previous,frame:f,...result});state=result.state;
+ }
+ const head={state,audit:'empty',tip,firstProfit:tip,lease:0,retryAt:0};
+ assert.deepEqual(await readPaperProfitReceipt(db,head),{at:t+2*hour,slug:'wearers',token:'100',block:124,entryCost:45,gross:177,deductions:14,exitGas:18,net:100,portfolio:100,evidence:tip});
+ assert.equal(await readPaperProfitReceipt(db,{...head,audit:'unverifiable'}),null);
+ assert.equal(await readPaperProfitReceipt(db,{...head,state:{...state,run:t}}),null);
+ await db.put(paperKey,JSON.stringify(head));
+ const k=[...db.rows.keys()].find(k=>k.includes(tip));await db.put(k,'{"spoof":true}');
+ await assert.rejects(readPaperProfitReceipt(db,head),/hash mismatch/);
+ assert.equal((await readPaperDesk(db,t+3*hour)).receipt,null);
+});
+test('paper desk reports an active shared hold but not a stale cooldown or completed profit',async()=>{
+ const db=new Bucket(),until=t+hour;await holdOpenSea(db,until);
+ const before=await readPaperDesk(db,t);assert.equal(before.pausedUntil,until);
+ assert.equal(before.receipt,null);assert.equal(before.state.realized,0);
+ const after=await readPaperDesk(db,until);assert.equal(after.pausedUntil,null);
+ assert.equal(await db.get(paperKey),null);
 });

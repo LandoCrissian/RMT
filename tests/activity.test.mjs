@@ -264,7 +264,9 @@ test('legacy editorial interest choices survive taxonomy migration and continue 
 test('upcoming events respect discovery scopes, legacy pagination, saved reminders and moderation',async t=>{
   const db=database(t);
   owner(db);update(db,"past-update-one");update(db,"past-update-two");
-  const now=Date.now();
+  // Pin this fixture so an editorial event can't move ahead of the seeded rows as wall time advances.
+  const now=at;
+  t.mock.timers.enable({apis:['Date'],now});
   function event(id,project,delta,status='published',hasPublished=true){
     insert(db,'calendar_events',{id,project_id:project,type_id:'community',status,revision:1,
       published:hasPublished?JSON.stringify({title:id,startsAt:now+delta}):null,draft:'{"title":"private draft"}',
