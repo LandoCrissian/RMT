@@ -34,3 +34,18 @@ export function formatFloorUsd(wei:string,centsPerEth:number,locale:string){
  const cents=(value+fromWei/BigInt(2))/fromWei;
  return format.formatToParts(cents/BigInt(100)).map(part=>part.type==='fraction'?(cents%BigInt(100)).toString().padStart(2,'0'):part.value).join('');
 }
+
+export type FloorPoint=FloorQuote&{usdCentsPerEth?:number};
+export const lastKnownFloorAge=24*60*60_000;
+export function validFloorPoint(raw:unknown,now:number):raw is FloorPoint{
+ if(!raw||typeof raw!=='object')return false;
+ const p=raw as FloorPoint;
+ return Number.isSafeInteger(p.observedAt)&&now-p.observedAt>=0&&now-p.observedAt<7*lastKnownFloorAge&&validFloorQuote(p,p.observedAt);
+}
+export function appendFloorPoints(history:FloorPoint[],point:FloorPoint,now:number){
+ const recent=history.filter(p=>validFloorPoint(p,now)&&p.observedAt<point.observedAt);
+ return [...recent.filter(p=>Math.floor(p.observedAt/(30*60_000))!==Math.floor(point.observedAt/(30*60_000))),point].slice(-336);
+}
+export function chartHasCoverage(points:FloorPoint[]){
+ return points.length>=3&&points[points.length-1].observedAt-points[0].observedAt>=60*60_000;
+}

@@ -1,9 +1,10 @@
 'use client';
 import {useEffect,useState} from 'react';
-import {validFloorQuote,validFloorUsdRate,type FloorQuote,type FloorUsdRate} from '@/lib/directory-floor-label';
+import {validFloorQuote,validFloorPoint,lastKnownFloorAge,validFloorUsdRate,type FloorPoint,type FloorQuote,type FloorUsdRate} from '@/lib/directory-floor-label';
 
 export function useDirectoryFloors(enabled:boolean){
  const [snapshot,setSnapshot]=useState<Record<string,FloorQuote>>({});
+ const [past,setPast]=useState<Record<string,FloorPoint>>({});
  const [rate,setRate]=useState<FloorUsdRate|null>(null);
  const [clock,setClock]=useState(0);
  useEffect(()=>{
@@ -18,13 +19,14 @@ export function useDirectoryFloors(enabled:boolean){
     if(!res.ok)return;
     const data=await res.json();
     if(!data||typeof data!=='object')return;
-    const {source,quotes,usdRate}=data as {source?:unknown;quotes?:unknown;usdRate?:unknown};
+    const {source,quotes,usdRate,lastKnown}=data as {source?:unknown;quotes?:unknown;usdRate?:unknown;lastKnown?:unknown};
     const at=Date.now();
     if(request.signal.aborted||source!=='OpenSea'||!quotes||typeof quotes!=='object')return;
     const accepted=Object.entries(quotes).filter(([,q])=>validFloorQuote(q,at));
     const admittedRate=validFloorUsdRate(usdRate,at)?usdRate:null;
     hasDollars=!!admittedRate;
     setRate(admittedRate);
+    setPast(Object.fromEntries(Object.entries(lastKnown&&typeof lastKnown==='object'?lastKnown:{}).filter(([,p])=>validFloorPoint(p,at))) as Record<string,FloorPoint>);
     setSnapshot(Object.fromEntries(accepted) as Record<string,FloorQuote>);
     setClock(at);
    }catch{/* Missing market data does not affect directory browsing. */}
@@ -35,10 +37,12 @@ export function useDirectoryFloors(enabled:boolean){
  },[enabled]);
  useEffect(()=>{
   if(!enabled||!clock)return;
-  const next=Math.min(rate&&rate.expiresAt>clock?rate.expiresAt:Infinity,...Object.values(snapshot).filter(q=>q.expiresAt>clock).map(q=>q.expiresAt));
+  const next=Math.min(rate&&rate.expiresAt>clock?rate.expiresAt:Infinity,...Object.values(past).map(q=>q.observedAt+lastKnownFloorAge).filter(e=>e>clock),...Object.values(snapshot).filter(q=>q.expiresAt>clock).map(q=>q.expiresAt));
   if(!Number.isFinite(next))return;
   const timer=window.setTimeout(()=>setClock(Date.now()),Math.max(0,next-Date.now())+5);
   return()=>window.clearTimeout(timer);
- },[enabled,clock,snapshot,rate]);
- return enabled?(projectId:string)=>{const q=snapshot[projectId],now=Math.max(clock,Date.now());return validFloorQuote(q,now)?{...q,usdRate:validFloorUsdRate(rate,now)?rate:null}:undefined;}:()=>undefined;
+ },[enabled,clock,snapshot,rate,past]);
+ return enabled?(projectId:string)=>{const q=snapshot[projectId],now=Math.max(clock,Date.now());if(validFloorQuote(q,now))return {...q,stale:false,cents:validFloorUsdRate(rate,now)?rate.centsPerEth:undefined};
+  const p=past[projectId]??q;
+  return validFloorPoint(p,now)&&now-p.observedAt<lastKnownFloorAge?{...p,stale:true,cents:p.usdCentsPerEth}:undefined;}:()=>undefined;
 }

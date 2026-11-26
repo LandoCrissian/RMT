@@ -7,7 +7,7 @@ export const dynamic='force-dynamic';
 export async function GET(){
  const headers={'Cache-Control':'no-store'};
  try{
-  const env=runtime(),now=Date.now(),{quotes,backstopDue}=await readDirectoryFloorSnapshot(env.BUCKET,now);
+  const env=runtime(),now=Date.now(),{quotes,lastKnown,backstopDue}=await readDirectoryFloorSnapshot(env.BUCKET,now);
   // Cache-only response. If the scheduled job did not run, a single lease
   // holder can warm the reviewed collection set without delaying the page.
   if(backstopDue&&env.BUCKET&&env.RMT_OPENSEA_READ_TOKEN){
@@ -27,6 +27,6 @@ export async function GET(){
     }
    }catch{/* Keep eligible ETH quotes if the exchange-rate cache fails. */}
   }
-  return Response.json({source:'OpenSea',quotes,usdRate},{headers});
+  return Response.json({source:'OpenSea',quotes,lastKnown,usdRate},{headers});
  }catch{return Response.json({source:'OpenSea',quotes:{}},{headers});}
 }

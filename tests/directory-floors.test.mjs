@@ -84,3 +84,28 @@ test('a single USD rate refresh is shared, expires, and is not extended on provi
  assert.equal((await api.readDirectoryUsdSnapshot(bucket,now+300_000)).rate,null);
  assert.equal(api.validFloorUsdRate({...rate,expiresAt:now+360_000},now),false);
 });
+
+
+test('last-known floor remains separate from active asks and is removed after 24 hours',async()=>{
+ const point={wei:'12500000000000000',observedAt:now-120*60000,expiresAt:now-50*60000,usdCentsPerEth:180000};
+ const fresh={wei:point.wei,observedAt:now,expiresAt:now+60000};
+ const cache={attempt:now,quotes:{[pin.projectId]:fresh},history:{[pin.projectId]:[point]}};
+ const bucket={get:async()=>({json:async()=>cache})};
+ const active=await api.readDirectoryFloorSnapshot(bucket,now);
+ assert.equal(active.lastKnown[pin.projectId],undefined);
+ delete cache.quotes[pin.projectId];
+ const historical=await api.readDirectoryFloorSnapshot(bucket,now);
+ assert.equal(historical.quotes[pin.projectId],undefined);
+ assert.deepEqual(historical.lastKnown[pin.projectId],point);
+ assert.equal((await api.readDirectoryFloorSnapshot(bucket,point.observedAt+api.lastKnownFloorAge)).lastKnown[pin.projectId],undefined);
+});
+test('sampled history uses observed points, a seven-day retention window and minimum chart coverage',()=>{
+ const makePoint=at=>({wei:'1500000000000000',observedAt:at,expiresAt:at+60000});
+ const expired=makePoint(now-8*86400000),a=makePoint(now-120*60000),b=makePoint(now-60*60000),c=makePoint(now);
+ const history=[a,b,c].reduce((h,item)=>api.appendFloorPoints(h,item,now),[expired]);
+ assert.deepEqual(history,[a,b,c]);assert.equal(api.chartHasCoverage(history),true);
+ assert.equal(api.chartHasCoverage(history.slice(0,2)),false);
+ assert.equal(api.chartHasCoverage([makePoint(now-30),makePoint(now-20),makePoint(now)]),false);
+ const revised=makePoint(now+1000);
+ assert.equal(api.appendFloorPoints(history,revised,now+1000).at(-1),revised);
+});

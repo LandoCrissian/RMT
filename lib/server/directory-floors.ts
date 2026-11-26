@@ -1,5 +1,6 @@
+import {refreshDirectoryUsd} from './directory-usd';
 import {approvedMarkets,robinhoodEth,safeObject,type MarketPin} from '../market-intelligence';
-import {floorMaxAge,validFloorQuote,type FloorQuote} from '../directory-floor-label';
+import {floorMaxAge,validFloorQuote,validFloorPoint,appendFloorPoints,lastKnownFloorAge,type FloorPoint,type FloorQuote} from '../directory-floor-label';
 import {boundedBody} from './bounded-market-body';
 import {readOpenSeaCredential} from './opensea-rotation';
 
@@ -9,7 +10,7 @@ const fallbackInterval=75*60_000;
 const validChain=new Set(['robinhood','robinhood_chain','robinhood-chain']);
 const asString=(value:unknown)=>typeof value==='string'?value.toLowerCase():'';
 const signedSeaport='0x0000000000000068f116a894984e2db1123eb395';
-type Cache={attempt:number;quotes:Record<string,FloorQuote>};
+type Cache={attempt:number;quotes:Record<string,FloorQuote>;history?:Record<string,FloorPoint[]>};
 
 function integer(raw:unknown){
  if(typeof raw==='number'&&Number.isSafeInteger(raw)&&raw>=0)return String(raw);
@@ -76,26 +77,48 @@ export async function refreshDirectoryFloors(bucket:R2Bucket|undefined,bootstrap
  if(saved&&now-saved.attempt<(backstop?fallbackInterval:attemptInterval))return {status:'recent'};
  const token=await readOpenSeaCredential(bucket,bootstrap,secret,now);
  if(!token)return {status:'not-configured'};
- const claim=await bucket.put(cacheKey,JSON.stringify({attempt:now,quotes:saved?.quotes??{}}),{onlyIf:prior?{etagMatches:prior.etag}:{etagDoesNotMatch:'*'}});
+ const claim=await bucket.put(cacheKey,JSON.stringify({attempt:now,quotes:saved?.quotes??{},history:saved?.history}),{onlyIf:prior?{etagMatches:prior.etag}:{etagDoesNotMatch:'*'}});
  if(!claim)return {status:'recent'};
- const result=await collectDirectoryFloors(token,now);
+ const [result,rate]=await Promise.all([collectDirectoryFloors(token,now),refreshDirectoryUsd(bucket,now).catch(()=>null)]);
  const {quotes,covered,tracked,failures,limited}=result;
  // Never extend a previously observed quote or retain it once its listing was rechecked.
- const written=await bucket.put(cacheKey,JSON.stringify({attempt:now,quotes}),{onlyIf:{etagMatches:claim.etag}});
+ const history:Record<string,FloorPoint[]>={};
+ for(const pin of approvedMarkets){
+  const id=pin.projectId,q=quotes[id];
+  let previous=(saved?.history?.[id]??[]).filter(p=>validFloorPoint(p,now));
+  const old=saved?.quotes?.[id];
+  if(!previous.length&&validFloorPoint(old,now)&&(!q||old.observedAt<q.observedAt))previous=[old];
+  const points=q?appendFloorPoints(previous,{...q,...(rate?{usdCentsPerEth:rate.centsPerEth}:{})},now):previous;
+  if(points.length)history[id]=points;
+ }
+ const written=await bucket.put(cacheKey,JSON.stringify({attempt:now,quotes,history}),{onlyIf:{etagMatches:claim.etag}});
  if(written)console.info('RMT directory floors refreshed',{covered,tracked,eligible:Object.keys(quotes).length,failures,limited});
  return written?{status:limited?'limited':'observed',covered,tracked,eligible:Object.keys(quotes).length,failures}:{status:'unavailable'};
 }
 
 export async function readDirectoryFloorSnapshot(bucket:R2Bucket|undefined,now=Date.now()){
  const object=await bucket?.get(cacheKey),cache=await object?.json<Cache>();
- const quotes:Record<string,FloorQuote>={};
+ const quotes:Record<string,FloorQuote>={},lastKnown:Record<string,FloorPoint>={};
  for(const pin of approvedMarkets){
   const q=cache?.quotes?.[pin.projectId];
   if(validFloorQuote(q,now))quotes[pin.projectId]={wei:q.wei,observedAt:q.observedAt,expiresAt:q.expiresAt};
+  else {
+   const previous=cache?.history?.[pin.projectId]?.at(-1)??q;
+   if(validFloorPoint(previous,now)&&now-previous.observedAt<lastKnownFloorAge)lastKnown[pin.projectId]=previous;
+  }
  }
- return {quotes,backstopDue:!cache||now-cache.attempt>=fallbackInterval};
+ return {quotes,lastKnown,backstopDue:!cache||now-cache.attempt>=fallbackInterval};
 }
 
 export async function readDirectoryFloors(bucket:R2Bucket|undefined,now=Date.now()){
  return (await readDirectoryFloorSnapshot(bucket,now)).quotes;
+}
+
+export async function readProjectFloorHistory(bucket:R2Bucket|undefined,id:string,now=Date.now()){
+ if(!approvedMarkets.some(pin=>pin.projectId===id))return [];
+ const object=await bucket?.get(cacheKey),saved=await object?.json<Cache>();
+ const points=(saved?.history?.[id]??[]).filter(p=>validFloorPoint(p,now)).slice(-336);
+ const current=saved?.quotes?.[id];
+ if(validFloorPoint(current,now)&&(!points.length||points.at(-1)!.observedAt<current.observedAt))points.push(current);
+ return points;
 }
