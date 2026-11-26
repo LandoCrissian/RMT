@@ -75,8 +75,18 @@ try{
   assert.equal(page.status,200,route);
   const html=await page.text(), markup=html.replace(/<script[\s\S]*?<\/script>/g,'');
   assert.ok(markup.includes(heading),route);
+  if(open <= timestamp && close - timestamp > 86400 && collectionRemaining > 0){
+   assert.ok(markup.includes(route.startsWith('/es/') ? 'Acuñación abierta' : 'Minting now'),route);
+   assert.doesNotMatch(markup, /<strong>\d+ d \d+ h<\/strong>/);
+  }
   assert.ok(!markup.includes('Public mint finder')&&!markup.includes('Buscador de acuñaciones públicas'),route);
   assert.equal((markup.match(/<strong>Guns of the Hood<\/strong>/g)??[]).length,1,route);
+ }
+ for(const route of ['/operations','/es/operations']){
+  const response = await mf.dispatchFetch(origin + route);
+  assert.equal(response.status, 200);
+  const html = await response.text();
+  assert.doesNotMatch(html, /href="\/lammb-vault#wallet-access"/);
  }
  assert.equal((await api('https://unrelated.invalid')).status,403);
  assert.equal((await api(origin,'unreviewed-contract')).status,400);

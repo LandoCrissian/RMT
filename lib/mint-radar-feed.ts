@@ -72,7 +72,13 @@ export function mergePublicMintRows(marketRows:FeedCard[], sources:MintFinderRow
   for(let i=rows.length-1;i>=0;i--)if(matches(rows[i]))rows.splice(i,1);
   if(index<0)rows.push(combined);else rows.splice(index,0,combined);
  }
- return rows.sort((a,b)=>Number(b.status==='observed')-Number(a.status==='observed')||(a.at??Infinity)-(b.at??Infinity)||a.name.localeCompare(b.name));
+ // Order by the next useful event. Open collections use their close time.
+ const nextEvent = (row: FeedCard) => {
+  if (row.conflict) return Infinity;
+  const timestamp = row.status === 'observed' ? row.ends : row.at;
+  return timestamp !== null && timestamp > now ? timestamp : Infinity;
+ };
+ return rows.sort((a, b) => nextEvent(a) - nextEvent(b) || a.name.localeCompare(b.name));
 }
 export function filterFeed(rows:FeedCard[],q:string,filter:FeedFilter,room:string[],now:number){
  const normalized=(x:string)=>x.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().trim();

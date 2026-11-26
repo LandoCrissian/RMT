@@ -110,13 +110,16 @@ export function MintRadarFeed({rows:marketRows,initial,es,incomplete,profiles={}
     const proof=x.walletKey?fresh(proofs[x.walletKey]):undefined, match=!!x.walletKey&&room.includes(x.walletKey);
     const status=x.checked&&now-x.checked>7_200_000?'stale':x.status==='observed'&&x.ends&&x.ends<=now?'unconfirmed':x.status==='upcoming'&&x.at&&x.at<=now?'unconfirmed':x.status;
     const target=x.conflict?null:status==='observed'?x.ends:status==='announced'||status==='upcoming'?x.at:null;
+    const closing = status === 'observed';
+    const showTimer = target !== null && target > now && (!closing || target - now <= 86_400_000);
+    const timerLabel = closing ? t('Ends in', 'Termina en') : t('Starts in', 'Empieza en');
     const chainPrimary=x.onChain&&x.checked===x.onChain.timestamp*1000;
     const phase=x.kinds.find(y=>phaseLabel[y]);
     return <article key={x.id} className={'radar-row md-card'+(match?' radar-match':'')}>
      <div className="radar-row-top"><button type="button" aria-expanded={open===x.id} aria-controls={'mint-detail-'+x.id} className="radar-open" onClick={()=>setOpen(open===x.id?null:x.id)}>
       <span className="md-art">{x.artwork?<img src={x.artwork} alt="" width="42" height="42" loading="lazy"/>:<Radio size={18} aria-hidden="true"/>}</span>
       <span className="radar-name"><strong>{x.name}</strong><small>{phase?phaseLabel[phase]+' · ':''}{chainPrimary?t('On-chain public terms','Condiciones públicas en cadena'):x.free?t('Free + gas','Gratis + gas'):x.price!==null?x.price+' ETH':t('Price unconfirmed','Precio sin confirmar')}</small></span>
-      <span className="radar-row-status"><small>{match?t('Public cap available','Cupo público disponible'):x.lammb&&x.lammb.endsAt>now?t('LAMMB holder access','Acceso para titulares LAMMB'):statuses[status]}</small>{target&&target>now&&<strong>{countdown(target)}</strong>}</span>
+      <span className="radar-row-status"><small>{match?t('Public cap available','Cupo público disponible'):x.lammb&&x.lammb.endsAt>now?t('LAMMB holder access','Acceso para titulares LAMMB'):chainPrimary&&status==='observed'?t('Minting now','Acuñación abierta'):statuses[status]}</small>{showTimer&&<strong>{timerLabel} {countdown(target)}</strong>}</span>
       <ChevronDown size={15} aria-hidden="true"/>
      </button>{x.profile?.id&&<button type="button" className="radar-bookmark" disabled={!library.canSave} aria-pressed={library.saved.includes(x.profile.id)} aria-label={t('Save or remove in My Library','Guardar o quitar de Mi biblioteca')+' · '+x.name} onClick={()=>void library.toggle(x.profile!.id!).then(r=>{if(r)setLibraryMessage(r.removed?t('Removed from My Library','Quitado de Mi biblioteca'):t('Saved to My Library','Guardado en Mi biblioteca'));}).catch(()=>setLibraryMessage(t('Could not update My Library.','No se pudo actualizar Mi biblioteca.')))}><Bookmark size={17}/></button>}</div>
      {chainPrimary&&x.onChain&&<dl className="md-facts radar-on-chain-facts">
