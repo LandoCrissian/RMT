@@ -786,7 +786,7 @@ function HubContent({ initialNow,publishedEvents,marketEnabled,initialProjectId,
               :<UpcomingProjectEvents key={item} projects={projects} widget initialNow={initialNow} published={publishedEvents}/>)}
           </div>}
           {discoveryLanding&&<a className="fresh-radar-link" href={path('/mint-radar')}>
-            <Radio size={17} aria-hidden="true"/><span><strong>{t("Fresh discoveries")}</strong><small>{t("Early finds from Mint Radar")}</small></span><ArrowRight size={16} aria-hidden="true"/>
+            <Radio size={17} aria-hidden="true"/><span><strong>{t("Mint Radar")}</strong><small>{t("Track mints and early collection discoveries")}</small></span><ArrowRight size={16} aria-hidden="true"/>
           </a>}
           {discoveryLanding&&featuredProjects.length>0&&<section className="mobile-refine-spotlight"><ProjectSpotlights projects={featuredProjects} saved={saved} canSave={library.canSave} onOpen={openProject} onSave={toggleSave}/></section>}
           {section === 'library' && <>

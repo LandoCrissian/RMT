@@ -1,6 +1,7 @@
 'use client';
+
 import {useEffect,useState} from 'react';
-import {Activity,ArrowUpRight,Rss} from 'lucide-react';
+import {Activity,ArrowUpRight,ChevronDown} from 'lucide-react';
 import type {RadarEvidence,RadarIntelEvent} from '../lib/radar-intelligence';
 
 type Intelligence={data:RadarEvidence[];events:RadarIntelEvent[];marketplaceCoverage?:'pending'|'partial'};
@@ -25,24 +26,53 @@ export function useRadarIntelligence(){
  },[]);
  return {intel,error};
 }
-export function RadarIntelligence({intel,error,es,following}:{intel:Intelligence|null;error:boolean;es:boolean;following:ReadonlySet<string>|null}){
- const [expanded,setExpanded]=useState(false);
+
+const batchSize=8;
+type FollowScope={kind:'all'}|{kind:'loading'|'guest'|'unavailable'}|{kind:'followed';ids:ReadonlySet<string>};
+export function RadarIntelligence({intel,error,es,scope}:{intel:Intelligence|null;error:boolean;es:boolean;scope:FollowScope}){
+ const [limit,setLimit]=useState(batchSize);
  const t=(en:string,sp:string)=>es?sp:en;
- const data=intel?.events.filter(e=>!following||following.has(e.projectId))??[];
- const labels={marketplace:t('OpenSea collection matched','Colección de OpenSea contrastada'),artwork:t('Collection art found','Arte de la colección detectado'),
-  website:t('Website corroborated','Sitio web corroborado'),x:t('X profile corroborated','Perfil de X corroborado'),
+ const data=intel?.events.filter(e=>scope.kind==='all'||scope.kind==='followed'&&scope.ids.has(e.projectId))??[];
+ const labels={marketplace:t('Exact contract matched on OpenSea','Contrato exacto identificado en OpenSea'),artwork:t('Collection artwork found on OpenSea','Arte de la colección encontrado en OpenSea'),
+  website:t('Reviewed website matched on OpenSea','Sitio web revisado y corroborado en OpenSea'),x:t('Reviewed X profile matched on OpenSea','Perfil de X revisado y corroborado en OpenSea'),
   announcement:t('Published builder update','Actualización publicada del creador'),calendar:t('Published calendar entry','Evento publicado en el calendario')};
- const format=new Intl.DateTimeFormat(es?'es-US':'en-US',{dateStyle:'medium',timeStyle:'short'});
- return <section className="radar-intel" aria-labelledby="radar-intel-heading">
-  <header><div><Activity size={17} aria-hidden="true"/><h3 id="radar-intel-heading">{following?t('Followed activity','Actividad de tus seguidos'):t('Latest intelligence','Últimos hallazgos')}</h3></div><span>{t('Source checked','Con fuente')}</span></header>
-  {error&&<p className="radar-intel-note">{intel?t('Refresh unavailable. Showing the last loaded activity.','Actualización no disponible. Se muestra la última actividad cargada.'):t('Activity is temporarily unavailable.','La actividad no está disponible temporalmente.')}</p>}
-  {!error&&!intel&&<p className="radar-intel-note" role="status">{t('Loading activity…','Cargando actividad…')}</p>}
-  {!error&&intel&&!data.length&&<p className="radar-intel-note"><Rss size={14} aria-hidden="true"/>{t('No verified updates in this view yet.','Aún no hay novedades verificadas en esta vista.')}</p>}
-  {!error&&intel?.marketplaceCoverage==='pending'&&!following&&<p className="radar-intel-note">{t('OpenSea matches have not been confirmed here yet.','Aún no se han confirmado coincidencias de OpenSea aquí.')}</p>}
-  {data.length>0&&<ol>{data.slice(0,expanded?20:3).map(e=>{
-   const external=e.href.startsWith('https://'), url=!external&&es?'/es'+e.href:e.href;
-   return <li key={e.id}><a href={url} {...(external?{target:'_blank',rel:'noreferrer'}:{})}><span className="radar-intel-event"><strong>{e.name}</strong><small>{labels[e.kind]}{e.title?' · '+e.title:''}</small></span><time dateTime={new Date(e.at).toISOString()}>{format.format(e.at)}</time><ArrowUpRight size={14} aria-hidden="true"/></a></li>;
-  })}</ol>}
-  {data.length>3&&<button className="radar-intel-more" type="button" aria-expanded={expanded} onClick={()=>setExpanded(!expanded)}>{expanded?t('Show less','Mostrar menos'):t('More activity','Más actividad')}</button>}
- </section>;
+ const date=new Intl.DateTimeFormat(es?'es-US':'en-US',{dateStyle:'medium',timeStyle:'short',timeZone:'UTC'});
+ const count=new Intl.NumberFormat(es?'es-US':'en-US').format(data.length);
+ const summary=scope.kind==='loading'||!intel&&!error&&(scope.kind==='all'||scope.kind==='followed')?t('Loading…','Cargando…'):
+  scope.kind==='guest'?t('Sign-in required','Requiere iniciar sesión'):
+  scope.kind==='unavailable'||!intel&&error?t('Unavailable','No disponible'):
+  error?t('Last loaded','Última carga'):
+  data.length===1?t('1 update','1 novedad'):count+' '+t('updates','novedades');
+ const note=scope.kind==='guest'?t('Sign in to see activity from the projects you follow.','Inicia sesión para ver la actividad de los proyectos que sigues.'):
+  scope.kind==='loading'?t('Loading your followed projects…','Cargando los proyectos que sigues…'):
+  scope.kind==='unavailable'?t('Followed projects could not be loaded.','No se pudieron cargar los proyectos que sigues.'):
+  error?(intel?t('Refresh unavailable. Showing the last loaded activity.','Actualización no disponible. Se muestra la última actividad cargada.'):t('Activity is temporarily unavailable.','La actividad no está disponible temporalmente.')):
+  !intel?t('Loading activity…','Cargando actividad…'):
+  !data.length?(scope.kind==='followed'&&!scope.ids.size?t('Follow a project from its mint details to see its activity here.','Sigue un proyecto desde el detalle de su acuñación para ver su actividad aquí.'):t('No sourced updates in this view yet.','Aún no hay novedades con fuente en esta vista.')):null;
+ return <details className="radar-intel">
+  <summary>
+   <Activity size={17} aria-hidden="true"/>
+   <strong>{scope.kind==='all'?t('Radar activity','Actividad del radar'):t('Followed activity','Actividad de proyectos seguidos')}</strong>
+   <span>{summary}</span><ChevronDown size={15} aria-hidden="true" className="radar-intel-chevron"/>
+  </summary>
+  {note&&<p className="radar-intel-note" role="status">{note}</p>}
+  {!error&&scope.kind==='all'&&intel?.marketplaceCoverage&&<p className="radar-intel-note">
+   {intel.marketplaceCoverage==='pending'?t('OpenSea matches have not been confirmed here yet.','Aún no se han confirmado coincidencias de OpenSea aquí.'):
+    t('OpenSea coverage is partial. Missing details do not mean a collection is unavailable.','La cobertura de OpenSea es parcial. Que falten datos no significa que una colección no esté disponible.')}
+  </p>}
+  {data.length>0&&<>
+   <p className="radar-intel-note">{t('Recorded matches and published updates. Times in UTC.','Coincidencias registradas y novedades publicadas. Horas en UTC.')}</p>
+   <ol>{data.slice(0,limit).map(e=>{
+    const external=e.href.startsWith('https://'), url=!external&&es?'/es'+e.href:e.href;
+    return <li key={e.id}><a href={url} {...(external?{target:'_blank',rel:'noreferrer'}:{})}>
+     <span className="radar-intel-event"><strong>{e.title||e.name}</strong><small>{e.title?e.name+' · ':''}{labels[e.kind]}</small></span>
+     <time dateTime={new Date(e.at).toISOString()}>{date.format(e.at)}</time><ArrowUpRight size={14} aria-hidden="true"/>
+    </a></li>;
+   })}</ol>
+   {data.length>batchSize&&<div className="radar-intel-actions">
+    <span role="status">{t('Showing','Mostrando')} {Math.min(limit,data.length)} {t('of','de')} {count}</span>
+    <button className="radar-intel-more" type="button" onClick={()=>setLimit(n=>n>=data.length?batchSize:n+batchSize)}>{limit>=data.length?t('Show fewer updates','Mostrar menos novedades'):t('Show more updates','Mostrar más novedades')}</button>
+   </div>}
+  </>}
+ </details>;
 }
