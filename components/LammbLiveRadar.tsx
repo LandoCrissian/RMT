@@ -1,3 +1,4 @@
+import {LammbMintWalletCheck} from './LammbMintWalletCheck';
 import {Clock3,ArrowUpRight,ChevronDown} from 'lucide-react';
 import {currentPhase,priceEth,rankRadar,type Radar,type Phase} from '../lib/lammb-mint-radar';
 import {LammbMintCountdown,LammbMintWarmup} from './LammbMintCountdown';
@@ -13,7 +14,8 @@ export function LammbLiveRadar({r,now,es}:{r:Radar|null;now:number;es:boolean}){
  const price=(p:Phase)=>{if(p.wei==='0'&&p.currency)return t.free;const eth=priceEth(p);return eth!==null?eth+' ETH':p.wei&&p.currency?t.currency:t.unknown;};
  return <section className="md-live" aria-labelledby="md-live-title"><LammbMintWarmup/>
   <div className="md-section-title"><h2 id="md-live-title">{t.title}</h2><span>{t.caption}</span></div>
-  <p className="md-rank-note">{t.sub} {t.notWallet}</p>
+  <p className="md-rank-note">{t.sub}</p>
+  <LammbMintWalletCheck es={es}/>
   {r?.status!=='observed'&&<div className="md-source"><Clock3 size={14} aria-hidden="true"/><p>{r?.status==='waiting'||!r?.attempt?t.pending:r.status==='no-verified-records'?t.empty:t.down}</p>{r?.attempt?<time dateTime={new Date(r.attempt).toISOString()}>{date(r.attempt)}</time>:null}</div>}
   {!!drops.length&&<div className="md-cards">{drops.map(d=>{
    const {phase,kind,remaining}=currentPhase(d,now);
