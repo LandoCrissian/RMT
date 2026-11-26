@@ -234,6 +234,7 @@ export async function advanceDiscovery(store:Store|undefined,providers:ChainProv
  const stats:Partial<Record<Lane,{through:number;observations:number;status:'advanced'|'caught-up'|'unavailable';remaining:number|null;finalizedAgeSeconds:number|null}>>={};
  // Share identity verification and head lookups across lanes, but keep their checkpoints independent.
  const heads=new Map<ChainProvider,Promise<ReturnType<typeof parseBlock>>>();
+ const deficit=previous.lanes.phases.point.number-previous.lanes.mints.point.number;
  const collect=async(lane:Lane)=>{
   const cursor=previous.lanes[lane];
   // Once the bounded history is complete, live catch-up must not make an
@@ -242,21 +243,22 @@ export async function advanceDiscovery(store:Store|undefined,providers:ChainProv
    return {lane,segment:null,diverged:false,available:true,finalized:previous.split-1,finalizedAt:undefined};
   }
   let latestFinalizedAt:number|undefined;
-  for(const p of providers){
+  const order=lane==='phases'&&deficit>8192&&providers.length>1?[providers[1],providers[0],...providers.slice(2)]:providers;
+  for(const p of order){
    try{
     if(!heads.has(p))heads.set(p,head(p));
     const tip=await heads.get(p)!;
     if(tip.timestamp<=now/1000+60)latestFinalizedAt=Math.max(latestFinalizedAt??0,tip.timestamp);
     if(tip.number<cursor.point.number||tip.timestamp<now/1000-1800||tip.timestamp>now/1000+60)continue;
     const denseCatchup=lane==='mints'&&previous.lanes.phases.point.number-cursor.point.number>32_768;
-    const preferred=denseCatchup?512:8192;
+    const preferred=denseCatchup?512:lane==='phases'&&deficit>8192?4096:8192;
     const segment=await prepare(p,lane,cursor,previous.split,tip,preferred);
     // Use contiguous slices for either live lane. A busy interval may shrink each
     // mint query below the number of blocks arriving in one scheduled tick.
     // The backfill remains bounded to one slice so history cannot dominate the budget.
     if(lane!=='backfill'&&segment&&p.logCap>=4096){
      let span=segment.to.number-segment.from+1;
-     for(let slices=1;slices<(lane==='mints'?4:3)&&segment.to.number<tip.number;slices++){
+     for(let slices=1;slices<(lane==='mints'?4:deficit>8192?2:3)&&segment.to.number<tip.number;slices++){
       try{
        const density=segment.rows.length/(segment.to.number-segment.from+1);
        const width=denseCatchup&&density*span<80?Math.min(8192,span*2):span;
@@ -279,9 +281,8 @@ export async function advanceDiscovery(store:Store|undefined,providers:ChainProv
  };
  // Give current discovery first access to the finite provider budget. History
  // may wait or fall back; it must not crowd out time-sensitive observations.
- const behind=previous.lanes.phases.point.number-previous.lanes.mints.point.number;
- const collected=behind>8192
-  ? [await collect('mints'),await collect('phases')]
+ const collected=deficit>8192
+  ? [await collect('phases'),await collect('mints')]
   : await Promise.all([collect('phases'),collect('mints')]);
  if(!collected.some(x=>x.diverged))collected.push(await collect('backfill'));
  // A contradictory finalized hash blocks all writes so an operator can investigate.

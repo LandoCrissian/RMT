@@ -44,12 +44,12 @@ export function POST(request:Request){return handle(async()=>{
   if(operation==='nft-discovery-shadow'){
     if(env.RMT_NFT_DISCOVERY_SHADOW!=='1')return json({status:'disabled'});
     const result=await advanceDiscovery(env.BUCKET,undefined,at,env.RMT_NFT_DISCOVERY_BACKFILL_FROM);
-    if(env.BUCKET && result.lanes?.phases?.status !== 'unavailable' && result.lanes?.phases && result.lanes.mints){
+    if(env.BUCKET && result.lanes?.phases && result.lanes.mints && (result.lanes.phases.status!=='unavailable'||result.lanes.mints.status==='advanced')){
       if(env.RMT_NFT_DISCOVERY_PUBLIC==='1' && env.DB){
         const {r}=await readMintRadar(env.BUCKET,at);
         const publicRadar=await publishAutonomousMintRadar(env.BUCKET,env.DB,r,at,
           Math.min(result.lanes.phases.through,result.lanes.mints.through),
-          env.RMT_OPENSEA_READ_TOKEN,env.RMT_OPENSEA_ROTATION_KEY,result.lanes.phases.through);
+          env.RMT_OPENSEA_READ_TOKEN,env.RMT_OPENSEA_ROTATION_KEY,result.lanes.phases.through,result.lanes.mints.through);
         waitUntil(recordRadarObservation(env.BUCKET,at,'github',result,publicRadar).catch(()=>false));
         return json({...result,publicRadar});
       }

@@ -74,3 +74,15 @@ test('public mint batching associates replies by ID and rejects a duplicate or m
  const failed=await Promise.allSettled(symbols.slice(0,2).map(m=>bad(m,[])));
  assert.ok(failed.every(x=>x.status==='rejected'));
 });
+
+test('mint-only candidates remain identity evidence and cannot overwrite a finalized schedule',()=>{
+ const contract='0x'+'b'.repeat(40);
+ const common={id:'example',contract,block:507,index:2,blockHash:hash,tx:hash};
+ const mint={...common,kind:'mint',standard:'erc721',units:'1',tokens:[['4','1']]};
+ const fromMint=u.sortMintIntake([], [mint], new Map(), now);
+ assert.deepEqual(fromMint.map(x=>x.evidence),[mint]);
+ assert.equal(Object.hasOwn(fromMint[0].evidence,'schedule'),false);
+ const schedule={...common,kind:'schedule',block:506,schedule:null};
+ const planned=u.sortMintIntake(fromMint,[schedule,{...mint,block:508}],new Map(),now+1);
+ assert.deepEqual(planned.map(x=>x.evidence),[schedule]);
+});

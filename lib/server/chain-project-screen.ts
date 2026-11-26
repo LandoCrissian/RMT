@@ -36,7 +36,7 @@ export function corroboratedChainPhase(evidence:ScheduleEvent,raw:unknown):Phase
   wei:schedule.priceWei,currency:native,limit:schedule.walletCap,cap:null};
 }
 
-async function readContract(rpc:VaultRpc,evidence:ScheduleEvent,at:string,checked:number,block:number,verifySchedule:boolean):Promise<Drop|null>{
+async function readContract(rpc:VaultRpc,evidence:Evidence,at:string,checked:number,block:number,verifySchedule:boolean):Promise<Drop|null>{
  const address=evidence.contract;
  if(!isAddress(address))return null;
  const call=(data:string)=>rpc('eth_call',[{to:address,data,gas:'0x493e0'},at],true);
@@ -44,17 +44,17 @@ async function readContract(rpc:VaultRpc,evidence:ScheduleEvent,at:string,checke
  const [code,erc165,invalid,standard,rawName,terms]=await Promise.all([
   rpc('eth_getCode',[address,at]),supports('01ffc9a7'),supports('ffffffff'),supports(tokenInterface),
   call('0x06fdde03'),
-  verifySchedule&&evidence.schedule?rpc('eth_call',[{to:SEADROP,data:'0xbc6a629c'+addressWord(address),gas:'0x493e0'},at],true):null,
+  verifySchedule&&evidence.kind==='schedule'&&evidence.schedule?rpc('eth_call',[{to:SEADROP,data:'0xbc6a629c'+addressWord(address),gas:'0x493e0'},at],true):null,
  ]);
  const name=screenedContractName(rawName);
  if(!name||typeof code!=='string'||code.length>49154||!/^0x(?:[0-9a-f]{2})+$/i.test(code)||
     erc165!==yes||invalid!==no||standard!==yes)return null;
- const phase=corroboratedChainPhase(evidence,terms);
+ const phase=evidence.kind==='schedule'?corroboratedChainPhase(evidence,terms):null;
  return {slug:'chain-4663-'+address.slice(2),name,contract:address,at:checked,active:null,remaining:null,minted:null,
   discoveryBlock:phase?evidence.block:undefined,chainIdentityBlock:block,phases:phase?[phase]:[]};
 }
 
-export function screenChainProjectBatch(evidence:ScheduleEvent[],finalized:number,chain=publicMintChain){
+export function screenChainProjectBatch(evidence:Evidence[],finalized:number,chain=publicMintChain){
  if(evidence.length>3||!Number.isSafeInteger(finalized)||finalized<1)throw Error('Invalid chain screening batch');
  return chain(async(rpc,head)=>{
   if(head.number<finalized||evidence.some(row=>row.block>finalized))throw chainUnavailable();

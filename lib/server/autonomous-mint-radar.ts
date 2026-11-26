@@ -24,7 +24,9 @@ type EnrichmentFailure = 'cooldown'|'missing-credential'|'rate-limited'|'marketp
 type Enrichment = {status:EnrichmentFailure; retryAt?:number; code?:number}|{status:'read';drop:Drop};
 
 export function reconcileAutonomousDrop(candidate: Candidate, radar: Radar, now: number): Drop | null {
- const {schedule, contract} = candidate.evidence;
+ const {evidence}=candidate;
+ if(evidence.kind!=='schedule')return null;
+ const {schedule, contract} = evidence;
  if (!schedule || schedule.ends * 1000 <= now || !candidate.collectionSlug) return null;
  const details = radar.frames.flatMap(frame => frame.drops);
  const canonical = details.find(drop => drop.slug === candidate.collectionSlug && drop.contract === contract);
@@ -158,12 +160,12 @@ async function screenCandidates(candidates:Candidate[],finalized:number){
  return results;
 }
 
-export async function publishAutonomousMintRadar(bucket: R2Bucket, db: D1Database, radar: Radar, now: number, through: number, bootstrap?:string, rotation?:string, phaseThrough=through) {
+export async function publishAutonomousMintRadar(bucket: R2Bucket, db: D1Database, radar: Radar, now: number, through: number, bootstrap?:string, rotation?:string, phaseThrough=through,mintThrough=through) {
  const [prior, candidates, benchmark, activity] = await Promise.all([bucket.get(snapshotKey), refreshPublicMintIntake(bucket,now),
   benchmarkCoverage(bucket,through).catch(() => null),replayDiscovery(bucket,'mints').catch(()=>null)]);
  const previous = await prior?.json<Snapshot>();
  if (previous && previous.at >= now) return {status:'recent'};
- const queued = candidates.filter(candidate => candidate.evidence.schedule &&
+ const queued = candidates.filter(candidate => candidate.evidence.kind==='schedule' && candidate.evidence.schedule &&
   candidate.evidence.schedule.ends * 1000 > now && !reconcileAutonomousDrop(candidate,radar,now));
  const last = queued.findIndex(candidate => candidate.evidence.contract === previous?.enrichmentCursor);
  const candidate = queued.length ? queued[(last+1) % queued.length] : null;
@@ -177,8 +179,10 @@ export async function publishAutonomousMintRadar(bucket: R2Bucket, db: D1Databas
  for(const event of activity?.rows??[]){
   if(event.kind==='mint')observed.set(event.contract,(observed.get(event.contract)??0)+1);
  }
- const preferred=candidates.slice(0,30);
- const checked=await screenCandidates(preferred,phaseThrough);
+ const scheduled=candidates.filter(x=>x.evidence.kind==='schedule');
+ const eligibleMints=candidates.filter(x=>x.evidence.kind==='mint'&&x.evidence.block<=mintThrough);
+ const preferred=[...scheduled.slice(0,22),...eligibleMints.slice(0,8),...scheduled.slice(22)].slice(0,30);
+ const checked=await screenCandidates(preferred,Math.max(phaseThrough,mintThrough));
  const drops=preferred.flatMap((candidate,index)=>{
   const contract=candidate.evidence.contract;
   const cached=previous?.rows.find(row=>row.drop.contract===contract)?.drop;
