@@ -58,6 +58,7 @@ test('rotating discovery retains earlier drops for display without adding them t
 test('creator watch includes announced free mints without inventing venue links or resolving conflicting times',()=>{
  const found=mintAnnouncements(now);
  assert.deepEqual(found.map(x=>x.id),['founders-lantern','vicehood-rh','outlawsxnft','suited-apes-mutant-mint']);
+ assert.deepEqual(found.map(x=>x.accessKind),['public','unverified','unverified','holders']);
  assert.equal(found[0].destination,undefined);
  assert.equal(found[2].windowEnd-found[2].startsAt,30*60_000);
  assert.deepEqual(mintAnnouncements(Date.UTC(2026,11,2)),[]);

@@ -1,6 +1,7 @@
 import React from 'react';
 import {ArrowLeft,ArrowUpRight,ChevronDown,Clock3,Layers3} from 'lucide-react';
 import {LammbMintWalletCheck} from './LammbMintWalletCheck';
+import {MintWalletShortcut} from './MintRadarFilters';
 import {mintDrops,reviewedDrop,type MintDrop} from '../lib/lammb-mint-desk';
 
 const strings={
@@ -22,7 +23,7 @@ export function LammbMintDesk({language='en',portable=false,images={},radar}:{la
    <div><p className="md-eyebrow">{es?'RMT OPERACIONES · ROBINHOOD CHAIN':'RMT OPERATIONS · ROBINHOOD CHAIN'}</p>
     <h1>{es?'Radar de acuñación':'Mint Radar'}<span>.</span></h1>
     <p className="md-dek">{es?'Descubre próximas acuñaciones, revisa las fases y consulta tu cupo en los proyectos compatibles.':'Find upcoming mints, review their phases, and check your wallet for supported drops.'}</p>
-    <div className="md-actions"><a className="button button-lime" href="#mint-highlights">{es?'Ver destacados':'See highlights'}</a><a className="button button-outline" href="#mint-wallet">{es?'Consultar billetera':'Check a wallet'}</a></div>
+    <div className="md-actions"><a className="button button-lime" href="#mint-highlights">{es?'Ver destacados':'See highlights'}</a><MintWalletShortcut es={es}/></div>
    </div>
    <span className="md-mode"><span/>{es?'Público · solo lectura':'Public · read-only'}</span>
   </header>:<header className="md-intro"><div><p className="md-eyebrow">{t.intro}</p><h1>{t.title}</h1><p className="md-dek">{t.dek}</p></div><span className="md-mode"><span/>{t.preview}</span></header>}

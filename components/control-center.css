@@ -37,3 +37,18 @@
 .ops-center .ops-feed{padding:.6rem 0;border-top:1px solid #96aca332}
 .ops-center .ops-feed summary{display:list-item;cursor:pointer;min-height:36px;padding:.3rem 0}
 .ops-center .ops-feed li{margin:.35rem 0;overflow-wrap:anywhere}
+.mint-collab summary{cursor:pointer;min-height:44px;padding-block:8px;overflow-wrap:anywhere}
+.mint-collab>summary{list-style:none;display:flex;align-items:center;justify-content:space-between;gap:8px}
+.mint-collab>summary::-webkit-details-marker{display:none}
+.mint-collab[open]>summary svg{transform:rotate(180deg)}
+.mint-collab-body,.mint-collab-form,.mint-collab-list,.mint-collab-list>li{display:grid;gap:9px;min-width:0}
+.mint-collab-form{grid-template-columns:minmax(0,1fr) auto;align-items:end}
+.mint-collab-form>label:first-child{grid-column:1/-1}
+.mint-collab-form input,.mint-collab-form textarea,.mint-collab-list textarea{width:100%;max-width:100%;min-width:0}
+.mint-collab-list{list-style:none;margin:0;padding:0}
+.mint-collab-list>li,.mint-collab-candidates{border:1px solid var(--line);border-radius:10px;padding:10px}
+.mint-collab-head,.mint-collab-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.mint-collab-head{justify-content:space-between}
+.mint-collab-actions button{white-space:normal;max-width:100%;text-align:left}
+.mint-collab blockquote{margin:0;overflow-wrap:anywhere}
+@media(max-width:590px){.mint-collab-form{grid-template-columns:minmax(0,1fr)}.mint-collab-form button{justify-self:start}}

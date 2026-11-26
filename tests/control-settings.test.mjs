@@ -19,6 +19,7 @@ const bundle=await build({stdin:{contents:`export {getSeedProjects} from './lib/
  export {GET as publicSettingsGET} from './app/api/site-settings/route';
  export {GET as analyticsGET} from './app/api/control/analytics/route';
  export {GET as operationsGET} from "./app/api/control/operations/route";
+ export {GET as collaborationsGET,PATCH as collaborationsPATCH} from "./app/api/control/mint-collaborations/route";
  export * from "./lib/server/operations"; export * from "./lib/server/opensea-cooldown";
  export {POST as metricPOST} from './app/api/metrics/route';
  export {reviewAccountScope} from './lib/server/review-scope';
@@ -46,6 +47,27 @@ function seedMember(db,id,role='member'){
  db.raw.prepare("INSERT INTO control_members(user_id,email,display_name,status,revision,created_at,updated_at) VALUES(?,'','','active',1,1,1)").run(id);
  if(role!=='member')db.raw.prepare('INSERT INTO control_roles(user_id,role,revision,updated_at,updated_by) VALUES(?,?,1,1,?)').run(id,role,'owner');
 }
+
+test('collaboration inbox is owner-only, account-bound, non-cacheable and rejects foreign-origin mutations',async t=>{
+ const db=database(t);seedMember(db,'admin','admin');
+ let reads=0,writes=0,privateObject=null;
+ environment.BUCKET={get:async key=>{reads++;return key.startsWith('private/')?privateObject:null;},put:async(key,data,opts)=>{
+  writes++;assert.match(key,/^private\//);assert.deepEqual(opts.onlyIf,{etagDoesNotMatch:'*'});
+  privateObject={etag:'r1',json:async()=>JSON.parse(data)};return privateObject;
+ }};
+ t.after(()=>delete environment.BUCKET);
+ const path='/api/control/mint-collaborations',body={revision:0,action:'add',source:'https://x.com/example_org/status/42',excerpt:'We are opening allowlist spots for projects.'};
+ for(const [options,status] of [[{user:null},401],[{user:'admin'},403],[{account:'old'},409]]){
+  const res=await api.collaborationsGET(request(path,options));assert.equal(res.status,status);assert.equal(res.headers.get('cache-control'),'no-store');
+  assert.equal((await api.collaborationsPATCH(request(path,{...options,method:'PATCH',body}))).status,status);
+ }
+ const foreign=new Request('https://rmt.dev'+path,{method:'PATCH',headers:{'oai-authenticated-user-id':'owner','oai-authenticated-user-email':'private@rmt.dev','x-rmt-account':'owner',origin:'https://external.example','content-type':'application/json'},body:JSON.stringify(body)});
+ assert.equal((await api.collaborationsPATCH(foreign)).status,403);
+ assert.deepEqual([reads,writes],[0,0]);
+ const saved=await api.collaborationsPATCH(request(path,{method:'PATCH',body}));
+ assert.equal(saved.status,200);assert.equal(saved.headers.get('cache-control'),'no-store');assert.equal((await saved.json()).leads[0].status,'review');assert.equal(writes,1);
+ assert.equal((await (await api.collaborationsGET(request(path))).json()).revision,1);
+});
 
 test('site settings start open with no public owner metadata; validation rejects unsafe links and authority fields',async t=>{
  const db=database(t),settings=await api.siteSettings(db);assert.equal(settings.revision,0);assert.equal(settings.submissionsOpen,true);assert.equal(settings.maintenance.enabled,false);

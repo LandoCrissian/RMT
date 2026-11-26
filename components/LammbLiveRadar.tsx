@@ -1,3 +1,4 @@
+import {MintRadarFilters} from './MintRadarFilters';
 import {Clock3,ArrowUpRight,ChevronDown} from 'lucide-react';
 import {mintAnnouncements} from '../lib/lammb-mint-announcements';
 import {currentPhase,priceEth,radarWatchlist,rankRadar,type Radar,type Phase} from '../lib/lammb-mint-radar';
@@ -19,12 +20,12 @@ export function LammbLiveRadar({r,now,es}:{r:Radar|null;now:number;es:boolean}){
   <div className="md-section-title" id="mint-highlights"><h2 id="md-live-title">{l('Mint highlights','Acuñaciones destacadas')}</h2><span>{l('Creator announcements','Anuncios de creadores')}</span></div>
   {!!announced.length&&<section aria-label={l('Creator-announced mints','Acuñaciones anunciadas por creadores')}>
 
-   <div className="md-cards md-announced">{announced.map(e=><article className={"md-card md-announcement"+(e.id===firstUpcoming?" md-featured":"")} key={e.id}>
+   <MintRadarFilters es={es} cards={announced.map(e=>({id:e.id,access:e.accessKind,content:<article className={"md-card md-announcement"+(e.id===firstUpcoming?" md-featured":"")}>
     <div className="md-card-head"><div className="md-card-name"><h3>{es?e.es.title:e.title}</h3><p>{es?e.es.access:e.access}</p></div><span className="md-state md-ended">{e.id===firstUpcoming?l('Next up','Próxima'):e.startsAt<=now?l('Check timing','Verifica la hora'):l('Announced','Anunciada')}</span></div>
     <p className="md-announcement-time"><time dateTime={new Date(e.startsAt).toISOString()}>{date(e.startsAt)}</time>{e.windowEnd?' / '+date(e.windowEnd):''}</p>
     <details className="md-details"><summary>{l('Access and source details','Acceso y fuentes')}<ChevronDown size={15}/></summary><p>{es?e.es.description:e.description}</p><p>{l('Final wallet eligibility unverified.','Elegibilidad final de la billetera sin verificar.')}</p></details>
     <div className="md-links">{e.destination&&<a href={e.destination} target="_blank" rel="noopener noreferrer">{t.source}<ArrowUpRight size={14}/></a>}<a href={e.sourceUrl} target="_blank" rel="noopener noreferrer">{l('Creator announcement','Anuncio del creador')}<ArrowUpRight size={14}/></a></div>
-   </article>)}</div>
+   </article>}))}/>
   </section>}
   {!announced.length&&<p className="md-rank-note">{l('No current creator announcements on the watchlist.','No hay anuncios vigentes en la lista.')}</p>}
   <details className="md-disclosure" id="marketplace-watch"><summary><strong>{l('Marketplace watch','Seguimiento del mercado')}</strong><span>{drops.length} {l('recent','recientes')} <ChevronDown size={16}/></span></summary>

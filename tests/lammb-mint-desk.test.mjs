@@ -37,6 +37,9 @@ test('public Mint Radar puts highlights first and wallet tools in a closed botto
   assert.match(doc,/<details class="md-wallet" id="mint-wallet">/);
   assert.doesNotMatch(doc,/id="mint-observed"|id="mint-archive"/);
   assert.ok(doc.includes('Next up')||doc.includes('Próxima'));
+  assert.ok(doc.includes(language==='es'?'Filtrar por acceso':'Filter by access'));
+  assert.ok(doc.includes(language==='es'?'Titulares':'Holder access'));
+  assert.match(doc,/aria-pressed="true">(?:All|Todas)<\/button>/);
  }
  assert.equal(publicRouteLanguage('/es/mint-radar'),'es');
  assert.equal(publicRouteLanguage('/es/operations'),'es');

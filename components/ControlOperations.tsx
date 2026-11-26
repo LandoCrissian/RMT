@@ -3,6 +3,7 @@ import {Activity,AlertTriangle,CheckCircle2,Clock3} from 'lucide-react';
 import {operationsKinds,type OperationKind,type OperationsReport} from '@/lib/operations';
 import {useControlResource,type ControlApi} from '@/lib/client/use-control';
 import {ErrorPanel,Loading,PanelHeading,RefreshButton} from './control-primitives';
+import ControlMintCollaborations from './ControlMintCollaborations';
 import {usePublicLocale} from './PublicLocaleContext';
 
 const labels:Record<OperationKind,string>={sales:'OpenSea sales',floors:'Directory floors',chain:'Chain indexing',domain:'Apex domain',www:'WWW domain'};
@@ -25,6 +26,7 @@ export default function ControlOperations({api}:{api:ControlApi}){
  return <div className="cc-section ops-center">
   <PanelHeading eyebrow={t('OWNER ONLY')} title={t('RMT Operations Center')} description={t('Collector health, verified data freshness, and recovery history.')}
     actions={<RefreshButton busy={result.loading} onClick={()=>void result.reload()}/>}/>
+  <ControlMintCollaborations api={api}/>
   {result.error?<ErrorPanel message={t('Could not load operations.')} onRetry={()=>void result.reload()}/>:!data?<Loading label={t('Loading operations…')}/>:<>
    <section className="cc-panel" aria-labelledby="ops-alerts">
     <h3 id="ops-alerts"><AlertTriangle size={17}/> {t('Needs attention')}</h3>
