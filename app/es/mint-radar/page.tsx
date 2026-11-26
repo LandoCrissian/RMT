@@ -9,4 +9,4 @@ import type {Metadata} from 'next';
 import {publicPageAlternates} from '@/lib/public-locales';
 export const metadata:Metadata={title:'Radar de acuñación | RMT',description:'Fases de acuñación y requisitos de acceso revisados en Robinhood Chain.',alternates:publicPageAlternates('mintRadar','es')};
 export const dynamic='force-dynamic';
-export default async function Page(){const now=Date.now(),env=runtime();const {r}=await readMintRadar(env.BUCKET,now).catch(()=>({r:null}));const profiles=await readRadarProfiles(env.DB,r?.frames??[],now,r?.discovered).catch(()=>({}));return <LammbMintDesk language="es" radar={<LammbLiveRadar r={r} profiles={profiles} now={now} es={true}/>}/>;}
+export default async function Page(){const now=Date.now(),env=runtime();const {r}=await readMintRadar(env.BUCKET,now).catch(()=>({r:null}));const profiles=await readRadarProfiles(env.DB,r?.frames??[],now,r?.discovered).catch(()=>({}));return <LammbMintDesk language="es" radar={<LammbLiveRadar r={r} profiles={profiles} chainPreview={env.RMT_NFT_DISCOVERY_PREVIEW==='1'&&env.RMT_NFT_DISCOVERY_PROVISIONAL==='1'} now={now} es={true}/>}/>;}
