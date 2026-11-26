@@ -42,7 +42,7 @@ import { DestinationDialog, type DestinationLink, LinkOptions, ManualCopyDialog 
 import ProjectUpdates from './ProjectUpdates';
 import DiscoveryEntry from './DiscoveryEntry';
 import {UpcomingProjectEvents,ProjectMomentumRail,MarketMomentumRail} from './DiscoveryPulse';
-import ActivityFeed, {type View as ActivityView} from './ActivityFeed';
+import type {View as ActivityView} from './ActivityFeed';
 import PublicProfilePage from './PublicProfilePage';
 import ProjectBuilders from './ProjectBuilders';
 import {PROFILE_HANDLE_PATTERN, type PublicProfile} from '@/lib/profiles';
@@ -65,6 +65,7 @@ function WorkspaceLoading() {
 }
 
 const ControlCenter = dynamic(() => import('./ControlCenter'), {loading: WorkspaceLoading});
+const ActivityFeed = dynamic(() => import('./ActivityFeed'), {loading: WorkspaceLoading});
 const Studio = dynamic(() => import('./Studio'), {loading: WorkspaceLoading});
 const ReviewQueue = dynamic(() => import('./ReviewQueue'), {loading: WorkspaceLoading});
 const ClaimProject = dynamic(() => import('./ClaimProject'), {loading: WorkspaceLoading});
@@ -799,7 +800,7 @@ function HubContent({ initialNow,publishedEvents,marketEnabled,initialProjectId,
           </>}
           {section === 'discover' && <section className="community-banner"><div className="community-banner-icon"><LayoutGrid size={26} /></div><div><h3>{t("Your community built it. Let people find it.")}</h3><p>{t("Games, creative tools, and projects deserve more than a buried link.")}</p></div><button className="button button-outline" onClick={() => go('studio')}>{t("Join the directory")} <ArrowUpRight size={16} /></button></section>}
           <footer className="content-footer"><span>{t("RMT is an independent directory. Listings don’t imply a partnership.")}</span><button onClick={() => go('studio')}>{t("Built something? Let’s see it.")} <ArrowUpRight size={12} /></button></footer>
-        </> : section === 'activity' ? <ActivityFeed requestedView={activityView} onView={setActivityView} key={followAccount ?? 'visitor'} account={followAccount} signIn={signInHref(path('/#activity'))} onProject={openActivityProject} onBuilder={openProjectManagement} onProfile={() => go('profile')} />
+        </> : section === 'activity' ? <ActivityFeed deviceIds={followAccount?[]:saved} requestedView={activityView} onView={setActivityView} key={followAccount ?? 'visitor'} account={followAccount} signIn={signInHref(path('/#activity'))} onProject={openActivityProject} onBuilder={openProjectManagement} onProfile={() => go('profile')} />
         : section === 'member' && memberHandle ? <PublicProfilePage key={memberHandle} handle={memberHandle} initialProfile={profileSeed} onHome={() => go('discover')} onCopy={copyLink} />
         : section === 'account' ? <Account session={sessionStatus === 'ready' ? session : emptySession} sessionStatus={sessionStatus} library={library} onRetrySession={() => void refreshSession()} onToast={notify} onLibrary={() => go('library')} onStudio={() => go('studio')} onReview={() => go('review')} onProfile={() => go('profile')} onControl={()=>go('control')} /> : section==='control'?null:<>
           {sessionStatus !== 'ready' && <div className={'library-load-state ' + (sessionStatus === 'error' ? 'library-load-error' : '')} role="status">{sessionStatus === 'loading' ? <LoaderCircle className="rmt-spin" size={18} /> : <AlertCircle size={18} />}<div><strong>{sessionStatus === 'loading' ? t("Checking your account…") : 'Your account needs a reconnect.'}</strong><p>Your private workspace opens after your account is checked.</p></div>{sessionStatus === 'error' && <button className="button button-outline" onClick={() => void refreshSession()}><RefreshCw size={14} /> {t("Try again")}</button>}</div>}

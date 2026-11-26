@@ -13,3 +13,20 @@
 .feed-calendar-row span{min-width:0;overflow-wrap:anywhere}
 .feed-calendar-row strong,.feed-calendar-row small{display:block}
 .feed-calendar-row small,.feed-calendar-row time{font-size:11px;color:#a5b1a4}
+
+.pulse-page .activity-heading h1{letter-spacing:-.055em}
+.pulse-page .activity-list{gap:.65rem}
+.pulse-page .activity-card-body{padding-block:.55rem .8rem}
+.pulse-page .activity-banner-link{display:none}
+.pulse-page .discovery-tabs{display:flex;flex-wrap:wrap;gap:.3rem}
+.pulse-page .discovery-tabs button{min-height:44px;flex:1 1 auto}
+.pulse-market{margin:0 0 .75rem;padding:.75rem .85rem;background:linear-gradient(125deg,#212b20,#181d20);border:1px solid #b9d99832;border-radius:14px}
+.pulse-market header{display:flex;align-items:baseline;justify-content:space-between;gap:.5rem}
+.pulse-market h2{font-size:1rem;margin:0}
+.pulse-market time,.pulse-market p,.pulse-market small{color:#bdc7c0;font-size:.76rem}
+.pulse-market p{margin:.25rem 0 .4rem}
+.pulse-market ul{padding:0;margin:0;list-style:none}
+.pulse-market li{display:flex;align-items:center;justify-content:space-between;border-top:1px solid #bdc7c025;gap:.4rem}
+.pulse-market li>a:first-child{min-width:0;padding:.45rem 0;flex:1}
+.pulse-market small{display:block;overflow-wrap:anywhere}
+.pulse-source{display:grid;place-items:center;width:44px;height:44px;flex:none}

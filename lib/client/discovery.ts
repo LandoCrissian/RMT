@@ -1,10 +1,12 @@
 import {publicActivityPage} from './activity';
+import {parsePulseMarket,type PulseMarket} from '../pulse';
 import type {ActivityPage} from '../activity';
 
-export type DiscoveryView = 'for-you' | 'following' | 'all' | 'notifications';
+export type DiscoveryView = 'for-you' | 'following' | 'all' | 'notifications' | 'saved';
 export type Lesson = {title: string; body: string};
 export type DiscoveryPage = ActivityPage & {
-  calendarEvents?: {id:string; title:string; projectName:string; startsAt:number}[];
+  calendarEvents?: {id:string; title:string; projectName:string; startsAt:number; es?:{title:string}}[];
+  pulseMarket?:PulseMarket|null;
   member: boolean; interests: string[]; categories: string[]; categoryLabels:Record<string,string>; lessons: Lesson[];
   recommendedProjects: {id: string; name: string}[]; notificationsEnabled: boolean;
   readIds: string[]; unreadCount: number;
@@ -19,10 +21,10 @@ function validStrings(value: unknown): value is string[] {
   return Array.isArray(value) && value.every(item => typeof item === 'string');
 }
 
-export async function readDiscovery(query: URLSearchParams, account: string | null, signal: AbortSignal): Promise<DiscoveryPage> {
+export async function readDiscovery(query: URLSearchParams, account: string | null, signal: AbortSignal, deviceIds = ''): Promise<DiscoveryPage> {
   const response = await fetch('/api/discovery?' + query, {
     signal, cache:'no-store', credentials:account ? 'same-origin' : 'omit',
-    headers:account ? {'X-RMT-Account':account} : {},
+    headers:account ? {'X-RMT-Account':account} : deviceIds ? {'X-RMT-Device-Projects':deviceIds} : {},
   });
   if (!response.ok) throw Error('Could not load discovery. Refresh to try again.');
   const body = await response.json();
@@ -41,7 +43,7 @@ export async function readDiscovery(query: URLSearchParams, account: string | nu
   const events=body.calendarEvents;
   if(events!==undefined && (!Array.isArray(events)||events.length>3||events.some(e=>!isRecord(e)||typeof e.id!=='string'||!e.id||typeof e.title!=='string'||typeof e.projectName!=='string'||!Number.isSafeInteger(e.startsAt))))
     throw Error('The calendar response could not be verified.');
-  return {...feed,...(events?{calendarEvents:events as DiscoveryPage['calendarEvents']}:{}), categoryLabels, member:body.member, interests:body.interests, categories:body.categories, lessons:body.lessons,
+  return {...feed,...(body.pulseMarket!==undefined?{pulseMarket:parsePulseMarket(body.pulseMarket)}:{}),...(events?{calendarEvents:events as DiscoveryPage['calendarEvents']}:{}), categoryLabels, member:body.member, interests:body.interests, categories:body.categories, lessons:body.lessons,
     recommendedProjects:body.recommendedProjects, notificationsEnabled:body.notificationsEnabled, readIds:body.readIds, unreadCount:body.unreadCount};
 }
 

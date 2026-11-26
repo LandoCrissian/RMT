@@ -30,7 +30,7 @@ export async function collectionEvents(pin:MarketPin,cut:number,key:string,read:
   throw new MarketSourceError('Market period exceeded the read budget');
 }
 
-export async function collectMarket(key:string,now:number,read:typeof fetch=fetch,spacingMs=300):Promise<MarketSnapshot>{
+export async function collectMarket(key:string,now:number,read:typeof fetch=fetch,spacingMs=600):Promise<MarketSnapshot>{
   const cut=Math.floor(now/1000), successful:(MarketTrend|null)[]=[],failures:Record<string,number>={};
   let index=0,nextStart=0,limited=false;
   const paced:typeof fetch=async(input,init)=>{

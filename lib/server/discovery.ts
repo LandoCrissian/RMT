@@ -3,6 +3,9 @@ import {InputError} from '@/lib/submission-validation';
 import {discoveryEvents} from './calendar';
 import {publicActivity} from './activity';
 import {catalog} from './repository';
+import {savedLibrary} from './library';
+import {pulseMarket} from '@/lib/pulse';
+import {readMarket} from './market-intelligence';
 import {legacyPrimary} from '@/lib/taxonomy';
 import {getDiscoveryConfig,interestId} from './discovery-config';
 import {followedProjects} from './following';
@@ -16,8 +19,8 @@ const inboxFrom=`FROM project_updates u JOIN project_follows f ON f.project_id=u
 const currentMember=`${activeControlMemberSql('m.uid')} AND NOT EXISTS(
   SELECT 1 FROM account_links WHERE 'firebase:'||firebase_uid=m.uid AND legacy_user_id<>m.uid)`;
 
-export async function discovery(db:D1Database,url:URL,user:string|null){
-  const views=['all','following','for-you','notifications','guide'];
+export async function discovery(db:D1Database,url:URL,user:string|null,options?:{bucket?:R2Bucket;deviceIds?:string[]}){
+  const views=['all','following','for-you','notifications','guide','saved'];
   const view=url.searchParams.get('view')??'all';
   if(!views.includes(view)||url.searchParams.getAll('view').length>1)throw new InputError('Choose a discovery view.');
   if(!user&&['following','notifications'].includes(view))throw new InputError('Sign in to view your project updates.',401);
@@ -31,8 +34,11 @@ export async function discovery(db:D1Database,url:URL,user:string|null){
     onboarding:prefs?.onboarding??null};
   const empty={items:[],nextCursor:null,hasMore:false,unreadCount:0,readIds:[],recommendedProjects:[]};
   if(view==='guide')return {...base,...empty};
-  const [{projects},followed,unread]=await Promise.all([catalog(db),user && ['following','for-you','notifications'].includes(view)?followedProjects(db,user):null,
-    user&&enabled?db.prepare(`SELECT COUNT(*) AS n ${inboxFrom} AND NOT EXISTS(SELECT 1 FROM discovery_reads r WHERE r.user_id=f.user_id AND r.update_id=u.id)`).bind(user).first<{n:number}>():null]);
+  const useSaves=view==='saved'||view==='for-you';
+  const useMarket=!!options?.bucket&&!page.cursor&&page.kind==='all'&&['all','for-you','saved'].includes(view);
+  const [{projects},followed,unread,saved,market]=await Promise.all([catalog(db),user && ['following','for-you','notifications'].includes(view)?followedProjects(db,user):null,
+    user&&enabled?db.prepare(`SELECT COUNT(*) AS n ${inboxFrom} AND NOT EXISTS(SELECT 1 FROM discovery_reads r WHERE r.user_id=f.user_id AND r.update_id=u.id)`).bind(user).first<{n:number}>():null,
+    useSaves&&user?savedLibrary(db,user):null,useMarket?readMarket(options?.bucket).catch(()=>null):null]);
   const follows=new Set(followed?.projectIds);
   const recommendations=projects.filter(project=>{
     const c=project.classification;
@@ -40,14 +46,15 @@ export async function discovery(db:D1Database,url:URL,user:string|null){
     return config.recommendedIds.includes(project.id)||ids.some(id=>interests.includes(id));
   });
   const recommendedIds=new Set(recommendations.map(p=>p.id));
-  const matches=projects.filter(p=>view==='all'||(view==='for-you'&&recommendedIds.has(p.id))||follows.has(p.id));
+  const savedIds=new Set(saved?.projectIds??(!user?options?.deviceIds:[]));
+  const matches=projects.filter(p=>view==='saved'?savedIds.has(p.id):view==='all'||(view==='for-you'&&(recommendedIds.has(p.id)||savedIds.has(p.id)))||follows.has(p.id));
   const result=view==='notifications'&&!enabled?empty:await publicActivity(db,page,{projects:matches,...(view==='notifications'&&user?{inboxUser:user}:{})});
   const readIds=view==='notifications'&&user&&result.items.length?(await db.prepare(
     'SELECT update_id FROM discovery_reads WHERE user_id=? AND update_id IN (SELECT value FROM json_each(?))'
     ).bind(user,JSON.stringify(result.items.map(i=>i.updateId))).all<{update_id:string}>()).results.map(r=>r.update_id):[];
   const showEvents=!page.cursor && ['all','event'].includes(page.kind) && (view!=='notifications'||enabled);
   const calendarEvents=showEvents?await discoveryEvents(db,view==='notifications'?projects:matches,view==='notifications'?user:null):[];
-  return {...base,...result,...(calendarEvents.length?{calendarEvents}:{}),readIds,unreadCount:unread?.n??0,recommendedProjects:recommendations.map(({id,name})=>({id,name}))};
+  return {...base,...result,...(calendarEvents.length?{calendarEvents}:{}),...(useMarket?{pulseMarket:pulseMarket(market,matches)}:{}),readIds,unreadCount:unread?.n??0,recommendedProjects:recommendations.map(({id,name})=>({id,name}))};
 }
 
 export async function changeDiscovery(db:D1Database,user:string,value:unknown){

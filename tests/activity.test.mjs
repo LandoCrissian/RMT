@@ -13,6 +13,7 @@ const bundle = await build({stdin: {contents: `
   export * from './lib/server/discovery'; export {GET as discover,POST as modify} from './app/api/discovery/route'; export * from './lib/activity'; export * from './lib/server/activity';
   export * from './lib/client/activity'; export {getSeedProjects} from './lib/catalog';
   export {InputError} from './lib/submission-validation';
+  export * from './lib/pulse'; export {approvedMarkets} from './lib/market-intelligence';
   export {GET} from './app/api/activity/route';
 `, resolveDir: root, loader: 'ts'}, absWorkingDir: root, bundle: true, write: false,
   platform: 'node', format: 'esm', target: 'node24', plugins: [{name: 'activity-test-runtime', setup(build) {
@@ -342,4 +343,43 @@ test('weekly preview enforces verified account and no-store responses without se
   db.raw.exec("UPDATE control_members SET status='suspended' WHERE user_id='alice'");
   assert.equal((await api.previewDigest(request('alice'))).status,403);
   assert.equal(db.raw.prepare("SELECT count(*) n FROM notification_outbox").get().n,0);
+});
+
+test('Pulse Saved reads only the active account library or validated device scope',async t=>{
+  const db=database(t);
+  owner(db);update(db,'pulse-vamps');
+  insert(db,'saved_projects',{project_id:'vamps',user_id:'alice',created_at:at});
+  insert(db,'saved_projects',{project_id:'lammbs',user_id:'bob',created_at:at});
+  const request=()=>new URL('https://rmt.dev/api/discovery?view=saved');
+  const alice=await api.discovery(db,request(),'alice',{deviceIds:['lammbs']});
+  assert.ok(alice.items.some(i=>i.updateId==='pulse-vamps'));
+  assert.ok(alice.items.every(i=>i.project.id==='vamps'));
+  assert.ok(!(await api.discovery(db,request(),'bob',{deviceIds:['vamps']})).items.some(i=>i.project.id==='vamps'));
+  assert.ok((await api.discovery(db,request(),null,{deviceIds:api.pulseSavedIds('vamps,vamps')})).items.some(i=>i.updateId==='pulse-vamps'));
+  assert.equal((await api.discovery(db,request(),null)).items.length,0);
+  assert.deepEqual(api.pulseSavedIds('vamps,https://offsite.invalid'),[]);
+});
+
+test('Pulse excludes incomplete and expired market evidence, hides unrelated projects and deduplicates trends',()=>{
+  const projectId='lammbs';
+  const trend={projectId,sales:12,priorSales:5,medianEth:.005,previousMedianEth:.004,sourceUrl:'https://untrusted.invalid/'};
+  const now=Date.now();
+  const n=api.approvedMarkets.length;
+  const snapshot={asOf:now-5000,tracked:n,covered:n,trends:[trend,trend,{...trend,projectId:'vamps'}]};
+  const scope=[{id:projectId,slug:projectId,name:'LAMMBs'}];
+  assert.equal(api.pulseMarket({...snapshot,covered:n-1},scope,now),null);
+  assert.equal(api.pulseMarket({...snapshot,asOf:now-api.pulseMarketAge},scope,now),null);
+  const market=api.pulseMarket(snapshot,scope,now);
+  assert.equal(market.rows.length,1);
+  assert.match(market.rows[0].sourceUrl,/^https:\/\/opensea\.io\/collection\//);
+  assert.deepEqual(api.parsePulseMarket(market),market);
+});
+
+test('Pulse shows a calendar event once without discarding unrelated builder announcements',()=>{
+ const base={title:'Live: Community Night!',project:{name:'VAMPS'},linkUrl:''};
+ const events=[{id:'night',title:'Live Community Night',projectName:'vamps'}];
+ const duplicate={id:'1',kind:'event',...base};
+ const announcement={...base,id:'2',kind:'announcement'};
+ const other={...base,id:'3',kind:'event',project:{name:'LAMMBs'}};
+ assert.deepEqual(api.dedupePulseEvents([duplicate,announcement,other],events),[announcement,other]);
 });
