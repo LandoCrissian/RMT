@@ -1,5 +1,5 @@
 export type RadarEvidence={projectId:string; slug:string; marketplace:string; image:string|null; website:string|null; x:string|null; checkedAt:number};
-export type RadarIntelEvent={id:string;projectId:string;name:string;kind:'marketplace'|'artwork'|'website'|'x'|'announcement'|'calendar';at:number;href:string;title?:string};
+export type RadarIntelEvent={id:string;projectId:string;name:string;kind:'marketplace'|'artwork'|'website'|'x'|'announcement'|'calendar'|'discovered'|'schedule'|'mint-observed'|'mint-open'|'mint-exhausted';at:number;href:string;title?:string};
 
 const id=/^chain-4663-([0-9a-f]{40})$/;
 const slug=/^[a-z0-9][a-z0-9-]{0,79}$/;
@@ -18,8 +18,7 @@ export function collectionEvidence(body:unknown,projectId:string,collection:stri
  const r=asRecord(body), address=radarAddress(projectId);
  if(!address||!slug.test(collection)||r.collection!==collection||r.is_disabled===true||r.is_nsfw===true||
   !Array.isArray(r.contracts)||!r.contracts.some(v=>{const c=asRecord(v);return c.chain==='robinhood'&&typeof c.address==='string'&&c.address.toLowerCase()===address;}))return null;
- const art=https(r.image_url);
- const image=art&&art.hostname==='i.seadn.io'&&/^\/[^\s]+$/.test(art.pathname)&&!/[<>]|\.svg(?:$|\/)/i.test(art.pathname)?art.href:null;
+ const image=[r.image_url,r.banner_image_url].map(https).find(art=>art&&art.hostname==='i.seadn.io'&&/^\/[^\s]+$/.test(art.pathname)&&!/[<>]|\.svg(?:$|\/)/i.test(art.pathname))?.href??null;
  const site=https(r.project_url), approvedSite=https(reviewed.website);
  const website=site&&approvedSite&&site.origin===approvedSite.origin?approvedSite.href:null;
  const handle=typeof r.twitter_username==='string'&&/^[A-Za-z0-9_]{1,15}$/.test(r.twitter_username)?r.twitter_username:null;

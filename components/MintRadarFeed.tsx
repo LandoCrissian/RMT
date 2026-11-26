@@ -11,7 +11,7 @@ import {ethPrice} from '../lib/lammb-mint-wallet';
 import {priceEth} from '../lib/lammb-mint-radar';
 import {useProjectLibrary,type SessionStatus} from './use-project-library';
 import type {StudioSession} from './studio-shared';
-import {RadarIntelligence,useRadarIntelligence} from './RadarIntelligence';
+import {RadarIntelligence,RadarProjectTimeline,useRadarIntelligence} from './RadarIntelligence';
 import {RadarArtwork,RadarCollectionEvidence} from './RadarCollectionEvidence';
 import {radarAddress} from '../lib/radar-intelligence';
 import {signInHref} from '../lib/account-navigation';
@@ -34,7 +34,7 @@ export function MintRadarFeed({rows:marketRows,initial,es,incomplete,profiles={}
  const moreFocus=useRef<string|null>(null);
  const searchRef=useRef<HTMLInputElement>(null);
  useEffect(()=>{if(moreFocus.current){document.getElementById(moreFocus.current)?.focus();moreFocus.current=null;}},[limit]);
- const [health,setHealth]=useState<{finalizedScan:{at:number;through:number;remaining:number|null}|null;sample:{at:number;reference:number;matched:number;from:number;through:number}|null}|null>(null);
+ const [health,setHealth]=useState<{coverage?:{id:'mints'|'phases'|'backfill';through:number|null;remaining:number|null;at:number|null;state:'unavailable'|'current'|'catching-up'}[];finalizedScan:{at:number;through:number;remaining:number|null}|null;sample:{at:number;reference:number;matched:number;from:number;through:number}|null}|null>(null);
  const [chainCheckedAt,setChainCheckedAt]=useState<number|null>(null);
  const [observations,setObservations]=useState(terms),[selected,setSelected]=useState('');
  const walletPanel=useRef<HTMLDetailsElement>(null),walletInput=useRef<HTMLInputElement>(null);
@@ -251,6 +251,7 @@ export function MintRadarFeed({rows:marketRows,initial,es,incomplete,profiles={}
       {x.profile?.claimed&&<p>{t('Creator claim verified by RMT. This is not an endorsement.','RMT verificó la titularidad del proyecto. Esto no implica un respaldo.')}</p>}
       {open===x.id&&hasEvidencePanel&&<RadarCollectionEvidence row={x} evidence={enrichment} es={es}/>}
       {!hasEvidencePanel&&x.profile?.officialXProfile&&<p><a href={x.profile.officialXProfile} target="_blank" rel="noreferrer">{t('Project’s reviewed X profile','Perfil de X revisado del proyecto')}</a></p>}
+      {open===x.id&&<RadarProjectTimeline es={es} events={(intel?.timeline??[]).filter(e=>e.projectId===(x.profile?.id??x.id))}/>}
       {x.conflict&&<p>{t('The creator gave conflicting times. Confirm timing at the source.','El creador publicó horarios distintos. Confirma el horario en la fuente.')}</p>}
       {!chainPrimary&&x.at!==null&&<p><time dateTime={new Date(x.at).toISOString()}>{date(x.at)}</time>{x.conflict&&x.ends?' / '+date(x.ends):''}</p>}
       {x.note&&<p>{x.note}</p>}
@@ -293,6 +294,12 @@ export function MintRadarFeed({rows:marketRows,initial,es,incomplete,profiles={}
     <p>{t('A detected contract is not a confirmed mint. Check the source for terms before taking action.','Detectar un contrato no confirma la acuñación. Consulta la fuente para verificar las condiciones.')}</p>
     {incomplete&&<p className="radar-status">{t('Marketplace coverage may be incomplete.','La cobertura del mercado puede estar incompleta.')}</p>}
     {chainCheckedAt!==null&&<p className="radar-status">{t('Last discovery snapshot','Última lectura de hallazgos')} · {date(chainCheckedAt)}{delayed?' · '+t('Refresh delayed','Actualización demorada'):''}</p>}
+    {health?.coverage&&<ul className="radar-lane-health">{health.coverage.map(c=><li key={c.id}>
+     <strong>{c.id==='mints'?t('Mint events','Eventos de acuñación'):c.id==='phases'?t('Public schedules','Horarios públicos'):t('Historical scan','Consulta histórica')}</strong>
+     <span>{c.state==='unavailable'?t('Latest check unavailable','Última consulta no disponible'):c.remaining===0?t('Caught up to the observed head','Al día con el último bloque observado'):
+      c.remaining!==null?c.remaining.toLocaleString(lang)+' '+t('blocks remaining at check','bloques pendientes al consultar'):t('Remaining coverage unknown','Cobertura pendiente desconocida')}
+      {c.at!==null?' · '+date(c.at):''}</span>
+    </li>)}</ul>}
     {health?.finalizedScan&&<p className="radar-status">{t('Finalized mint scan through block','Consulta finalizada hasta el bloque')} {health.finalizedScan.through.toLocaleString(lang)} · {date(health.finalizedScan.at)}{scanBehind?' · '+t('Catching up','En proceso de actualización'):''}</p>}
     {health?.sample&&health.sample.reference>0&&<p className="radar-status">{t('Independent event spot check','Muestra independiente de eventos')} · {health.sample.matched}/{health.sample.reference} · {t('Blocks','Bloques')} {health.sample.from}–{health.sample.through}</p>}
     {finder&&<RadarChainPulse es={es}/>}

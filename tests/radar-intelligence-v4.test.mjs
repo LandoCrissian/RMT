@@ -77,5 +77,25 @@ test('an advertised low provider budget prevents the second call without penaliz
  const fetcher=async()=>{calls++;return Response.json({collection:'project-one',address,contract_standard:'erc721'},{headers:{'x-ratelimit-remaining':'9'}});};
  assert.equal(await v.advanceRadarEnrichment(bucket,db,now,'fake-test-credential',undefined,fetcher),'budget-low');
  assert.equal(calls,1);
- assert.deepEqual(await v.readRadarEnrichmentHealth(bucket,now),{last:{at:now,outcome:'budget-low'},nextAt:now+3600000,queued:1,due:1,matched:0});
+ assert.deepEqual(await v.readRadarEnrichmentHealth(bucket,now),{last:{at:now,outcome:'budget-low',step:'contract'},nextAt:now+3600000,queued:1,due:1,matched:0});
+});
+test('a transient collection failure resumes from an exact contract receipt and publishes only on a second exact match',async()=>{
+ const state=new Map(),paths=[];
+ let seq=0;
+ const bucket={get:async k=>state.get(k)??null,put:async(k,body)=>{
+  const object={etag:String(++seq),json:async()=>JSON.parse(body)};state.set(k,object);return object;
+ }};
+ const db={prepare:()=>({all:async()=>({results:[{id,name:'QA',created:now,website:null,x:null}]})})};
+ const fetcher=async path=>{
+  paths.push(path);
+  if(paths.length===1)return Response.json({collection:'project-one',address,contract_standard:'erc721'});
+  if(paths.length===2)return new Response('',{status:503});
+  return Response.json({...fixture,image_url:null,banner_image_url:'https://i.seadn.io/banner.png'});
+ };
+ assert.equal(await v.advanceRadarEnrichment(bucket,db,now,'fake-test-credential',undefined,fetcher),'upstream-unavailable');
+ assert.deepEqual((await v.readRadarEnrichmentHealth(bucket,now)).last,{at:now,outcome:'upstream-unavailable',step:'collection',http:503});
+ assert.equal(await v.advanceRadarEnrichment(bucket,db,now+900000,'fake-test-credential',undefined,fetcher),'verified');
+ assert.equal(paths.length,3);
+ assert.equal(paths[1],paths[2]);
+ assert.equal((await (await bucket.get('intelligence/radar-enrichment-v4.json')).json()).data[0].image,'https://i.seadn.io/banner.png');
 });

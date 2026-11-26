@@ -44,6 +44,15 @@ export async function publicRadarObservations(bucket:R2Bucket,now:number){
  const data=await readRadarObservations(bucket);
  const {samples}=data;
  const current=watermark(data);
+ const coverage=(['phases','mints','backfill'] as const).flatMap(id=>{
+  const attempts=data.runs.filter(r=>r.at<=now&&r.at>now-max*hour&&r.lanes?.[id]);
+  if(!attempts.length)return [];
+  const successful=attempts.filter(r=>r.lanes?.[id]?.status!=='unavailable')
+   .sort((a,b)=>b.lanes![id]!.through-a.lanes![id]!.through||b.at-a.at)[0];
+  const lane=successful?.lanes?.[id];
+  return [{id,through:lane?.through??null,remaining:lane?.remaining??null,at:successful?.at??null,
+   state:attempts[0].lanes![id]!.status==='unavailable'?'unavailable' as const:lane?.remaining===0?'current' as const:'catching-up' as const}];
+ });
  const sample=samples.find(s=>s.at<=now&&s.at>now-max*hour)??null;
- return {finalizedScan:current&&current.at<=now&&current.at>now-max*hour?current:null,sample};
+ return {finalizedScan:current&&current.at<=now&&current.at>now-max*hour?current:null,sample,...(coverage.some(c=>c.id!=='mints')?{coverage}: {})};
 }

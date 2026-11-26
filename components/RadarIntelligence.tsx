@@ -4,7 +4,7 @@ import {useEffect,useState} from 'react';
 import {Activity,ArrowUpRight,ChevronDown} from 'lucide-react';
 import type {RadarEvidence,RadarIntelEvent} from '../lib/radar-intelligence';
 
-type Intelligence={data:RadarEvidence[];events:RadarIntelEvent[];marketplaceCoverage?:'pending'|'partial'};
+type Intelligence={data:RadarEvidence[];events:RadarIntelEvent[];timeline?:RadarIntelEvent[];collector?:{at:number;state:'observed'|'waiting'|'delayed'};marketplaceCoverage?:'pending'|'partial'};
 export function useRadarIntelligence(){
  const [intel,setIntel]=useState<Intelligence|null>(null),[error,setError]=useState(false);
  useEffect(()=>{
@@ -32,8 +32,8 @@ type FollowScope={kind:'all'}|{kind:'loading'|'guest'|'unavailable'}|{kind:'foll
 export function RadarIntelligence({intel,error,es,scope}:{intel:Intelligence|null;error:boolean;es:boolean;scope:FollowScope}){
  const [limit,setLimit]=useState(batchSize);
  const t=(en:string,sp:string)=>es?sp:en;
- const data=intel?.events.filter(e=>scope.kind==='all'||scope.kind==='followed'&&scope.ids.has(e.projectId))??[];
- const labels={marketplace:t('Exact contract matched on OpenSea','Contrato exacto identificado en OpenSea'),artwork:t('Collection artwork found on OpenSea','Arte de la colección encontrado en OpenSea'),
+ const data=scope.kind==='all'?intel?.events??[]:scope.kind==='followed'?(intel?.timeline??intel?.events??[]).filter(e=>scope.ids.has(e.projectId)):[];
+ const labels={...lifecycleLabels(es),marketplace:t('Exact contract matched on OpenSea','Contrato exacto identificado en OpenSea'),artwork:t('Collection artwork found on OpenSea','Arte de la colección encontrado en OpenSea'),
   website:t('Reviewed website matched on OpenSea','Sitio web revisado y corroborado en OpenSea'),x:t('Reviewed X profile matched on OpenSea','Perfil de X revisado y corroborado en OpenSea'),
   announcement:t('Published builder update','Actualización publicada del creador'),calendar:t('Published calendar entry','Evento publicado en el calendario')};
  const date=new Intl.DateTimeFormat(es?'es-US':'en-US',{dateStyle:'medium',timeStyle:'short',timeZone:'UTC'});
@@ -60,6 +60,7 @@ export function RadarIntelligence({intel,error,es,scope}:{intel:Intelligence|nul
    {intel.marketplaceCoverage==='pending'?t('OpenSea matches have not been confirmed here yet.','Aún no se han confirmado coincidencias de OpenSea aquí.'):
     t('OpenSea coverage is partial. Missing details do not mean a collection is unavailable.','La cobertura de OpenSea es parcial. Que falten datos no significa que una colección no esté disponible.')}
   </p>}
+  {!error&&scope.kind==='all'&&intel?.collector?.state==='delayed'&&<p className="radar-intel-note">{t('OpenSea checks are delayed. Existing evidence stays dated.','La consulta de OpenSea está demorada. La evidencia conserva su fecha.')}</p>}
   {data.length>0&&<>
    <p className="radar-intel-note">{t('Recorded matches and published updates. Times in UTC.','Coincidencias registradas y novedades publicadas. Horas en UTC.')}</p>
    <ol>{data.slice(0,limit).map(e=>{
@@ -75,4 +76,29 @@ export function RadarIntelligence({intel,error,es,scope}:{intel:Intelligence|nul
    </div>}
   </>}
  </details>;
+}
+
+export function lifecycleLabels(es:boolean){
+ const t=(en:string,sp:string)=>es?sp:en;
+ return {discovered:t('Added to Radar after contract screening','Añadido al radar tras comprobar el contrato'),
+  schedule:t('Public schedule verified on-chain','Horario público verificado en cadena'),
+  'mint-open':t('Public mint observed open','Acuñación pública observada abierta'),
+  'mint-exhausted':t('Collection reported sold out at check','Colección indicada como agotada al consultar'),
+  'mint-observed':t('Finalized mint activity observed','Actividad de acuñación finalizada observada')};
+}
+export function RadarProjectTimeline({events,es}:{events:RadarIntelEvent[];es:boolean}){
+ if(!events.length)return null;
+ const t=(en:string,sp:string)=>es?sp:en, date=new Intl.DateTimeFormat(es?'es-US':'en-US',{dateStyle:'medium',timeStyle:'short',timeZone:'UTC'});
+ const labels:Record<RadarIntelEvent['kind'],string>={...lifecycleLabels(es),
+  marketplace:t('OpenSea contract match','Coincidencia de contrato en OpenSea'),artwork:t('Collection artwork','Arte de la colección'),
+  website:t('Website corroborated','Sitio web corroborado'),x:t('X profile corroborated','Perfil de X corroborado'),
+  announcement:t('Builder update','Novedad del creador'),calendar:t('Published calendar entry','Evento publicado')};
+ return <section className="radar-lifecycle" aria-label={t('Project timeline','Cronología del proyecto')}>
+  <strong>{t('Project timeline','Cronología del proyecto')}</strong>
+  <small>{t('Evidence recorded in UTC. Activity is not a launch or eligibility guarantee.','Evidencia registrada en UTC. La actividad no garantiza el lanzamiento ni la elegibilidad.')}</small>
+  <ol>{events.map(e=>{
+   const external=e.href.startsWith('https://');
+   return <li key={e.id}><a href={external?e.href:(es?'/es':'')+e.href} {...(external?{target:'_blank',rel:'noreferrer'}:{})}>{e.title??labels[e.kind]} <ArrowUpRight size={13} aria-hidden="true"/></a><time dateTime={new Date(e.at).toISOString()}>{date.format(e.at)}</time></li>;
+  })}</ol>
+ </section>;
 }

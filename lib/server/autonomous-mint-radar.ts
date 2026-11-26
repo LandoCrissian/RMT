@@ -12,6 +12,7 @@ import {parseBlock} from './lammb-rpc';
 import {openSeaCooldown, openSeaRetryAfter, holdOpenSea} from './opensea-cooldown';
 import {boundedBody} from './bounded-market-body';
 import {screenChainProjectBatch} from './chain-project-screen';
+import {recordRadarLifecycle} from './radar-lifecycle';
 import {readOpenSeaCredential} from './opensea-rotation';
 
 const snapshotKey = 'intelligence/autonomous-mint-radar-v1.json';
@@ -213,5 +214,6 @@ export async function publishAutonomousMintRadar(bucket: R2Bucket, db: D1Databas
  const rows = await populateUnclaimed(db,unambiguous,now);
  const saved = await bucket.put(snapshotKey,JSON.stringify({at:now,rows,benchmark,enrichmentCursor}),
   {onlyIf:prior?{etagMatches:prior.etag}:{etagDoesNotMatch:'*'}});
+ if(saved)await recordRadarLifecycle(bucket,rows,now,[...(enriched?[enriched]:[]),...radar.frames.flatMap(frame=>frame.drops)]).catch(()=>false);
  return {status:saved?'observed':'concurrent', candidates:candidates.length, screened:checked.filter(x=>x!==undefined).length, identityVerified:drops.length, rejected:checked.filter(x=>x===null).length, unavailable:checked.filter(x=>x===undefined).length, schedulesVerified:drops.filter(x=>x.discoveryBlock).length, duplicateNames:drops.length-unambiguous.length, listed:rows.length, awaitingMarketplace:queued.length, enrichment:outcome, benchmark};
 }

@@ -163,13 +163,14 @@ test('both current lanes catch up after a delayed tick without advancing the arc
 test('a failed slice keeps its start pending even after earlier ranges succeeded',async()=>{
  const store=memory();
  await u.advanceDiscovery(store,[fake()],now);
+ let firstUnavailable;
  const p=fake({tip:158640,onLogs:({topics,from})=>{
-  if(topics[0]===u.topics.erc721&&from>148192)throw Error('unavailable');
+  if(topics[0]===u.topics.erc721&&from>148192){firstUnavailable??=from;throw Error('unavailable');}
  }});
  const result=await u.advanceDiscovery(store,[p],now);
  assert.equal(result.lanes.phases.through,158640);
- assert.equal(result.lanes.mints.through,148192);
- assert.equal(result.lanes.mints.remaining,10448);
+ assert.equal(result.lanes.mints.through,firstUnavailable-1);
+ assert.equal(result.lanes.mints.remaining,158640-firstUnavailable+1);
  const resumed=await u.advanceDiscovery(store,[fake({tip:158640})],now);
  assert.equal(resumed.lanes.mints.through,158640);
 });
@@ -207,4 +208,19 @@ test('saturated mint scans retain safe intermediate widths and advance contiguou
  assert.equal(result.lanes.mints.through,split+255);
  const accepted=p.queries.filter(q=>q.topics[0]===u.topics.erc721&&q.from>=split&&q.to-q.from===63);
  assert.deepEqual(accepted.map(q=>q.from),[split,split+64,split+128,split+192]);
+});
+test('mint-only catch-up learns a bounded width and never moves schedule or history cursors',async()=>{
+ const store=memory();
+ await u.advanceDiscovery(store,[fake()],now);
+ const before=state(store);
+ const result=await u.advanceDiscovery(store,[fake({tip:158000})],now,undefined,'catchup');
+ const after=state(store);
+ assert.deepEqual(Object.keys(result.lanes),['mints']);
+ assert.ok(after.lanes.mints.point.number>before.lanes.mints.point.number);
+ assert.ok(after.lanes.mints.span>=16&&after.lanes.mints.span<=8192);
+ assert.deepEqual(after.lanes.phases,before.lanes.phases);
+ assert.deepEqual(after.lanes.backfill,before.lanes.backfill);
+ assert.equal(u.nextMintSpan(1024,0),2048);
+ assert.equal(u.nextMintSpan(1024,650),1024);
+ assert.ok(u.nextMintSpan(1024,999)<1024);
 });

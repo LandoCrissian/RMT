@@ -1,0 +1,55 @@
+import type {Drop} from '../lammb-mint-radar';
+import type {RadarIntelEvent} from '../radar-intelligence';
+
+const key='intelligence/radar-lifecycle-v5.json';
+const blockLink=(block:number)=>'https://robinhoodchain.blockscout.com/block/'+block;
+const validBlock=(block:unknown):block is number=>Number.isSafeInteger(block)&&Number(block)>0;
+type PublicRow={drop:Drop;projectId:string};
+type State={all:RadarIntelEvent[]};
+
+export function observedLifecycle(rows:PublicRow[],at:number,market:Drop[]=[]){
+ const items:RadarIntelEvent[]=[];
+ for(const {drop,projectId} of rows){
+  const {name,contract,discoveryBlock,chainIdentityBlock,mintActivity}=drop;
+  if(!/^0x[0-9a-f]{40}$/.test(contract)||!validBlock(chainIdentityBlock))continue;
+  if(validBlock(discoveryBlock)&&drop.phases.some(p=>p.kind==='public'&&p.start<p.end)){
+   items.push({id:projectId+':schedule:'+contract+':'+discoveryBlock,projectId,name,at,kind:'schedule',href:blockLink(discoveryBlock)});
+  }
+  const matched=market.find(m=>m.contract===contract&&m.slug===drop.marketplaceSlug&&/^[a-z0-9][a-z0-9-]{0,79}$/.test(m.slug)&&m.at<=at&&m.at>at-3_600_000);
+  if(matched&&validBlock(discoveryBlock)){
+   const publicPhase=drop.phases.find(p=>p.kind==='public'&&matched.phases.some(m=>m.kind==='public'&&m.id===matched.active&&m.start===p.start&&m.end===p.end&&m.wei===p.wei&&m.currency===p.currency&&m.limit===p.limit));
+   if(publicPhase&&matched.at>=publicPhase.start&&matched.at<publicPhase.end&&matched.remaining!==0)
+    items.push({id:projectId+':mint-open:'+contract+':'+discoveryBlock,projectId,name,at:matched.at,kind:'mint-open',href:'https://opensea.io/collection/'+matched.slug});
+   if(matched.remaining===0)
+    items.push({id:projectId+':mint-exhausted:'+contract,projectId,name,at:matched.at,kind:'mint-exhausted',href:'https://opensea.io/collection/'+matched.slug});
+  }
+  if(mintActivity&&validBlock(mintActivity.from)&&validBlock(mintActivity.through)&&mintActivity.through>=mintActivity.from&&mintActivity.count>0){
+   items.push({id:projectId+':mint-observed:'+contract,projectId,name,at,kind:'mint-observed',href:blockLink(mintActivity.through)});
+  }
+ }
+ return items;
+}
+export function mergeLifecycle(stored:RadarIntelEvent[],observed:RadarIntelEvent[]){
+ const byId=new Map(stored.map(event=>[event.id,event]));
+ for(const event of observed)if(!byId.has(event.id))byId.set(event.id,event);
+ const count=new Map<string,number>();
+ return [...byId.values()].sort((a,b)=>b.at-a.at||a.id.localeCompare(b.id)).filter(e=>{
+  const id=e.projectId+':'+e.kind,n=count.get(id)??0;count.set(id,n+1);return n<4;
+ }).slice(0,900);
+}
+export async function recordRadarLifecycle(bucket:R2Bucket,rows:PublicRow[],at:number,market:Drop[]=[]){
+ const events=observedLifecycle(rows,at,market);
+ if(!events.length)return true;
+ for(let tries=0;tries<3;tries++){
+  const prior=await bucket.get(key);
+  const old=await prior?.json<State>();
+  const all=mergeLifecycle(old?.all??[],events);
+  if(old&&all.length===old.all.length&&all.every((e,i)=>e.id===old.all[i].id))return true;
+  if(await bucket.put(key,JSON.stringify({all}),{onlyIf:prior?{etagMatches:prior.etag}:{etagDoesNotMatch:'*'}}))return true;
+ }
+ return false;
+}
+export async function readRadarLifecycle(bucket:R2Bucket|undefined){
+ const state=await (await bucket?.get(key))?.json<State>();
+ return state?.all??[];
+}

@@ -47,6 +47,12 @@ export function POST(request:Request){return handle(async()=>{
     const candidates=await refreshPublicMintIntake(env.BUCKET,at);
     return json({status:'private-review',candidates:candidates.slice(0,30)});
   }
+  if(operation==='nft-discovery-catchup'){
+    if(env.RMT_NFT_DISCOVERY_SHADOW!=='1'||!env.BUCKET)return json({status:'disabled'});
+    const result=await advanceDiscovery(env.BUCKET,undefined,at,env.RMT_NFT_DISCOVERY_BACKFILL_FROM,'catchup');
+    await recordRadarObservation(env.BUCKET,at,'github',result).catch(()=>false);
+    return json(result);
+  }
   if(operation==='nft-discovery-shadow'){
     if(env.RMT_NFT_DISCOVERY_SHADOW!=='1')return json({status:'disabled'});
     if(env.BUCKET&&env.DB&&env.RMT_NFT_DISCOVERY_PUBLIC==='1'){

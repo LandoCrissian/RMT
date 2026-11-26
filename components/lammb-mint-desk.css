@@ -186,3 +186,10 @@
  .radar-intel li time{grid-row:2;grid-column:1}
  .radar-intel li svg{grid-row:1;grid-column:2}
 }
+.radar-lifecycle{margin:10px 0;padding:10px 12px;border:1px solid #364338;border-radius:10px;background:#161e1a;min-width:0}
+.radar-lifecycle>small{display:block;margin-top:3px;color:#b9c8be}
+.radar-lifecycle ol,.radar-lane-health{list-style:none;margin:6px 0 0;padding:0}
+.radar-lifecycle li,.radar-lane-health li{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;column-gap:12px;border-top:1px solid #344038;min-width:0}
+.radar-lifecycle li a{display:inline-flex;align-items:center;gap:5px;min-height:44px;color:#d8eeaf;overflow-wrap:anywhere}
+.radar-lifecycle time,.radar-lane-health span{font-size:.75rem;color:#bcc8c0;padding:4px 0}
+.radar-lane-health li{padding:6px 0;gap:3px 8px}
