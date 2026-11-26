@@ -49,3 +49,21 @@ export function appendFloorPoints(history:FloorPoint[],point:FloorPoint,now:numb
 export function chartHasCoverage(points:FloorPoint[]){
  return points.length>=3&&points[points.length-1].observedAt-points[0].observedAt>=60*60_000;
 }
+
+export const lastKnownUsdRateAge=60*60_000;
+export function validLastFloorUsdRate(raw:unknown,now:number):raw is FloorUsdRate{
+ if(!raw||typeof raw!=='object')return false;
+ const rate=raw as FloorUsdRate;
+ return validFloorUsdRate(rate,rate.observedAt)&&rate.observedAt<=now&&now-rate.observedAt<lastKnownUsdRateAge;
+}
+export function directoryCardUsd(point:FloorPoint,shared:FloorUsdRate|null,last:FloorUsdRate|null,now:number){
+ if(!validFloorPoint(point,now)||now-point.observedAt>=lastKnownFloorAge)return null;
+ const current=point.expiresAt>now;
+ // Keep a stored historical conversion as observed, rather than repricing it retrospectively.
+ if(!current&&Number.isSafeInteger(point.usdCentsPerEth)&&point.usdCentsPerEth!>=5000&&point.usdCentsPerEth!<=10_000_000)
+  return {centsPerEth:point.usdCentsPerEth!,asOf:point.observedAt,stale:true};
+ if(validFloorUsdRate(shared,now))return {centsPerEth:shared.centsPerEth,asOf:point.observedAt,stale:!current};
+ if(validLastFloorUsdRate(last,now))
+  return {centsPerEth:last.centsPerEth,asOf:Math.min(point.observedAt,last.observedAt),stale:true};
+ return null;
+}

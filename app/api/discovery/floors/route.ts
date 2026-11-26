@@ -15,11 +15,12 @@ export async function GET(){
       .catch(()=>undefined);
    waitUntil(warmup);
   }
-  let usdRate:FloorUsdRate|null=null;
-  if(env.BUCKET&&Object.keys(quotes).length){
+  let usdRate:FloorUsdRate|null=null,lastUsdRate:FloorUsdRate|null=null;
+  if(env.BUCKET&&(Object.keys(quotes).length||Object.keys(lastKnown).length)){
    try{
     const cached=await readDirectoryUsdSnapshot(env.BUCKET,now);
     usdRate=cached.rate;
+    lastUsdRate=cached.lastRate;
     if(cached.due){
      const update=refreshDirectoryUsd(env.BUCKET,now).catch(()=>null);
      if(usdRate)waitUntil(update);
@@ -27,6 +28,6 @@ export async function GET(){
     }
    }catch{/* Keep eligible ETH quotes if the exchange-rate cache fails. */}
   }
-  return Response.json({source:'OpenSea',quotes,lastKnown,usdRate},{headers});
+  return Response.json({source:'OpenSea',quotes,lastKnown,usdRate,lastUsdRate:usdRate??lastUsdRate},{headers});
  }catch{return Response.json({source:'OpenSea',quotes:{}},{headers});}
 }

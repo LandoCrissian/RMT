@@ -78,7 +78,7 @@ test('a single USD rate refresh is shared, expires, and is not extended on provi
  assert.equal(reads,1);
  const rate=results.find(Boolean);
  assert.equal(rate.centsPerEth,203000);
- assert.deepEqual(await api.readDirectoryUsdSnapshot(bucket,now+60_000),{rate,due:false});
+ assert.deepEqual(await api.readDirectoryUsdSnapshot(bucket,now+60_000),{rate,lastRate:rate,due:false});
  assert.deepEqual(await api.refreshDirectoryUsd(bucket,now+200_000,async()=>{throw Error('down')}),rate);
  assert.equal(api.validFloorUsdRate(rate,now+300_000),false);
  assert.equal((await api.readDirectoryUsdSnapshot(bucket,now+300_000)).rate,null);
@@ -108,4 +108,19 @@ test('sampled history uses observed points, a seven-day retention window and min
  assert.equal(api.chartHasCoverage([makePoint(now-30),makePoint(now-20),makePoint(now)]),false);
  const revised=makePoint(now+1000);
  assert.equal(api.appendFloorPoints(history,revised,now+1000).at(-1),revised);
+});
+
+
+test('directory cards use shared verified USD, preserve historic USD and never fall back to ETH',()=>{
+ const point={wei:'12500000000000000',observedAt:now-60_000,expiresAt:now+300_000};
+ const rate={centsPerEth:200000,observedAt:now-30_000,expiresAt:now+270_000};
+ const older={...rate,observedAt:now-360_000,expiresAt:now-60_000};
+ assert.equal(api.directoryCardUsd(point,rate,null,now).stale,false);
+ assert.deepEqual(api.directoryCardUsd(point,null,older,now),{centsPerEth:200000,asOf:older.observedAt,stale:true});
+ assert.equal(api.directoryCardUsd(point,null,null,now),null);
+ const past={...point,observedAt:now-7_200_000,expiresAt:now-4_000_000};
+ assert.equal(api.directoryCardUsd(past,rate,null,now).stale,true);
+ assert.equal(api.directoryCardUsd({...past,usdCentsPerEth:180000},rate,null,now).centsPerEth,180000);
+ assert.equal(api.directoryCardUsd(past,null,{...older,observedAt:now-3_600_001},now),null);
+ assert.equal(api.directoryCardUsd({...past,observedAt:now-8*86_400_000},rate,null,now),null);
 });
