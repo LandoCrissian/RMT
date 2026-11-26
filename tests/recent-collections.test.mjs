@@ -16,9 +16,6 @@ const api=await import('data:text/javascript;base64,'+Buffer.from(compiled.outpu
 
 test('new collection listings have unique stable routes, source artwork, and Spanish copy',async()=>{
   assert.equal(new Set(api.seedProjects.map(p=>p.slug)).size,api.seedProjects.length);
-  const newest=api.recentProjects(api.seedProjects);
-  assert.equal(newest.length,3);
-  assert.ok(newest.every(p=>api.novemberCollections.some(newProject=>p.slug===newProject.slug)));
   for(const project of [...api.recentCollections,...api.novemberCollections]){
     assert.equal(project.classification.primary,'nft');
     assert.equal(project.claimed,false);
@@ -62,4 +59,10 @@ test('all requested November listings point to unique Robinhood Chain OpenSea pa
     assert.equal(project.claimed,false);
     assert.equal(api.seedProjects.filter(p=>p.collections?.some(c=>c.url===project.launchUrl)).length,1);
   }
+});
+
+test('New to RMT includes the entire six-project batch in its default rotation',()=>{
+  const newest=api.recentProjects(api.seedProjects);
+  assert.equal(newest.length,6);
+  assert.deepEqual(new Set(newest.map(project=>project.id)), new Set(api.novemberCollections.map(project=>project.id)));
 });

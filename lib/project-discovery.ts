@@ -3,6 +3,7 @@ import { searchProjects } from './project-search';
 
 export type DirectorySort = 'name' | 'recent';
 export const DIRECTORY_PAGE_SIZE = 8;
+const HOME_ARRIVALS_LIMIT = 6;
 const MAX_PAGE_SIZE = 48;
 
 type DiscoveryOptions = {
@@ -70,7 +71,7 @@ export function discoverProjects(projects: readonly Project[], options: Discover
   };
 }
 
-export function recentProjects(projects: readonly Project[], limit = 3): Project[] {
-  const count = Number.isFinite(limit) ? Math.max(0, Math.min(MAX_PAGE_SIZE, Math.floor(limit))) : 3;
+export function recentProjects(projects: readonly Project[], limit = HOME_ARRIVALS_LIMIT): Project[] {
+  const count = Number.isFinite(limit) ? Math.max(0, Math.min(MAX_PAGE_SIZE, Math.floor(limit))) : HOME_ARRIVALS_LIMIT;
   return projects.filter(project => listingTime(project) !== null).sort(byRecent).slice(0, count);
 }

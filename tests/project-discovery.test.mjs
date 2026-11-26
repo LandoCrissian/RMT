@@ -94,7 +94,8 @@ test('newest means explicit RMT listing dates, with name ties and undated entrie
     makeProject('ambiguous', { name: 'C Ambiguous', listedAt: '11/24/2026' }),
   ];
   assert.deepEqual(ids(discoverProjects(projects, { sort: 'recent' }).items), ['new-a', 'new-z', 'old', 'epoch', 'unknown', 'bad', 'ambiguous']);
-  assert.deepEqual(ids(recentProjects(projects)), ['new-a', 'new-z', 'old']);
+  assert.deepEqual(ids(recentProjects(projects)), ['new-a', 'new-z', 'old', 'epoch']);
+  assert.deepEqual(ids(recentProjects(projects, 3)), ['new-a', 'new-z', 'old']);
   assert.deepEqual(ids(recentProjects(projects, 20)), ['new-a', 'new-z', 'old', 'epoch']);
   assert.deepEqual(recentProjects(projects, 0), []);
   assert.deepEqual(recentProjects(projects, -2), []);
