@@ -224,3 +224,22 @@ test('mint-only catch-up learns a bounded width and never moves schedule or hist
  assert.equal(u.nextMintSpan(1024,650),1024);
  assert.ok(u.nextMintSpan(1024,999)<1024);
 });
+test('single-block receipt recovery reads all exact transactions and rejects truncated or conflicting responses',async()=>{
+ const n=140001, t0=id(7), t1=id(8), h=id(n);
+ const sample=log({blockNumber:hex(n),blockHash:h,transactionHash:t0,logIndex:'0x0'});
+ const second={...sample,transactionHash:t1,logIndex:'0x1'};
+ const receipts=[{blockNumber:hex(n),blockHash:h,transactionIndex:'0x0',transactionHash:t0,logs:[sample]},
+  {blockNumber:hex(n),blockHash:h,transactionIndex:'0x1',transactionHash:t1,logs:[second]}];
+ const header={number:hex(n),hash:h,timestamp:hex(timestamp),transactions:[t0,t1]};
+ const worker=rows=>({rpc:async(method)=>method==='eth_getBlockByNumber'?header:rows});
+ assert.equal((await u.scanMintReceiptsBlock(worker(receipts),n)).length,2);
+ await assert.rejects(u.scanMintReceiptsBlock(worker(receipts.slice(0,1)),n),/incomplete/);
+ await assert.rejects(u.scanMintReceiptsBlock(worker([receipts[1],receipts[0]]),n),/wrong/);
+ await assert.rejects(u.scanMintReceiptsBlock(worker([receipts[0],{...receipts[1],logs:[{...second,logIndex:'0x2'}]}]),n),/uncertain/);
+ const store=memory();await u.advanceDiscovery(store,[fake()],now);
+ const f=fake({tip:n,onLogs:()=>Array(1000).fill(null)}),rpc=f.rpc;
+ f.rpc=async(method,params)=>method==='eth_getBlockReceipts'?receipts:method==='eth_getBlockByNumber'&&Number(params[0])===n?header:rpc(method,params);
+ const result=await u.advanceDiscovery(store,[f],now,undefined,'catchup');
+ assert.equal(result.lanes.mints.through,n);
+ assert.equal(result.lanes.mints.observations,2);
+});

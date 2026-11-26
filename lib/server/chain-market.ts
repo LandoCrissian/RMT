@@ -10,7 +10,7 @@ const bucketKey='intelligence/chain-shadow-v1.json';
 const maxBlocks=8192, maxReceipts=24, interval=12*60_000;
 const pins=new Map(approvedMarkets.map(p=>[p.contract,p.projectId] as [string,string]));
 const id=4663;
-type Method='eth_chainId'|'eth_getBlockByNumber'|'eth_getLogs'|'eth_getTransactionReceipt';
+type Method='eth_chainId'|'eth_getBlockByNumber'|'eth_getLogs'|'eth_getTransactionReceipt'|'eth_getBlockReceipts';
 type Rpc=(method:Method,params:unknown[])=>Promise<unknown>;
 export type ChainProvider={name:string;rpc:Rpc;logCap:number};
 export function rpcProvider(name:string,url:string,logCap:number,fetcher:typeof fetch=fetch,permit=()=>true):ChainProvider {
@@ -19,7 +19,7 @@ export function rpcProvider(name:string,url:string,logCap:number,fetcher:typeof 
   if(remaining--<=0||!permit())throw Error('request budget');
   const response=await fetcher(url,{method:'POST',redirect:'manual',headers:{'content-type':'application/json'},
    body:JSON.stringify({jsonrpc:'2.0',id:1,method,params}),signal:AbortSignal.timeout(8500)});
-  if(!response.ok){void response.body?.cancel().catch(()=>{});throw Error('provider unavailable');}
+  if(!response.ok){void response.body?.cancel().catch(()=>{});throw Error(response.status===413?'RPC response too large':'provider unavailable');}
   const body=safeObject(JSON.parse(await boundedBody(response,4_000_000)));
   if(body.id!==1||body.jsonrpc!=='2.0'||body.error||!Object.hasOwn(body,'result'))throw Error('invalid RPC response');
   return body.result;

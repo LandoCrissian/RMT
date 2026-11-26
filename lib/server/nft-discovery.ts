@@ -94,6 +94,33 @@ export async function scanDiscovery(provider:ChainProvider,filter:Filter|'all',f
  }
  return [...logs.values()].sort(byPosition);
 }
+// Only a single finalized mint block may use the block-receipts fallback.
+ // Verify transaction coverage and the canonical log sequence before decoding.
+export async function scanMintReceiptsBlock(p:ChainProvider,n:number){
+ const header=await p.rpc('eth_getBlockByNumber',[tag(n),false]) as Record<string,unknown>;
+ const block=parseBlock(header),txs=header.transactions;
+ if(block.number!==n||!Array.isArray(txs)||txs.length>256||!txs.every(tx=>hash(tx)))throw Error('uncertain receipt header');
+ const txHashes=txs.map(tx=>hash(tx)!);
+ if(new Set(txHashes).size!==txHashes.length)throw Error('duplicate block transaction');
+ const receipts=await p.rpc('eth_getBlockReceipts',[tag(n)]);
+ if(!Array.isArray(receipts)||receipts.length!==txs.length)throw Error('incomplete block receipts');
+ const rows:Evidence[]=[];
+ let nextLog=0;
+ for(const [index,r] of receipts.entries()){
+  if(!r||typeof r!=='object'||hash(r.blockHash)!==block.hash||pos(r.blockNumber)!==n||
+     hash(r.transactionHash)!==txHashes[index]||pos(r.transactionIndex)!==index||!Array.isArray(r.logs))throw Error('wrong block receipt');
+  for(const l of r.logs){
+   if(!l||typeof l!=='object'||hash(l.blockHash)!==block.hash||pos(l.blockNumber)!==n||
+      hash(l.transactionHash)!==txHashes[index]||pos(l.logIndex)!==nextLog++||
+      nextLog>12000||!Array.isArray(l.topics)||l.removed===true)throw Error('uncertain receipt logs');
+   const signature=hash(l.topics[0]);
+   const shape=signature===topics.erc721&&hash(l.topics[1])===zero?'erc721':
+     (signature===topics.single||signature===topics.batch||signature===topics.consecutive)&&hash(l.topics[2])===zero?'other':null;
+   if(shape){const row=decode(l,shape,n,n);if(row)rows.push(row);}
+  }
+ }
+ return rows;
+}
 export function discoveryCandidates(rows:Evidence[]) {
  const candidates=new Map<string,{key:string;contract:string;firstMint?:Evidence&{kind:'mint'};schedule?:Evidence&{kind:'schedule'};status:'unverified'}>();
  for(const row of [...rows].sort(byPosition)){
@@ -110,7 +137,7 @@ const prefix='intelligence/nft-discovery-shadow-v1/';
 const historicalBlocks=65_536, initialLiveBlocks=768, maxSegmentBytes=2_000_000;
 type Cursor={anchor:number;floor:number;point:Point;segment:string|null;span?:number};
 type State={version:1;floor:number;split:number;lanes:Record<Lane,Cursor>};
-type Segment={version:1;lane:Lane;from:number;to:Point;prior:string|null;rows:Evidence[]};
+type Segment={version:1;lane:Lane;from:number;to:Point;prior:string|null;rows:Evidence[];receiptBlocks?:number};
 type Store={
  get(key:string):Promise<{etag:string;text():Promise<string>}|null>;
  put(key:string,value:string,options:{onlyIf:{etagMatches?:string;etagDoesNotMatch?:string}}):Promise<unknown>;
@@ -174,10 +201,15 @@ async function prepare(p:ChainProvider,lane:Lane,cursor:Cursor,split:number,tip:
   const to=from+width-1;
   try{
    // Do not spend block-header requests on a range the provider could not scan.
-   const rows=await scanDiscovery(p,lane==='backfill'?'all':lane,from,to);
+   let rows:Evidence[], usedReceipts=false;
+   try{rows=await scanDiscovery(p,lane==='backfill'?'all':lane,from,to);}
+   catch(e){
+    if(lane!=='mints'||width!==1||!(e instanceof Error)||!['uncertain log coverage','invalid RPC response','Source exceeds size limit','RPC response too large'].includes(e.message))throw e;
+    rows=await scanMintReceiptsBlock(p,from);usedReceipts=true;
+   }
    const [end,seam]=await Promise.all([blockAt(p,to),blockAt(p,prior.number)]);
    if(seam.hash!==prior.hash||rows.some(row=>row.block===to&&row.blockHash!==end.hash))throw new Divergence();
-   const segment:Segment={version:1,lane,from,to:{number:end.number,hash:end.hash},prior:cursor.segment,rows};
+   const segment:Segment={version:1,lane,from,to:{number:end.number,hash:end.hash},prior:cursor.segment,rows,...(usedReceipts?{receiptBlocks:1}:{})};
    if(segmentSize(segment)>maxSegmentBytes)throw Error('segment too large');
    return segment;
   }catch(e){if(e instanceof Divergence)throw e;}
@@ -238,7 +270,7 @@ export async function advanceDiscovery(store:Store|undefined,providers:ChainProv
  if(!previous)return {status:'unavailable' as const};
  if(mode==='catchup'&&!current)return {status:'unavailable' as const};
  const next=structuredClone(previous);
- const stats:Partial<Record<Lane,{through:number;observations:number;status:'advanced'|'caught-up'|'unavailable';remaining:number|null;finalizedAgeSeconds:number|null}>>={};
+ const stats:Partial<Record<Lane,{through:number;observations:number;status:'advanced'|'caught-up'|'unavailable';remaining:number|null;finalizedAgeSeconds:number|null;receiptBlocks?:number}>>={};
  // Share identity verification and head lookups across lanes, but keep their checkpoints independent.
  const heads=new Map<ChainProvider,Promise<ReturnType<typeof parseBlock>>>();
  const deficit=previous.lanes.phases.point.number-previous.lanes.mints.point.number;
@@ -270,10 +302,12 @@ export async function advanceDiscovery(store:Store|undefined,providers:ChainProv
        const width=learned??span;
        const extension=await prepare(p,lane,{...cursor,point:segment.to},previous.split,tip,Math.max(16,width),segment.to);
        if(!extension||segment.rows.length+extension.rows.length>=4000)break;
-       const merged={...segment,to:extension.to,rows:[...segment.rows,...extension.rows]};
+       const count=(segment.receiptBlocks??0)+(extension.receiptBlocks??0);
+       const merged={...segment,to:extension.to,rows:[...segment.rows,...extension.rows],...(count?{receiptBlocks:count}:{})};
        if(segmentSize(merged)>maxSegmentBytes)break;
        segment.to=merged.to;
        segment.rows=merged.rows;
+       if(count)segment.receiptBlocks=count;
        span=extension.to.number-extension.from+1;
        if(lane==='mints')learned=nextMintSpan(span,extension.rows.length);
       }catch(e){if(e instanceof Divergence)throw e;break;}
@@ -301,7 +335,7 @@ export async function advanceDiscovery(store:Store|undefined,providers:ChainProv
    next.lanes[lane]={...previous.lanes[lane],point:segment.to,segment:path,...(learned?{span:learned}:{})};
    advanced++;
   }
-  stats[lane]={through:next.lanes[lane].point.number,observations:segment?.rows.length??0,
+  stats[lane]={through:next.lanes[lane].point.number,observations:segment?.rows.length??0,...(segment?.receiptBlocks?{receiptBlocks:segment.receiptBlocks}:{}),
     status:segment?'advanced':available?'caught-up':'unavailable',remaining:typeof finalized==='number'?
       Math.max(0,(lane==='backfill'?previous.split-1:finalized)-next.lanes[lane].point.number):null,
     finalizedAgeSeconds:typeof finalizedAt==='number'?Math.max(0,Math.floor(now/1000)-finalizedAt):null};
