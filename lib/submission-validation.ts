@@ -106,6 +106,9 @@ export function projectIdentityKey(website: string, xProfile = ""): string {
   if (!destination) return "";
   const url = new URL(destination);
   const host = normalizeHost(destination);
+  if (host === "robinhoodchain.blockscout.com" && /^\/address\/0x[0-9a-f]{40}\/?$/i.test(url.pathname)) {
+    return host + url.pathname.replace(/\/$/, "").toLowerCase();
+  }
   if (host === "opensea.io") {
     const slug = url.pathname.match(/^\/collection\/([^/]+)(?:\/|$)/i)?.[1];
     return slug ? `opensea.io/collection/${slug.toLowerCase()}` : `opensea.io${url.pathname.replace(/\/+$/, "").toLowerCase()}`;

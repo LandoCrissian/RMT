@@ -70,7 +70,7 @@ try{
  const {block,timestamp,nativePriceWei,open,close,walletCap,collectionRemaining}=proof;
  await bucket.put('intelligence/public-mint-finder-v1.json',JSON.stringify({attempt:Date.now(),rows:[{key:'guns-of-the-hood',
   terms:{block,timestamp,nativePriceWei,open,close,walletCap,collectionRemaining}}]}));
- const sample = {slug:'screened-replay', name:'Screened Replay',contract:'0x'+'3'.repeat(40),at:Date.now(),active:null,
+ const sample = {chainIdentityBlock:block,slug:'screened-replay', name:'Screened Replay',contract:'0x'+'3'.repeat(40),at:Date.now(),active:null,
   discoveryBlock:block, phases:[{id:'public',kind:'public',start:Date.now()+600_000,end:Date.now()+1_200_000,wei:'0',
   currency:'0x'+'0'.repeat(40),limit:1,cap:null}],remaining:null,minted:null};
  await bucket.put('intelligence/autonomous-mint-radar-v1.json',JSON.stringify({at:Date.now(),
@@ -82,6 +82,8 @@ try{
   assert.ok(markup.includes(heading),route);
   assert.equal((markup.match(/<strong>Screened Replay<\/strong>/g)??[]).length,1,route);
   assert.ok(!markup.includes('<strong>Hidden Sample</strong>'),route);
+  assert.ok(!markup.includes('opensea.io/collection/screened-replay'),route);
+  assert.ok(markup.includes(route.startsWith('/es/')?'Mercado pendiente':'Marketplace pending'),route);
   if(open <= timestamp && close - timestamp > 86400 && collectionRemaining > 0){
    assert.ok(markup.includes(route.startsWith('/es/') ? 'Acuñación abierta' : 'Minting now'),route);
    assert.doesNotMatch(markup, /<strong>\d+ d \d+ h<\/strong>/);

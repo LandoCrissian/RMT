@@ -266,5 +266,7 @@ export function translatedProjectCopy(project: {slug:string;tagline:string;descr
   return row?.[0] === project[field] ? row[1] : undefined;
 }
 export function projectCopy(project: {slug:string;tagline:string;description:string}, field: Field, language: PublicLanguage) {
+  if(language==='es' && project[field]==='Discovered on Robinhood Chain. The collection contract was checked on-chain. Unclaimed listing.')
+    return 'Detectado en Robinhood Chain. El contrato de la colección se comprobó en la cadena. Ficha sin reclamar.';
   return language==='es' ? translatedProjectCopy(project,field) ?? project[field] : project[field];
 }

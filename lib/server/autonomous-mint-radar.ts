@@ -10,6 +10,7 @@ import {replayDiscovery, scanDiscovery} from './nft-discovery';
 import {parseBlock} from './lammb-rpc';
 import {openSeaCooldown, openSeaRetryAfter, holdOpenSea} from './opensea-cooldown';
 import {boundedBody} from './bounded-market-body';
+import {screenChainProjectBatch} from './chain-project-screen';
 import {readOpenSeaCredential} from './opensea-rotation';
 
 const snapshotKey = 'intelligence/autonomous-mint-radar-v1.json';
@@ -42,17 +43,18 @@ async function populateUnclaimed(db: D1Database, drops: Drop[], now: number): Pr
  const {projects} = await administrativeCatalog(db);
  const rows: Published[] = [];
  for (const drop of drops) {
-  const id = 'chain-4663-' + drop.contract.slice(2), url = 'https://opensea.io/collection/' + drop.slug;
-  const matches = projects.filter(p => [p.launchUrl, ...(p.collections ?? []).map(c => c.url)]
-   .some(link => collectionSlug(link) === drop.slug));
+  const id = 'chain-4663-' + drop.contract.slice(2);
+  const url = 'https://robinhoodchain.blockscout.com/address/' + drop.contract;
+  const matches = projects.filter(p => p.id === id || [p.launchUrl, ...(p.collections ?? []).map(c => c.url)]
+   .some(link => link===url || (!!drop.marketplaceSlug && collectionSlug(link) === drop.marketplaceSlug)));
   if (matches.length > 1) continue;
   if (matches[0]) { rows.push({drop, projectId: matches[0].id}); continue; }
   if (projects.some(p => normalizeName(p.name) === normalizeName(drop.name))) continue;
   // Store a system-sourced listing in the existing moderation catalog. Stable IDs
   // and atomic guards prevent duplicate listings or reviving a hidden record.
-  const description = 'Automatically discovered on Robinhood Chain. Verified public mint schedule. Unclaimed listing.';
+  const description = 'Discovered on Robinhood Chain. The collection contract was checked on-chain. Unclaimed listing.';
   const project: Project = {id, slug: id, name: drop.name, tagline: description, description,
-   category: 'Community', stage: 'building', website: '', launchUrl: url, launchLabel: 'View on OpenSea', links: [],
+   category: 'Community', stage: 'building', website: '', launchUrl: url, launchLabel: 'View contract', links: [],
    initials: drop.name.slice(0, 2).toUpperCase(), accent: '#c6ff42', cover: 'community', claimed: false,
    source: 'curated', listedAt: new Date(now).toISOString()};
   const name = normalizeName(drop.name), host = projectIdentityKey(url);
@@ -75,7 +77,8 @@ export async function readAutonomousMintDrops(bucket: R2Bucket | undefined, db: 
   .bind(JSON.stringify(snapshot.rows.map(row => row.projectId))).all<{id:string}>();
  const ids = new Set(visible.results.map(row => row.id));
  return snapshot.rows.filter(row => ids.has(row.projectId) && now - row.drop.at < freshness &&
-  row.drop.phases.some(phase => phase.end > now)).map(row => row.drop);
+  (row.drop.chainIdentityBlock || row.drop.phases.some(phase => phase.end > now)))
+  .map(row => ({...row.drop,publishedProjectId:row.projectId}));
 }
 
 export function withAutonomousMintDrops(radar: Radar | null, drops: Drop[], now: number): Radar | null {
@@ -134,6 +137,21 @@ async function enrichCandidate(bucket:R2Bucket, candidate:Candidate, now:number,
  return {status:'read',drop:detail};
 }
 
+async function screenCandidates(candidates:Candidate[],finalized:number){
+ const chunks:Candidate[][]=[];
+ for(let i=0;i<candidates.length;i+=3)chunks.push(candidates.slice(i,i+3));
+ const results:(Drop|null|undefined)[]=[];
+ // Two bounded batch readers at a time, even during full historical catch-up.
+ for(let i=0;i<chunks.length;i+=2){
+  const screened=await Promise.all(chunks.slice(i,i+2).map(async chunk=>{
+   try{return await screenChainProjectBatch(chunk.map(x=>x.evidence),finalized);}
+   catch{return chunk.map(()=>undefined);}
+  }));
+  results.push(...screened.flat());
+ }
+ return results;
+}
+
 export async function publishAutonomousMintRadar(bucket: R2Bucket, db: D1Database, radar: Radar, now: number, through: number, bootstrap?:string, rotation?:string) {
  const [prior, candidates, benchmark] = await Promise.all([bucket.get(snapshotKey), refreshPublicMintIntake(bucket,now),
   benchmarkCoverage(bucket,through).catch(() => null)]);
@@ -149,20 +167,33 @@ export async function publishAutonomousMintRadar(bucket: R2Bucket, db: D1Databas
  const enriched = enrichment?.status === 'read' ? enrichment.drop : null;
  const enrichmentCursor = candidate && enrichment && !['cooldown','missing-credential','rate-limited'].includes(enrichment.status)
   ? candidate.evidence.contract : previous?.enrichmentCursor;
- const drops = candidates.flatMap(candidate => {
-  const direct = enriched?.contract === candidate.evidence.contract ? enriched : null;
-  const cached = previous?.rows.find(row => row.drop.contract === candidate.evidence.contract)?.drop;
-  const current = radar.frames.flatMap(frame => frame.drops).find(drop => drop.contract === candidate.evidence.contract);
-  const detail = [direct,cached,current].filter((drop):drop is Drop=>!!drop).sort((a,b)=>b.at-a.at)[0];
-  const source = detail ? withAutonomousMintDrops(radar,[detail],now)! : radar;
-  const drop = reconcileAutonomousDrop(detail ? {...candidate,collectionSlug:detail.slug} : candidate,source,now);
-  return drop ? [drop] : [];
- }).slice(0, 12);
+ const preferred=candidates.slice(0,30);
+ const checked=await screenCandidates(preferred,through);
+ const drops=preferred.flatMap((candidate,index)=>{
+  const contract=candidate.evidence.contract;
+  const cached=previous?.rows.find(row=>row.drop.contract===contract)?.drop;
+  // Rejected identity is withheld. If a provider fails, keep only recent identity
+  // evidence and discard old schedule claims until a fresh check succeeds.
+  const drop=checked[index] ?? (checked[index]===undefined && cached?.chainIdentityBlock && now-cached.at<freshness
+   ? {...cached,phases:[],discoveryBlock:undefined} : null);
+  if(!drop)return [];
+  const matchingMarket=radar.frames.flatMap(frame=>frame.drops).find(row=>row.contract===contract);
+  const marketSlug=contract===enriched?.contract?enriched.slug:matchingMarket?.slug??cached?.marketplaceSlug;
+  // Marketplace metadata is optional and never substitutes for schedule evidence.
+  return [{...drop,marketplaceSlug:marketSlug}];
+ });
  const outcome = enrichment?.status === 'read'
-  ? {status:drops.some(drop=>drop.contract===enrichment.drop.contract)?'matched':'schedule-mismatch'}
+  ? {status:reconcileAutonomousDrop({...candidate!,collectionSlug:enrichment.drop.slug},
+      withAutonomousMintDrops(radar,[enrichment.drop],now)!,now)?'matched':'schedule-mismatch'}
   : enrichment ?? {status:'not-needed'};
- const rows = await populateUnclaimed(db,drops,now);
+ const nameCounts=new Map<string,number>();
+ for(const drop of drops){
+  const name=normalizeName(drop.name);
+  nameCounts.set(name,(nameCounts.get(name)??0)+1);
+ }
+ const unambiguous=drops.filter(drop=>nameCounts.get(normalizeName(drop.name))===1);
+ const rows = await populateUnclaimed(db,unambiguous,now);
  const saved = await bucket.put(snapshotKey,JSON.stringify({at:now,rows,benchmark,enrichmentCursor}),
   {onlyIf:prior?{etagMatches:prior.etag}:{etagDoesNotMatch:'*'}});
- return {status:saved?'observed':'concurrent', candidates:candidates.length, corroborated:drops.length, listed:rows.length, awaitingMarketplace:queued.length, enrichment:outcome, benchmark};
+ return {status:saved?'observed':'concurrent', candidates:candidates.length, screened:checked.filter(x=>x!==undefined).length, identityVerified:drops.length, rejected:checked.filter(x=>x===null).length, unavailable:checked.filter(x=>x===undefined).length, schedulesVerified:drops.filter(x=>x.discoveryBlock).length, duplicateNames:drops.length-unambiguous.length, listed:rows.length, awaitingMarketplace:queued.length, enrichment:outcome, benchmark};
 }

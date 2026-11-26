@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {build} from 'esbuild';
-const {outputFiles}=await build({stdin:{contents:"export * from './lib/server/autonomous-mint-radar';export {scanDiscovery} from './lib/server/nft-discovery';export {sortMintIntake} from './lib/server/public-mint-intake';",resolveDir:process.cwd()},bundle:true,platform:'node',format:'esm',write:false});
+const {outputFiles}=await build({stdin:{contents:"export * from './lib/server/autonomous-mint-radar';export * from './lib/server/chain-project-screen';export {scanDiscovery} from './lib/server/nft-discovery';export {sortMintIntake} from './lib/server/public-mint-intake';",resolveDir:process.cwd()},bundle:true,platform:'node',format:'esm',write:false});
 const u=await import('data:text/javascript;base64,'+Buffer.from(outputFiles[0].text).toString('base64'));
 const fixture=JSON.parse(await readFile(new URL('./fixtures/robinhood-goth-discovery.json',import.meta.url)));
 const source={rpc:async()=>fixture.schedules};
@@ -30,4 +30,19 @@ test('GOTH replay uses the last finalized schedule, never the earlier opening',a
  assert.equal(u.reconcileAutonomousDrop(candidates[0],unpinned,now).contract,unknown);
  assert.equal(u.reconcileAutonomousDrop(candidates[0],radar,now),null,'contract mismatch');
  assert.equal(u.reconcileAutonomousDrop(candidates[0],unpinned,now+3600000),null,'expired metadata');
+});
+
+test('a contract name is bounded ABI text and only an exact router read confirms mint terms',async()=>{
+ const word=n=>BigInt(n).toString(16).padStart(64,'0');
+ const nameBytes=name=>{const v=Buffer.from(name,'utf8');return '0x'+word(32)+word(v.length)+v.toString('hex').padEnd(Math.ceil(v.length/32)*64,'0')};
+ assert.equal(u.screenedContractName(nameBytes('ZenithX')), 'ZenithX');
+ for(const name of ['https://example.net','Free Airdrop','Connect Wallet','testing','test NFT 32','dgbe5tyb 5tb collection','Fake\u202eProject','12345','A'.repeat(81)])
+  assert.equal(u.screenedContractName(nameBytes(name)),null);
+ assert.equal(u.screenedContractName(nameBytes('ZenithX')+'0'),null);
+ const from=Number(fixture.schedules[0].blockNumber), through=Number(fixture.schedules.at(-1).blockNumber);
+ const evidence=(await u.scanDiscovery(source,'phases',from,through)).at(-1), s=evidence.schedule;
+ const rpcTerms='0x'+[s.priceWei,s.starts,s.ends,s.walletCap,s.feeBps,Number(s.restrictedFeeRecipient)].map(word).join('');
+ assert.equal(u.corroboratedChainPhase(evidence,rpcTerms).start,s.starts*1000);
+ assert.equal(u.corroboratedChainPhase(evidence,null),null);
+ assert.equal(u.corroboratedChainPhase(evidence,rpcTerms.slice(0,-64)+word(2)),null);
 });

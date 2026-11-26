@@ -274,6 +274,7 @@ const messages: Record<string,string> = {
   "Cancel editing": "Cancelar edición",
   "Project name": "Nombre del proyecto",
   "Your project’s name": "El nombre de tu proyecto",
+  "View contract": "Ver contrato",
   "Short description": "Descripción breve",
   "What are you creating, and who is it for? Early ideas are welcome.": "¿Qué estás creando y para quién? Las ideas en fase inicial son bienvenidas.",
   "30–280 characters. Keep it clear and useful.": "Entre 30 y 280 caracteres. Sé claro y concreto.",

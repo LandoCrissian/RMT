@@ -15,5 +15,5 @@ export const dynamic='force-dynamic';
 export default async function Page(){const now=Date.now(),env=runtime();const finder=env.RMT_PUBLIC_MINT_FINDER==='1';
 const [{r:market},terms,discovered]=await Promise.all([readMintRadar(env.BUCKET,now).catch(()=>({r:null})),finder?readPublicMintFinder(env.BUCKET,env.DB,now).catch(()=>null):null,env.RMT_NFT_DISCOVERY_PUBLIC==='1'?readAutonomousMintDrops(env.BUCKET,env.DB,now).catch(()=>[]):[]]);
 const r=withAutonomousMintDrops(market,discovered,now);
-const profiles=await readRadarProfiles(env.DB,r?.frames??[],now,r?.discovered,finder?publicMintKeys:[]).catch(()=>({}));
+const profiles=await readRadarProfiles(env.DB,r?.frames??[],now,r?.discovered,[...(finder?publicMintKeys:[]),...discovered.flatMap(x=>x.marketplaceSlug?[x.marketplaceSlug]:[])]).catch(()=>({}));
 return <LammbMintDesk radar={<LammbLiveRadar r={r} profiles={profiles} finder={finder} terms={terms} now={now} es={false}/>}/>;}

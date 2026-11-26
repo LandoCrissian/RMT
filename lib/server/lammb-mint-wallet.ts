@@ -5,7 +5,7 @@ import {addressWord,chainUnavailable,parseBlock,publicMintChain,safeNumber,tag,v
 import {originalSuitedApeContract,publicWalletCheck,walletDrops,type HolderCheck,type WalletDrop} from '../lammb-mint-wallet';
 
 const seaDrop='0x00005ea00ac477b1030ce78506496e8c2de24bf5';
-const seaHash='53e4b9339cf624803c9a7d0195576cca5b917920813508d86b3eb93dcbabeb5c';
+export const seaHash='53e4b9339cf624803c9a7d0195576cca5b917920813508d86b3eb93dcbabeb5c';
 const collectionPins={
  wearers:{hash:'93e8c111484ea0a9a2fff79703149be48d940ae30ff9db729a89dc3ad036cae9'},
  '8bitshood':{hash:'e3e252831cdd0c11e1327d04a57ddd9bfa11ef49d50edb524040d98bfb228bc4',implementation:'0x09a26fc8fcef18192e267d7a6da9dfb4be81dd6a',implementationHash:'da60742d810ae5de9c087af2e82b05fb84e9112cfade927fca0db6490ea52519'},
