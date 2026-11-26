@@ -4,7 +4,7 @@ import type {publishAutonomousMintRadar} from './autonomous-mint-radar';
 const key='intelligence/radar-observations-v3.json', hour=3_600_000, max=96;
 type Scan=Awaited<ReturnType<typeof advanceDiscovery>>;
 type Publication=Awaited<ReturnType<typeof publishAutonomousMintRadar>>;
-export type RadarSource='github'|'scheduled-backup'|'traffic';
+export type RadarSource='github'|'github-catchup'|'scheduled-backup'|'traffic';
 type Benchmark=NonNullable<Publication['benchmark']>;
 type Observation={at:number;source:RadarSource;status:Scan['status'];lanes?:Scan['lanes'];publication?:Publication['status'];enrichment?:Publication['enrichment']};
 type Watermark={at:number;through:number;remaining:number|null};
@@ -35,7 +35,7 @@ export async function recordRadarObservation(bucket:R2Bucket,at:number,source:Ra
   const sample=publication?.status==='observed'&&publication.benchmark;
   if(sample&&!samples.some(r=>r.from===sample.from&&r.through===sample.through))samples.push({...sample,at});
   const finalized=watermark({...value,runs:[...value.runs,row]});
-  const next={watermark:finalized,runs:runs.sort((a,b)=>b.at-a.at).slice(0,max*3),samples:samples.sort((a,b)=>b.at-a.at).slice(0,max)};
+  const next={watermark:finalized,runs:runs.sort((a,b)=>b.at-a.at).slice(0,max*4),samples:samples.sort((a,b)=>b.at-a.at).slice(0,max)};
   if(await bucket.put(key,JSON.stringify(next),{onlyIf:prior?{etagMatches:prior.etag}:{etagDoesNotMatch:'*'}}))return true;
  }
  return false;

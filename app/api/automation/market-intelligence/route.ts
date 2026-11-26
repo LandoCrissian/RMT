@@ -50,7 +50,7 @@ export function POST(request:Request){return handle(async()=>{
   if(operation==='nft-discovery-catchup'){
     if(env.RMT_NFT_DISCOVERY_SHADOW!=='1'||!env.BUCKET)return json({status:'disabled'});
     const result=await advanceDiscovery(env.BUCKET,undefined,at,env.RMT_NFT_DISCOVERY_BACKFILL_FROM,'catchup');
-    await recordRadarObservation(env.BUCKET,at,'github',result).catch(()=>false);
+    await recordRadarObservation(env.BUCKET,at,'github-catchup',result).catch(()=>false);
     return json(result);
   }
   if(operation==='nft-discovery-shadow'){
