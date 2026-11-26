@@ -157,27 +157,28 @@ function readState(text:string):State {
   }))throw Error('invalid discovery state');
  return s;
 }
-async function prepare(p:ChainProvider,lane:Lane,cursor:Cursor,split:number,tip:Point) {
- const prior=await blockAt(p,cursor.point.number);
+async function prepare(p:ChainProvider,lane:Lane,cursor:Cursor,split:number,tip:Point,preferredSpan=8192,verifiedSeam?:Point) {
+ const prior=verifiedSeam??await blockAt(p,cursor.point.number);
  if(prior.hash!==cursor.point.hash)throw new Divergence();
  const from=prior.number+1,stop=lane==='backfill'?Math.min(tip.number,split-1):tip.number;
  if(from>stop)return null;
- const initial=8192;
- const widths=[...new Set([initial,4096,1024,256,1].map(n=>Math.min(n,p.logCap,stop-from+1)))];
+ const widths=[...new Set([preferredSpan,4096,2048,1024,256,1].map(n=>Math.min(n,preferredSpan,p.logCap,stop-from+1)))];
  for(const width of widths){
   if(!Number.isSafeInteger(width)||width<1)throw Error('invalid provider range');
   const to=from+width-1;
   try{
-   const [rows,end]=await Promise.all([scanDiscovery(p,lane==='backfill'?'all':lane,from,to),blockAt(p,to)]);
-   if(rows.some(row=>row.block===to&&row.blockHash!==end.hash))throw new Divergence();
-   // Recheck the range seam after fetching logs. No inferred movement on a provider error.
-   if((await blockAt(p,prior.number)).hash!==prior.hash)throw new Divergence();
+   // Do not spend block-header requests on a range the provider could not scan.
+   const rows=await scanDiscovery(p,lane==='backfill'?'all':lane,from,to);
+   const [end,seam]=await Promise.all([blockAt(p,to),blockAt(p,prior.number)]);
+   if(seam.hash!==prior.hash||rows.some(row=>row.block===to&&row.blockHash!==end.hash))throw new Divergence();
    const segment:Segment={version:1,lane,from,to:{number:end.number,hash:end.hash},prior:cursor.segment,rows};
+   if(segmentSize(segment)>maxSegmentBytes)throw Error('segment too large');
    return segment;
   }catch(e){if(e instanceof Divergence)throw e;}
  }
  throw Error('provider range unavailable');
 }
+const segmentSize=(segment:Segment)=>new TextEncoder().encode(JSON.stringify(segment)).length;
 async function contentDigest(body:string){
  const bytes=new TextEncoder().encode(body);
  if(bytes.length>maxSegmentBytes)throw Error('segment exceeds storage budget');
@@ -222,39 +223,51 @@ export async function advanceDiscovery(store:Store|undefined,providers:ChainProv
  if(current&&previous&&historicalFloor!==null&&previous.floor!==historicalFloor)return {status:'backfill-floor-locked' as const};
  if(!previous)return {status:'unavailable' as const};
  const next=structuredClone(previous);
- const stats:Partial<Record<Lane,{through:number;observations:number;status:'advanced'|'caught-up'|'unavailable';remaining:number|null}>>={};
+ const stats:Partial<Record<Lane,{through:number;observations:number;status:'advanced'|'caught-up'|'unavailable';remaining:number|null;finalizedAgeSeconds:number|null}>>={};
  // Share identity verification and head lookups across lanes, but keep their checkpoints independent.
  const heads=new Map<ChainProvider,Promise<ReturnType<typeof parseBlock>>>();
- const collected=await Promise.all(lanes.map(async lane=>{
+ const collect=async(lane:Lane)=>{
   const cursor=previous.lanes[lane];
+  let latestFinalizedAt:number|undefined;
   for(const p of providers){
    try{
     if(!heads.has(p))heads.set(p,head(p));
     const tip=await heads.get(p)!;
+    if(tip.timestamp<=now/1000+60)latestFinalizedAt=Math.max(latestFinalizedAt??0,tip.timestamp);
     if(tip.number<cursor.point.number||tip.timestamp<now/1000-1800||tip.timestamp>now/1000+60)continue;
     const segment=await prepare(p,lane,cursor,previous.split,tip);
-    // After a successful first slice, use a little more of the budget on the live mint lane.
-    // Failing to fetch this second slice does not consume the unscanned interval.
-    if(lane==='mints'&&segment&&segment.to.number<tip.number&&p.logCap>=4096){
-     try{
-      const next=await prepare(p,lane,{...cursor,point:segment.to},previous.split,tip);
-      if(next&&segment.rows.length+next.rows.length<1500){
-       segment.to=next.to;
-       segment.rows.push(...next.rows);
-      }
-     }catch(e){if(e instanceof Divergence)throw e;}
+    // Use contiguous slices for either live lane. A busy interval may shrink each
+    // mint query below the number of blocks arriving in one scheduled tick.
+    // The backfill remains bounded to one slice so history cannot dominate the budget.
+    if(lane!=='backfill'&&segment&&p.logCap>=4096){
+     let span=segment.to.number-segment.from+1;
+     for(let slices=1;slices<(lane==='mints'?4:3)&&segment.to.number<tip.number;slices++){
+      try{
+       const extension=await prepare(p,lane,{...cursor,point:segment.to},previous.split,tip,Math.max(1024,span),segment.to);
+       if(!extension||segment.rows.length+extension.rows.length>=4000)break;
+       const merged={...segment,to:extension.to,rows:[...segment.rows,...extension.rows]};
+       if(segmentSize(merged)>maxSegmentBytes)break;
+       segment.to=merged.to;
+       segment.rows=merged.rows;
+       span=extension.to.number-extension.from+1;
+      }catch(e){if(e instanceof Divergence)throw e;break;}
+     }
     }
-    return {lane,segment,diverged:false,available:true,finalized:tip.number};
+    return {lane,segment,diverged:false,available:true,finalized:tip.number,finalizedAt:tip.timestamp};
    }catch(e){
     if(e instanceof Divergence)return {lane,segment:null,diverged:true,available:false};
    }
   }
-  return {lane,segment:null,diverged:false,available:false};
- }));
+  return {lane,segment:null,diverged:false,available:false,finalizedAt:latestFinalizedAt};
+ };
+ // Give current discovery first access to the finite provider budget. History
+ // may wait or fall back; it must not crowd out time-sensitive observations.
+ const collected=await Promise.all([collect('phases'),collect('mints')]);
+ if(!collected.some(x=>x.diverged))collected.push(await collect('backfill'));
  // A contradictory finalized hash blocks all writes so an operator can investigate.
  if(collected.some(x=>x.diverged))return {status:'checkpoint-mismatch' as const};
  let advanced=0;
- for(const {lane,segment,available,finalized} of collected){
+ for(const {lane,segment,available,finalized,finalizedAt} of collected){
   if(segment){
    const path=await storeSegment(store,segment);
    next.lanes[lane]={...previous.lanes[lane],point:segment.to,segment:path};
@@ -262,7 +275,8 @@ export async function advanceDiscovery(store:Store|undefined,providers:ChainProv
   }
   stats[lane]={through:next.lanes[lane].point.number,observations:segment?.rows.length??0,
     status:segment?'advanced':available?'caught-up':'unavailable',remaining:typeof finalized==='number'?
-      Math.max(0,(lane==='backfill'?previous.split-1:finalized)-next.lanes[lane].point.number):null};
+      Math.max(0,(lane==='backfill'?previous.split-1:finalized)-next.lanes[lane].point.number):null,
+    finalizedAgeSeconds:typeof finalizedAt==='number'?Math.max(0,Math.floor(now/1000)-finalizedAt):null};
  }
  if(advanced){
   const saved=await store.put(key,JSON.stringify(next),{onlyIf:current?{etagMatches:current.etag}:{etagDoesNotMatch:'*'}});

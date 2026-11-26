@@ -98,7 +98,7 @@ test('shrink starts at the exact next block and does not move during a finalized
  const p=fake({onLogs:({topics,from,to})=>topics[0]===u.topics.erc721&&to-from>=260?Array(1000).fill(null):undefined});
  await u.advanceDiscovery(box,[p],now);
  const first=state(box);
- assert.equal(first.lanes.mints.point.number,first.split+511);
+ assert.equal(first.lanes.mints.point.number,t);
  const scans=p.queries.filter(q=>q.topics[0]===u.topics.erc721&&q.from>=first.split);
  assert.deepEqual(scans.slice(0,2).map(q=>q.from),[first.split,first.split]);
  const writes=box.writes.length;
@@ -150,4 +150,50 @@ test('historical floor is explicit and locked once state exists',async()=>{
  assert.equal(result.floor,123182);
  assert.equal(result.lanes.backfill.through,131373);
  assert.equal((await u.advanceDiscovery(box,[p],now,'123184')).status,'backfill-floor-locked');
+});
+test('both current lanes catch up after a delayed tick without advancing the archival budget',async()=>{
+ const store=memory(),first=await u.advanceDiscovery(store,[fake()],now);
+ const grown=158640, second=await u.advanceDiscovery(store,[fake({tip:grown})],now+900_000);
+ assert.equal(second.lanes.phases.through,grown);
+ assert.equal(second.lanes.mints.through,grown);
+ assert.equal(second.lanes.backfill.through-first.lanes.backfill.through,8192);
+ assert.equal(second.lanes.mints.finalizedAgeSeconds,900);
+ assert.equal(second.lanes.mints.remaining,0);
+});
+test('a failed slice keeps its start pending even after earlier ranges succeeded',async()=>{
+ const store=memory();
+ await u.advanceDiscovery(store,[fake()],now);
+ const p=fake({tip:158640,onLogs:({topics,from})=>{
+  if(topics[0]===u.topics.erc721&&from>148192)throw Error('unavailable');
+ }});
+ const result=await u.advanceDiscovery(store,[p],now);
+ assert.equal(result.lanes.phases.through,158640);
+ assert.equal(result.lanes.mints.through,148192);
+ assert.equal(result.lanes.mints.remaining,10448);
+ const resumed=await u.advanceDiscovery(store,[fake({tip:158640})],now);
+ assert.equal(resumed.lanes.mints.through,158640);
+});
+test('a dense real-world-sized range stays below each response guard without truncating the segment',async()=>{
+ const store=memory(),start=140001,end=148192;
+ const rows=Array.from({length:1860},(_,i)=>{
+  const block=i<1269?start+Math.floor(i*4096/1269):start+4096+Math.floor((i-1269)*4096/591);
+  return log({blockNumber:hex(block),blockHash:id(block),logIndex:hex(i%32)});
+ });
+ await u.advanceDiscovery(store,[fake()],now);
+ const result=await u.advanceDiscovery(store,[fake({rows,tip:end})],now);
+ assert.equal(result.lanes.mints.through,end);
+ assert.equal(result.lanes.mints.observations,1860);
+ assert.equal((await u.replayDiscovery(store,'mints')).rows.length,1860);
+});
+test('archive starts after both time-sensitive lanes and stale heads stay visibly stale',async()=>{
+ const store=memory(),p=fake();
+ const boot=await u.advanceDiscovery(store,[p],now);
+ const queries=p.queries;
+ const firstBackfill=queries.findIndex(q=>q.from===boot.floor);
+ assert.ok(firstBackfill>0);
+ assert.ok(queries.slice(0,firstBackfill).every(q=>q.from>=boot.split));
+ const stale=await u.advanceDiscovery(store,[fake()],now+2_000_000);
+ assert.equal(stale.status,'unavailable');
+ assert.equal(stale.lanes.mints.finalizedAgeSeconds,2000);
+ assert.equal(stale.lanes.mints.remaining,null);
 });
