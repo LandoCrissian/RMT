@@ -10,7 +10,7 @@
 .rmt-ops-hero p:first-child{color:var(--lime);font-size:11px;letter-spacing:.17em;font-weight:800}
 .rmt-ops-hero h1{font:800 clamp(39px,6vw,72px)/1.01 var(--font-heading);letter-spacing:-.066em;margin:12px 0 14px;max-width:13ch}
 .rmt-ops-hero p:last-child{color:#c7cdd0;max-width:51ch;line-height:1.5;font-size:clamp(14px,2vw,17px)}
-.rmt-ops-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.rmt-ops-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .rmt-ops-card{display:flex;flex-direction:column;align-items:start;gap:9px;min-width:0;padding:20px;background:var(--panel);border:1px solid var(--line);border-radius:13px;color:var(--text)}
 .rmt-ops-card-primary,.rmt-ops-card:hover,.rmt-ops-entry:hover{border-color:#535f35}
 .rmt-ops-card small{color:#bbc5a8;font-size:10px;font-weight:750;letter-spacing:.09em}

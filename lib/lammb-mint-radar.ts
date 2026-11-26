@@ -10,10 +10,19 @@ const time=(v:unknown)=>typeof v==='string'&&/^20\d{2}-\d\d-\d\dT\d\d:\d\d:\d\d(
 export type Phase={id:string;label:string;kind:'public'|'gtd'|'fcfs'|'allowlist'|'unknown';start:number;end:number;wei:string|null;currency:string|null;limit:number|null;cap:number|null};
 export type Drop={slug:string;name:string;contract:string;remaining:number|null;minted:number|null;at:number;active:string|null;phases:Phase[]};
 export type RadarFrame={at:number;drops:Drop[]};
-export type Radar={frames:RadarFrame[];attempt:number;completeAt:number;retryAt:number;status:string;detailOk:number;feedOk:number;limit:number|null;quota:number|null};
+export type RadarDiscovery={slug:string;name:string;contract:string;at:number};
+export type Radar={discovered?:RadarDiscovery[];frames:RadarFrame[];attempt:number;completeAt:number;retryAt:number;status:string;detailOk:number;feedOk:number;limit:number|null;quota:number|null};
 export function discoverySlugs(raw:unknown){
  const r=radarObject(raw);if(!Array.isArray(r.drops)||r.drops.length>30)return null;
  return r.drops.flatMap(x=>{const d=radarObject(x);return typeof d.chain==='string'&&chains.has(d.chain)&&typeof d.collection_slug==='string'&&slugPattern.test(d.collection_slug)?[d.collection_slug]:[];});
+}
+// Separate catalog evidence. Summary rows are never eligible for paper execution.
+export function discoverySummaries(raw:unknown,at:number):RadarDiscovery[]{
+ const d=radarObject(raw).drops;
+ if(!Array.isArray(d)||d.length>30)return [];
+ return d.flatMap(item=>{const row=radarObject(item),slug=row.collection_slug,contract=row.contract_address,name=text(row.collection_name,75);
+  return typeof row.chain==='string'&&chains.has(row.chain)&&typeof slug==='string'&&slugPattern.test(slug)&&typeof contract==='string'&&address.test(contract)&&contract.toLowerCase()!==zero&&name?[{slug,contract:contract.toLowerCase(),name,at}]:[];
+ });
 }
 // Display-only union. Prior observations never re-enter the paper execution frame.
 export function radarWatchlist(frames:RadarFrame[],now:number){

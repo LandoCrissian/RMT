@@ -1,4 +1,4 @@
-import {Activity,ArrowUpRight,Bitcoin,Landmark,Radio} from 'lucide-react';
+import {Activity,ArrowUpRight,Bitcoin,Landmark,Radio,ChartNoAxesCombined} from 'lucide-react';
 import './rmt-public-operations.css';
 
 export function RmtOperationsLink({es=false}:{es?:boolean}){
@@ -15,7 +15,7 @@ const labels={
 } as const;
 export function RmtPublicOperations({es=false}:{es?:boolean}){
  const t=labels[es?'es':'en'];
- const cards=[{copy:t.mint,href:es?'/es/mint-radar':'/mint-radar',Icon:Radio},{copy:t.mining,href:'/bitcoin-mining',Icon:Bitcoin},{copy:t.treasury,href:es?'/es/treasury':'/treasury',Icon:Landmark}];
+ const cards=[{copy:t.mint,href:es?'/es/mint-radar':'/mint-radar',Icon:Radio},{copy:es?['Trading NFT simulado','SIMULACIÓN','Consulta la cartera de prueba de LAMMB y sus resultados simulados.']:['NFT Paper Trading','SIMULATION','Follow the LAMMB test portfolio and its simulated results.'],href:es?'/es/operations/nft-trading':'/operations/nft-trading',Icon:ChartNoAxesCombined},{copy:t.mining,href:'/bitcoin-mining',Icon:Bitcoin},{copy:t.treasury,href:es?'/es/treasury':'/treasury',Icon:Landmark}];
  return <main className="rmt-ops-shell">
   <header className="rmt-ops-nav"><a href={es?'/es':'/'} aria-label={t.home}><img src="/icons/rmt-mark-v5.png" width="30" height="30" alt=""/><strong>RMT<span>.</span></strong></a><a href={es?'/operations':'/es/operations'} hrefLang={es?'en':'es'}>{t.other}</a></header>
   <section className="rmt-ops-hero"><p>{t.eyebrow}</p><h1>{t.title}<span>.</span></h1><p>{t.body}</p></section>

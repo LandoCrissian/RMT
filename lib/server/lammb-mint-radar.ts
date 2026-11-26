@@ -2,13 +2,13 @@ import {holdOpenSea,openSeaCooldown,openSeaRetryAfter} from './opensea-cooldown'
 import {advanceNftPaper} from './lammb-nft-paper';
 import {boundedBody} from './bounded-market-body';
 import {readOpenSeaCredential} from './opensea-rotation';
-import {discoverySlugs,hour,parseRadarDrop,radarDetailCandidates,retention,type Drop,type Radar} from '../lammb-mint-radar';
+import {discoverySlugs,discoverySummaries,hour,parseRadarDrop,radarDetailCandidates,retention,type Drop,type Radar,type RadarDiscovery} from '../lammb-mint-radar';
 const key='intelligence/lammb-mint-radar-v1.json';
 const blank=():Radar=>({attempt:0,completeAt:0,retryAt:0,frames:[],status:'waiting',feedOk:0,detailOk:0,limit:null,quota:null});
 export async function readMintRadar(bucket:R2Bucket|undefined,now:number){
  const o=await bucket?.get(key);
  const r=o?await o.json<Radar>():blank();
- return {r:{...r,frames:r.frames.filter(f=>f.at<=now&&now-f.at<retention)},etag:o?.etag};
+ return {r:{...r,discovered:(r.discovered??[]).filter(d=>d.at<=now&&now-d.at<retention),frames:r.frames.filter(f=>f.at<=now&&now-f.at<retention)},etag:o?.etag};
 }
 export async function refreshMintRadar(bucket:R2Bucket|undefined,bootstrap:string|undefined,rotation:string|undefined,now=Date.now(),read:typeof fetch=fetch){
  if(!bucket)return;
@@ -40,9 +40,10 @@ export async function refreshMintRadar(bucket:R2Bucket|undefined,bootstrap:strin
    return JSON.parse(await boundedBody(rs,350_000)) as unknown;
   }catch{return null;}
  }
- const found=new Set<string>();
+ const found=new Set<string>(), summaries=new Map<string,RadarDiscovery>();
  for(const type of ['upcoming','featured']){
-  const z=discoverySlugs(await get('?chains=robinhood&limit=20&type='+type));
+  const payload=await get('?chains=robinhood&limit=20&type='+type), z=discoverySlugs(payload);
+  for(const summary of discoverySummaries(payload,now))if(!summaries.has(summary.contract))summaries.set(summary.contract,summary);
   if(z){state.feedOk++;z.forEach(x=>found.add(x));}
  }
  const candidates=radarDetailCandidates(found,now);
@@ -52,6 +53,7 @@ export async function refreshMintRadar(bucket:R2Bucket|undefined,bootstrap:strin
   if(drop){latest.push(drop);state.detailOk++;}
  }
  if(latest.length||state.feedOk){
+  state.discovered=[...summaries.values(),...(r.discovered??[]).filter(d=>!summaries.has(d.contract))].slice(0,40);
   state.completeAt=now;state.status=latest.length?'observed':'no-verified-records';
   // Preserve distinct observations for display, but only the new frame feeds the paper bot.
   state.frames=[{at:now,drops:latest},...r.frames].slice(0,8);

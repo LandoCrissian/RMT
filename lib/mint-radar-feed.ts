@@ -1,0 +1,41 @@
+import {mintAnnouncements} from './lammb-mint-announcements';
+import {collectionSlug,type RadarProfiles} from './radar-directory';
+import {currentPhase,priceEth,radarWatchlist,type Phase,type Radar} from './lammb-mint-radar';
+import {isWalletDrop,mutantHolderCheck,walletDrops} from './lammb-mint-wallet';
+
+export const feedFilters=['all','free','public','gtd','allowlist','fcfs','upcoming','wallet','lammb'] as const;
+export type FeedFilter=typeof feedFilters[number];
+export type ConfirmedLammbAllocation={collection:string;source:string;startsAt:number;endsAt:number;terms:string;termsEs:string};
+// Only add reviewed creator terms here. Inbox drafts and requested spots are never evidence.
+const confirmedLammb:readonly ConfirmedLammbAllocation[]=[];
+export type FeedCard={id:string; name:string; at:number|null; ends:number|null; checked:number|null; status:'announced'|'upcoming'|'observed'|'stale'|'exhausted'|'unconfirmed'; note:string; source:string|null; market:string|null; price:string|null; free:boolean; kinds:string[]; phases:Phase[]; artwork?:string; profile?:RadarProfiles[string]; walletKey?:string; remaining:number|null; conflict:boolean; lammb:ConfirmedLammbAllocation|null};
+export function feedRows(r:Radar|null,now:number,es:boolean,profiles:RadarProfiles):FeedCard[]{
+ const seen=new Set<string>();
+ const market=radarWatchlist(r?.frames??[],now).filter(({drop})=>{if(seen.has(drop.contract))return false;seen.add(drop.contract);return true;});
+ const notes=new Map(mintAnnouncements(now).map(a=>[a.destination?collectionSlug(a.destination)??a.id:a.id,a]));
+ const rows:FeedCard[]=market.map(({drop:d})=>{
+  const a=notes.get(d.slug);notes.delete(d.slug);
+  const state=currentPhase(d,now),p=state.phase, profile=Object.hasOwn(profiles,d.slug)?profiles[d.slug]:undefined;
+  const w=isWalletDrop(d.slug)&&walletDrops[d.slug].address===d.contract?d.slug:d.slug==='officialmutantape'&&a?.accessKind==='holders'?mutantHolderCheck:undefined;
+  const phaseFresh=state.kind==='observed'||state.kind==='upcoming';
+  return {id:d.slug,name:d.name,at:a?.windowEnd?a.startsAt:p?.start??null,ends:a?.windowEnd??p?.end??null,checked:d.at,status:state.kind,note:a?(es?a.es.description:a.description):'',source:a?.sourceUrl??null,market:'https://opensea.io/collection/'+d.slug+'/overview',price:p?priceEth(p):null,free:phaseFresh&&p?.wei==='0'&&p.currency!==null,kinds:phaseFresh?d.phases.filter(x=>x.end>now&&(x.start>=now||x.id===d.active)).map(x=>x.kind):[],phases:d.phases,artwork:profile?.artwork,profile,walletKey:w,remaining:state.remaining,conflict:!!a?.windowEnd,lammb:null};
+ });
+ for(const [id,a] of notes){
+  const profile=Object.hasOwn(profiles,id)?profiles[id]:undefined;
+  rows.push({id,name:es?a.es.title:a.title,at:a.startsAt,ends:a.windowEnd??null,checked:null,status:'announced',note:es?a.es.description:a.description,source:a.sourceUrl,market:a.destination??null,price:null,free:a.announcedFree===true,kinds:[a.accessKind],phases:[],artwork:profile?.artwork,profile,walletKey:a.id==='suited-apes-mutant-mint'?mutantHolderCheck:undefined,remaining:null,conflict:!!a.windowEnd,lammb:null});
+ }
+ for(const d of r?.discovered??[]){
+  if(seen.has(d.contract)||rows.some(x=>x.id===d.slug)||d.at>now||now-d.at>=86_400_000)continue;
+  seen.add(d.contract);
+  const profile=Object.hasOwn(profiles,d.slug)?profiles[d.slug]:undefined;
+  rows.push({id:d.slug,name:d.name,at:null,ends:null,checked:d.at,status:'unconfirmed',note:es?'Colección detectada en OpenSea. No se han verificado las fases.':'Collection spotted on OpenSea. Mint phases have not been verified.',source:null,market:'https://opensea.io/collection/'+d.slug+'/overview',price:null,free:false,kinds:[],phases:[],artwork:profile?.artwork,profile,remaining:null,conflict:false,lammb:null});
+ }
+ for(const row of rows)row.lammb=confirmedLammb.find(x=>x.collection===row.id&&x.endsAt>now&&x.startsAt<x.endsAt&&!!x.terms&&!!x.termsEs&&/^https:\/\//.test(x.source))??null;
+ return rows.sort((a,b)=>Number(b.status==='observed')-Number(a.status==='observed')||(a.at??Infinity)-(b.at??Infinity)||a.name.localeCompare(b.name));
+}
+export function filterFeed(rows:FeedCard[],q:string,filter:FeedFilter,room:string[],now:number){
+ const normalized=(x:string)=>x.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().trim();
+ const query=normalized(q);
+ return rows.filter(row=>(!query||normalized(row.name+' '+(row.profile?.name??'')).includes(query))&&(
+ filter==='all'||(filter==='free'?row.free&&(row.checked===null||now-row.checked<=7_200_000):filter==='upcoming'?row.at!==null&&row.at>now&&(row.status==='announced'||row.status==='upcoming'):filter==='lammb'?!!row.lammb&&row.lammb.endsAt>now:filter==='wallet'?!!row.walletKey&&room.includes(row.walletKey):(row.checked===null||now-row.checked<=7_200_000)&&row.kinds.includes(filter))));
+}

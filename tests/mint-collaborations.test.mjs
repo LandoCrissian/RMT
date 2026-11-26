@@ -103,6 +103,6 @@ test('unambiguous RMT profile links require exact approved canonical collection 
  assert.equal(collectionSlug('https://opensea.io/collection/first-set/extra'),undefined);
  const a={id:'one',slug:'project-one',name:'One',launchUrl:market};
  const b={id:'two',slug:'project-two',name:'Two',launchUrl:'https://example.org',collections:[{url:market+'/overview'}]};
- assert.deepEqual(radarDirectoryProfiles([a],['first-set','unlisted']),{'first-set':{slug:'project-one',name:'One'}});
+ assert.deepEqual(radarDirectoryProfiles([a],['first-set','unlisted']),{'first-set':{slug:'project-one',name:'One',id:'one'}});
  assert.deepEqual(radarDirectoryProfiles([a,b],['first-set']),{});
 });

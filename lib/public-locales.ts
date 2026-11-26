@@ -8,6 +8,7 @@ export const localizedPublicPaths = {
   calendar: {en:'/calendar', es:'/es/calendar'},
   operations: {en:'/operations', es:'/es/operations'},
   mintRadar: {en:'/mint-radar', es:'/es/mint-radar'},
+  nftPaper: {en:'/operations/nft-trading', es:'/es/operations/nft-trading'},
   treasury: {en:'/treasury', es:'/es/treasury'},
 } as const;
 
@@ -48,6 +49,7 @@ export function localizedPath(url: string, language: PublicLanguage): string {
   if (path === '/calendar' || path === '/es/calendar') return localizedPublicPaths.calendar[language] + tail;
   if (path === '/operations' || path === '/es/operations') return localizedPublicPaths.operations[language] + tail;
   if (path === '/mint-radar' || path === '/es/mint-radar') return localizedPublicPaths.mintRadar[language] + tail;
+  if (path === '/operations/nft-trading' || path === '/es/operations/nft-trading') return localizedPublicPaths.nftPaper[language] + tail;
   if (path === '/treasury' || path === '/es/treasury') return localizedPublicPaths.treasury[language] + tail;
   const project = path.match(/^\/(?:es\/)?(projects|events)\/([A-Za-z0-9_%.-]+)\/?$/);
   return project ? (language === 'es' ? '/es' : '') + '/' + project[1] + '/' + project[2] + tail : url;
