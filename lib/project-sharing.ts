@@ -78,24 +78,29 @@ export function projectSocialImageUrl(project: ShareArtworkProject): string {
   return RMT_PUBLIC_ORIGIN + projectSocialImagePath(project);
 }
 
+function shareHandle(project: Pick<Project,'officialXProfile'>) {
+  try {
+    const profile=optionalXProfile(project.officialXProfile);
+    const handle=profile?new URL(profile).pathname.slice(1):'';
+    return handle.toLowerCase()==='rmtlaunch'?'':handle;
+  } catch { return ''; }
+}
+
 export function projectXIntentUrl(project: Pick<Project, 'slug' | 'name' | 'officialXProfile'>, language: PublicLanguage = 'en', tab: 'overview' | 'updates' = 'overview'): string {
-  let mention = '';
-  if (project.officialXProfile) {
-    try {
-      const url = optionalXProfile(project.officialXProfile);
-      if (url) mention = ' (@' + new URL(url).pathname.slice(1) + ')';
-    } catch {
-      // Older catalog records can contain a social destination other than a profile.
-    }
-  }
-  const query = new URLSearchParams({text: language === 'es' ? `Explora ${project.name}${mention} en @RMTLaunch.` : `Explore ${project.name}${mention} on @RMTLaunch.`, url: projectShareUrl(project, language, tab)});
-  return 'https://x.com/intent/post?' + query.toString();
+  const handle=shareHandle(project);
+  // A project name can originate with a submitter. Only the reviewed profile
+  // field should create a mention in a generated draft.
+  const name=project.name.replace(/@(?=[a-z0-9_])/gi,'');
+  const mention=handle?' (@'+handle+')':'';
+  const query=new URLSearchParams({text: language==='es' ? `Explora ${name}${mention} en RMT.` : `Explore ${name}${mention} on RMT.`,url:projectShareUrl(project,language,tab)});
+  return 'https://x.com/intent/post?'+query.toString();
 }
 
 export function projectMetadata(project: Project): Metadata {
   const title = `${project.name} | RMT`;
   const description = enrichProject(project).shortDescription.trim().slice(0, 200);
   const image = projectSocialImageUrl(project);
+  const handle = shareHandle(project);
   const plan=shareCardPlan(project);
   const imageAlt=plan.kind==='fallback'?'RMT — discover projects, games, and creative tools':`${project.name} artwork with its name on an RMT project card`;
   return {
@@ -106,6 +111,6 @@ export function projectMetadata(project: Project): Metadata {
       type: 'website', siteName: 'RMT', title, description, url: projectShareUrl(project),
       images: [{url: image, width: SOCIAL_IMAGE_WIDTH, height: SOCIAL_IMAGE_HEIGHT, type: plan.kind==='composed' ? 'image/png' : 'image/jpeg', alt: imageAlt}],
     },
-    twitter: {card: 'summary_large_image', title, description, images: [{url: image, alt: imageAlt}]},
+    twitter: {card: 'summary_large_image', title, description, ...(handle?{creator:'@'+handle}:{}), images: [{url: image, alt: imageAlt}]},
   };
 }

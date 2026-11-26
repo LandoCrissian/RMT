@@ -75,7 +75,7 @@ test('share URLs use the canonical host and X composer keeps names and URL separ
   const intent = new URL(api.projectXIntentUrl(project));
   assert.equal(intent.origin, 'https://x.com');
   assert.equal(intent.pathname, '/intent/post');
-  assert.equal(intent.searchParams.get('text'), 'Explore Example & Co #1 on @RMTLaunch.');
+  assert.equal(intent.searchParams.get('text'), 'Explore Example & Co #1 on RMT.');
   assert.equal(intent.searchParams.get('url'), api.projectShareUrl(project));
   assert.equal([...intent.searchParams].length, 2);
 });
@@ -155,16 +155,23 @@ test('all served social images are actual 1200×630 JPEGs below 5 MB', async () 
     assert.ok(bytes.length < 5_000_000, path);
   }
 });
-test('X drafts mention RMT and the reviewed project profile when available', () => {
+test('X drafts mention only the reviewed project account when available', () => {
   const text = project => new URL(api.projectXIntentUrl(project)).searchParams.get('text');
   const flagship = api.seedProjects.find(project => project.id === 'vamps');
-  assert.equal(text(flagship), 'Explore VAMPS (@VampsOnChain) on @RMTLaunch.');
+  assert.equal(text(flagship), 'Explore VAMPS (@VampsOnChain) on RMT.');
   const creatorOnly = api.seedProjects.find(project => project.id === 'stray-cucks');
-  assert.equal(text(creatorOnly), `Explore ${creatorOnly.name} on @RMTLaunch.`);
+  assert.equal(text(creatorOnly), `Explore ${creatorOnly.name} on RMT.`);
   for (const url of ['', 'https://x.com/intent/post', 'https://x.com/example/status/123', 'https://elsewhere.dev/example']) {
-    assert.equal(text({...flagship, officialXProfile: url}), 'Explore VAMPS on @RMTLaunch.');
+    assert.equal(text({...flagship, officialXProfile: url}), 'Explore VAMPS on RMT.');
   }
   assert.match(text({...flagship, officialXProfile: 'https://twitter.com/Approved_Name'}), /\(@Approved_Name\)/);
+  const bear=api.seedProjects.find(project=>project.id==='rektobear');
+  assert.equal(text(bear), 'Explore Rektobear (@Diggy4crypt) on RMT.');
+  assert.equal(api.projectMetadata(bear).twitter.creator,'@Diggy4crypt');
+  const noTag={...bear,name:'Rektobear @NotApproved',officialXProfile:'https://x.com/RMTLaunch'};
+  assert.equal(text(noTag), 'Explore Rektobear NotApproved on RMT.');
+  assert.equal(api.projectMetadata(noTag).twitter.creator,undefined);
+
 });
 
 test('each destination preview belongs to its listed project and a local decodable image', async () => {
@@ -230,5 +237,5 @@ test('Spanish sharing and X compose keep the locale and the open project tab',()
  assert.equal(api.projectShareUrl(project,'es','overview'),'https://rmtlaunch.fun/es/projects/lammbs');
  const intent=new URL(api.projectXIntentUrl(project,'es','updates'));
  assert.equal(intent.searchParams.get('url'),url);
- assert.equal(intent.searchParams.get('text'),'Explora LAMMBs en @RMTLaunch.');
+ assert.equal(intent.searchParams.get('text'),'Explora LAMMBs en RMT.');
 });

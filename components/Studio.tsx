@@ -4,20 +4,23 @@ import CategoryFields from './CategoryFields';
 import {defaultCategories,legacyCategory,legacyPrimary} from '@/lib/taxonomy';
 import ProjectLinkInput from "./ProjectLinkInput";
 
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { signInHref, studioSectionFromSearch } from "@/lib/account-navigation";
 import {forgetSubmissionDraft, restoreSubmissionDraft, saveSubmissionDraft, type SubmissionForm} from "@/lib/submission-draft";
-import { ArrowRight, Check, CheckCircle2, Clock3, Copy, ExternalLink, LoaderCircle, Plus, ShieldCheck, FolderKanban, KeyRound, Sprout } from "lucide-react";
+import { ArrowLeft, ArrowRight, CheckCircle2, Clock3, Copy, ExternalLink, LoaderCircle, Plus, ShieldCheck, FolderKanban, KeyRound } from "lucide-react";
 import "./studio.css";
 import "./workspace-polish.css";
 import "./studio-owner-polish.css";
 
 import ManageProjects from "./ManageProjects";
 import { MyClaims } from "./ClaimProject";
-import { FormFieldError, formattedDate, readApiResponse, statusLabel, stageLabel, type StudioProps, type Submission, type ProjectStage } from "./studio-shared";
+import { FormFieldError, formattedDate, readApiResponse, statusLabel, stageLabel, type StudioProps, type Submission } from "./studio-shared";
 export { formattedDate, readApiResponse, statusLabel } from "./studio-shared";
 export type { StudioProps, StudioSession, Submission } from "./studio-shared";
 
+const applicationSteps = ["Project details", "Links and ownership", "Review and submit"] as const;
+type ApplicationStep = 0 | 1 | 2;
+const fieldSteps: Record<string, ApplicationStep> = {name:0, summary:0, category:0, categoryIds:0, stage:0, website:1, launchUrl:1, xProfile:1, contactEmail:1, ownershipEvidence:1};
 const emptyForm: SubmissionForm = { name: "", summary: "", category: "Games", stage: "building", website: "", launchUrl: "", xProfile: "", contactEmail: "", ownershipEvidence: "", companyFax: "" };
 
 export default function Studio({ session, onToast }: StudioProps) {
@@ -34,6 +37,22 @@ export default function Studio({ session, onToast }: StudioProps) {
   }
   const [choices,setChoices]=useState(defaultCategories);
   useEffect(()=>{const c=new AbortController();fetch('/api/catalog',{signal:c.signal}).then(r=>r.json() as Promise<{categories?:import('@/lib/taxonomy').TaxonomyCategory[]}>).then(data=>{if(Array.isArray(data.categories))setChoices(data.categories);}).catch(()=>{});return()=>c.abort();},[]);
+  const [step,setStep]=useState<ApplicationStep>(0);
+  const headingRef=useRef<HTMLHeadingElement>(null);
+  const pendingFocus=useRef<string|null>(null);
+  function moveTo(next:ApplicationStep,field='heading'){
+    pendingFocus.current=field;
+    if(next===step){requestAnimationFrame(focusStep);return;}
+    setStep(next);
+  }
+  function focusStep(){
+    const field=pendingFocus.current;
+    pendingFocus.current=null;
+    if(!field)return;
+    const input=field==='heading'?headingRef.current:document.getElementById('st-application')?.querySelector<HTMLElement>('[name="'+CSS.escape(field)+'"]');
+    (input??headingRef.current)?.focus();
+  }
+  useEffect(focusStep,[step]);
   const [form, setForm] = useState<SubmissionForm>(emptyForm);
   const [submissions, setSubmissions] = useState<Submission[]>([]);
   const [loading, setLoading] = useState(false);
@@ -47,7 +66,7 @@ export default function Studio({ session, onToast }: StudioProps) {
   useEffect(() => {
     if (!session.authenticated || !session.userId) return;
     const saved = restoreSubmissionDraft(session.userId);
-    if (saved) {setForm(saved.form); setEditing(saved.edit);}
+    setForm(saved?.form??emptyForm); setEditing(saved?.edit??null); setReceived(null); setStep(0); setFieldError(null); setError("");
   }, [session.authenticated,session.userId]);
 
   const loadSubmissions = useCallback(async () => {
@@ -75,10 +94,18 @@ export default function Studio({ session, onToast }: StudioProps) {
     if (busy) return;
     setError("");
     setFieldError(null);
-    const element = event.currentTarget;
+    if(step===0){moveTo(1);return;}
+    if(step===1){
+      if (!form.website.trim() && !form.xProfile.trim()) {
+        setError("Add your official website or your project’s X profile so we can find you.");
+        moveTo(1,'website');
+        return;
+      }
+      moveTo(2);return;
+    }
     if (!form.website.trim() && !form.xProfile.trim()) {
       setError("Add your official website or your project’s X profile so we can find you.");
-      return;
+      moveTo(1,"website"); return;
     }
     setBusy(true);
     try {
@@ -95,13 +122,13 @@ export default function Studio({ session, onToast }: StudioProps) {
       forgetSubmissionDraft();
       setForm(emptyForm);
       setEditing(null);
+      setStep(0);
       onToast("Application received. Your project is in review.");
       await loadSubmissions();
     } catch (cause) {
       if (cause instanceof FormFieldError) {
         setFieldError(cause);
-        const field = element.elements.namedItem(cause.field);
-        if (field instanceof HTMLElement) field.focus();
+        moveTo(fieldSteps[cause.field]??2,cause.field);
       } else setError(cause instanceof Error ? cause.message : "Your application could not be submitted.");
     }
     finally { setBusy(false); }
@@ -112,7 +139,8 @@ export default function Studio({ session, onToast }: StudioProps) {
     setError("");
     setEditing(submission);
     setForm({ name: submission.name, summary: submission.summary, category: submission.category, categoryIds:submission.categoryIds?.length?submission.categoryIds:undefined, stage: submission.stage ?? "building", website: submission.website, launchUrl: submission.launchUrl, xProfile: submission.xProfile, contactEmail: submission.contactEmail ?? "", ownershipEvidence: submission.ownershipEvidence, companyFax: "" });
-    document.getElementById("st-application")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    setFieldError(null);
+    moveTo(0);
   }
 
   async function copyCode(code: string) {
@@ -133,7 +161,7 @@ export default function Studio({ session, onToast }: StudioProps) {
       </nav>
       {section === "projects" && <ManageProjects session={session} onToast={onToast} onAddProject={() => choose("add")} />}
       {section === "claims" && <MyClaims session={session} onToast={onToast} />}
-      {section === "add" && <div className="st-layout">
+      {section === "add" && <div className="st-layout st-application-layout">
         <div className="st-main">
           {!session.authenticated ? (
             <section className="st-panel st-signin">
@@ -153,35 +181,53 @@ export default function Studio({ session, onToast }: StudioProps) {
             </section>
           ) : (
             <form className="st-panel st-form" id="st-application" aria-busy={busy} onSubmit={submit}>
-              <div className="st-section-heading"><div><span className="st-step">01</span><h2>{editing ? t("Update your application") : t("Tell us what you’re building")}</h2></div><span>{t("Required unless marked optional")}</span></div>
-              {editing && <div className="st-information">{t("Your edits will go back into review.")} {editing.reviewNote || editing.reviewerNote || "Check the feedback on your application below."}<button type="button" onClick={() => { forgetSubmissionDraft(); setEditing(null); setForm(emptyForm); }}>{t("Cancel editing")}</button></div>}
+              <ol className="st-wizard-progress" aria-label={t("Application progress")}>{applicationSteps.map((label,i)=><li key={label} aria-current={i===step?'step':undefined} data-complete={i<step}><span>{i+1}</span>{t(label)}</li>)}</ol>
+              <div className="st-section-heading"><div><h2 ref={headingRef} tabIndex={-1}>{t(applicationSteps[step])}</h2></div>{step!==2&&<span>{t("Required unless marked optional")}</span>}</div>
+              {editing && <div className="st-information">{t("Your edits will go back into review.")} {editing.reviewNote || editing.reviewerNote || t("Check the feedback on your application below.")}<button type="button" onClick={() => { forgetSubmissionDraft(); setEditing(null); setForm(emptyForm); setError(""); setFieldError(null); moveTo(0); }}>{t("Cancel editing")}</button></div>}
+              {step===0&&<>
               <div className="st-fields-two">
                 <label className="st-field">{t("Project name")}<input name="name" aria-invalid={fieldError?.field === "name" || undefined} aria-describedby={fieldError?.field === "name" ? "submission-field-error" : undefined} autoComplete="organization" placeholder={t("Your project’s name")} minLength={3} maxLength={70} required value={form.name} onChange={event => change("name", event.target.value)} />{fieldError?.field === "name" && <span id="submission-field-error" className="st-error" role="alert">{fieldError.message}</span>}</label>
-                <CategoryFields choices={choices} ids={form.categoryIds?.length?form.categoryIds:[legacyPrimary[form.category]]} onChange={ids=>{const next={...form,category:legacyCategory(ids[0]),categoryIds:ids};setForm(next);if(session.userId)saveSubmissionDraft(session.userId,next,editing);}}/>
+                <CategoryFields compact choices={choices} ids={form.categoryIds?.length?form.categoryIds:[legacyPrimary[form.category]]} onChange={ids=>{const next={...form,category:legacyCategory(ids[0]),categoryIds:ids};setForm(next);if(session.userId)saveSubmissionDraft(session.userId,next,editing);}}/>
               </div>
               <label className="st-field">{t("Short description")}<textarea name="summary" aria-invalid={fieldError?.field === "summary" || undefined} aria-describedby={fieldError?.field === "summary" ? "submission-field-error" : undefined} placeholder={t("What are you creating, and who is it for? Early ideas are welcome.")} minLength={30} maxLength={280} rows={3} required value={form.summary} onChange={event => change("summary", event.target.value)} /><span className="st-field-hint"><span>{t("30–280 characters. Keep it clear and useful.")}</span><span>{form.summary.length}/280</span></span>{fieldError?.field === "summary" && <span id="submission-field-error" className="st-error" role="alert">{fieldError.message}</span>}</label>
               <label className="st-field">{t("Where are you in the journey?")}<select name="stage" value={form.stage} onChange={event => change("stage", event.target.value)}><option value="starting">{t("Starting out — an idea taking shape")}</option><option value="building">{t("In development — work in progress")}</option><option value="beta">{t("Beta — ready for early feedback")}</option><option value="live">{t("Live — ready to explore")}</option></select><span className="st-hint">{t("You can join before launching an NFT, token, game, or app.")}</span></label>
+              </>}
+              {step===1&&<>
               <div className="st-information">{t("Add your official website, your project’s X profile, or both. One public home is enough to get started.")}</div>
               <label className="st-field">{t("Official website")} <span className="st-optional">{t("Optional if you add an X profile")}</span><ProjectLinkInput name="website" label={t("Official website")} missingHome={!form.website.trim() && !form.xProfile.trim()} placeholder="https://yourproject.com" maxLength={2048} value={form.website} onChange={event => change("website", event.target.value)} /></label>
-              <label className="st-field">{t("Game or app link")} <span className="st-optional">{t("Optional · add when it’s ready")}</span><ProjectLinkInput name="launchUrl" label="Launch link" placeholder="https://yourproject.com/play" maxLength={2048} value={form.launchUrl} onChange={event => change("launchUrl", event.target.value)} /><span className="st-hint">{t("Leave this blank while you’re building. We’ll use your official website or X profile as the starting point.")}</span></label>
-              <div className="st-section-heading st-section-divider"><div><span className="st-step">02</span><h2>{t("Show us it’s your project")}</h2></div></div>
+              <label className="st-field">{t("Game or app link")} <span className="st-optional">{t("Optional · add when it’s ready")}</span><ProjectLinkInput name="launchUrl" label={t("Game or app link")} placeholder="https://yourproject.com/play" maxLength={2048} value={form.launchUrl} onChange={event => change("launchUrl", event.target.value)} /><span className="st-hint">{t("Leave this blank while you’re building. We’ll use your official website or X profile as the starting point.")}</span></label>
               <label className="st-field">{t("Official X profile")} <span className="st-optional">{t("Optional if you add a website")}</span><ProjectLinkInput name="xProfile" label={t("X profile")} profile placeholder="https://x.com/yourproject" maxLength={2048} value={form.xProfile} onChange={event => change("xProfile", event.target.value)} /></label>
               <label className="st-field">{t("Contact email")} <span className="st-optional">{t("Optional · kept private")}</span><input name="contactEmail" aria-invalid={fieldError?.field === "contactEmail" || undefined} aria-describedby={fieldError?.field === "contactEmail" ? "submission-field-error" : undefined} type="email" autoComplete="email" placeholder="you@yourproject.com" maxLength={254} value={form.contactEmail} onChange={event => change("contactEmail", event.target.value)} />{fieldError?.field === "contactEmail" && <span id="submission-field-error" className="st-error" role="alert">{fieldError.message}</span>}</label>
               <label className="st-field">{t("How can we confirm you represent this project?")}<textarea name="ownershipEvidence" aria-invalid={fieldError?.field === "ownershipEvidence" || undefined} aria-describedby={fieldError?.field === "ownershipEvidence" ? "submission-field-error" : undefined} placeholder={t("Share a team page, a post from the project’s account, or tell us how you can show you’re the person building it.")} minLength={20} maxLength={1000} rows={4} required value={form.ownershipEvidence} onChange={event => change("ownershipEvidence", event.target.value)} /><span className="st-hint">{t("Only you and the RMT review team can see this. Never include passwords or wallet recovery phrases.")}</span>{fieldError?.field === "ownershipEvidence" && <span id="submission-field-error" className="st-error" role="alert">{fieldError.message}</span>}</label>
+              </>}
+              {step===2&&<div className="st-wizard-review">
+                <p>{t("Check what the RMT review team will receive.")}</p>
+                <dl>
+                  <div><dt>{t("Project name")}</dt><dd>{form.name}</dd></div>
+                  <div><dt>{t("Project categories")}</dt><dd>{(form.categoryIds?.length?form.categoryIds:[legacyPrimary[form.category]]).map(id=>t(choices.find(c=>c.id===id)?.name??id)).join(", ")}</dd></div>
+                  <div><dt>{t("Project stage")}</dt><dd>{t(stageLabel(form.stage))}</dd></div>
+                  <div><dt>{t("Short description")}</dt><dd>{form.summary}</dd></div>
+                  {form.website.trim()&&<div><dt>{t("Official website")}</dt><dd>{form.website}</dd></div>}
+                  {form.xProfile.trim()&&<div><dt>{t("Official X profile")}</dt><dd>{form.xProfile}</dd></div>}
+                  {form.launchUrl.trim()&&<div><dt>{t("Game or app link")}</dt><dd>{form.launchUrl}</dd></div>}
+                  {form.contactEmail.trim()&&<div><dt>{t("Contact email")}</dt><dd>{form.contactEmail}</dd></div>}
+                  <div><dt>{t("Ownership evidence")}</dt><dd>{form.ownershipEvidence}</dd></div>
+                </dl>
+              </div>}
               <div className="st-honeypot" aria-hidden="true"><label>Company fax<input name="companyFax" tabIndex={-1} autoComplete="off" value={form.companyFax} onChange={event => change("companyFax", event.target.value)} /></label></div>
               {error && <p className="st-error" role="alert">{t(error)}</p>}
               {needsSignIn && <div className="st-information"><p>{t("Keep this tab open to keep your entries. Sign in to the same account in a new tab, then return here and submit.")}</p><a className="st-button st-secondary" href={signInHref(path('/?studio=add#studio'))} target="_blank" rel="noopener noreferrer">{t("Sign in again to continue this application")}</a></div>}
-              <div className="st-submit-row"><p><ShieldCheck size={17} /><span>{t("Nothing goes live until it’s approved.")}<br /><strong>{t("Joining RMT is free.")}</strong></span></p><button type="submit" className="st-button st-primary" disabled={busy}>{busy ? <><LoaderCircle size={17} className="st-spin" /> {t("Sending…")}</> : <>{t(editing ? "Resubmit for review" : "Submit for review")} <ArrowRight size={17} /></>}</button></div>
+              {step===2&&<p className="st-wizard-note"><ShieldCheck size={16}/>{t("Nothing goes live until it’s approved.")}</p>}
+              <div className="st-wizard-actions">
+                {step>0&&<button type="button" className="st-button st-secondary" disabled={busy} onClick={()=>{setError("");moveTo(step===2?1:0);}}><ArrowLeft size={16}/>{t("Back")}</button>}
+                <button type="submit" className="st-button st-primary" disabled={busy}>{busy?<><LoaderCircle size={17} className="st-spin"/>{t("Sending…")}</>:<>{t(step<2?"Continue":editing?"Resubmit for review":"Submit for review")}<ArrowRight size={17}/></>}</button>
+              </div>
             </form>
           )}
 
-          {session.authenticated && <section className="st-panel st-applications" aria-labelledby="my-applications-title"><div className="st-section-heading"><div><h2 id="my-applications-title">{t("Your applications")}</h2>{submissions.length > 0 && <span className="st-count">{submissions.length}</span>}</div><button type="button" className="st-text-button" onClick={() => void loadSubmissions()} disabled={loading}>{loading ? "Refreshing…" : t("Refresh")}</button></div>{listError ? <p className="st-error" role="alert">{t(listError)}</p> : loading && submissions.length === 0 ? <p className="st-muted">{t("Loading your applications…")}</p> : submissions.length === 0 ? <div className="st-empty-inline"><Clock3 size={19} /><p>{t("Your submissions and review updates will appear here.")}</p></div> : <div className="st-application-list">{submissions.map(submission => <article key={submission.id} className="st-application"><div className="st-application-top"><div><h3>{submission.name}</h3><p>{t(stageLabel(submission.stage))} · Submitted {formattedDate(submission.createdAt)}</p></div><span className={`st-status st-status-${submission.status}`}>{t(statusLabel(submission.status))}</span></div>{(submission.reviewNote || submission.reviewerNote) && <p className="st-feedback">{submission.reviewNote || submission.reviewerNote}</p>}{["needs_changes", "changes_requested"].includes(submission.status) && <button type="button" className="st-text-button" onClick={() => startEdit(submission)}>{t("Update application")} <ArrowRight size={14} /></button>}<details className="st-application-details"><summary>{t("Application details")}</summary><dl><div><dt>{t("Reference")}</dt><dd>{submission.id}</dd></div><div><dt>{t("Verification code")}</dt><dd>{submission.verificationCode}</dd></div></dl>{(submission.website || submission.xProfile) && <a href={submission.website || submission.xProfile} target="_blank" rel="noopener noreferrer">{t("Official project link")} <ExternalLink size={13} /></a>}</details></article>)}</div>}</section>}
+          {session.authenticated && <details className="st-panel st-applications st-application-history"><summary>{t("Application history")}</summary><section aria-labelledby="my-applications-title"><div className="st-section-heading"><div><h2 id="my-applications-title">{t("Your applications")}</h2>{submissions.length > 0 && <span className="st-count">{submissions.length}</span>}</div><button type="button" className="st-text-button" onClick={() => void loadSubmissions()} disabled={loading}>{loading ? t("Refreshing…") : t("Refresh")}</button></div>{listError ? <p className="st-error" role="alert">{t(listError)}</p> : loading && submissions.length === 0 ? <p className="st-muted">{t("Loading your applications…")}</p> : submissions.length === 0 ? <div className="st-empty-inline"><Clock3 size={19} /><p>{t("Your submissions and review updates will appear here.")}</p></div> : <div className="st-application-list">{submissions.map(submission => <article key={submission.id} className="st-application"><div className="st-application-top"><div><h3>{submission.name}</h3><p>{t(stageLabel(submission.stage))} · {t("Submitted")} {formattedDate(submission.createdAt)}</p></div><span className={`st-status st-status-${submission.status}`}>{t(statusLabel(submission.status))}</span></div>{(submission.reviewNote || submission.reviewerNote) && <p className="st-feedback">{submission.reviewNote || submission.reviewerNote}</p>}{["needs_changes", "changes_requested"].includes(submission.status) && <button type="button" className="st-text-button" onClick={() => startEdit(submission)}>{t("Update application")} <ArrowRight size={14} /></button>}<details className="st-application-details"><summary>{t("Application details")}</summary><dl><div><dt>{t("Reference")}</dt><dd>{submission.id}</dd></div><div><dt>{t("Verification code")}</dt><dd>{submission.verificationCode}</dd></div></dl>{(submission.website || submission.xProfile) && <a href={submission.website || submission.xProfile} target="_blank" rel="noopener noreferrer">{t("Official project link")} <ExternalLink size={13} /></a>}</details></article>)}</div>}</section></details>}
         </div>
 
-        <aside className="st-aside">
-          <section className="st-panel st-guide"><span className="st-kicker">{t("GOOD COMPANY. GOOD EXPERIENCES.")}</span><h2>{t("A small step.")}<br />{t("A wider audience.")}</h2><ol><li><span>1</span><div><h3>{t("Share your project")}</h3><p>{t("One application. An idea, an official link, and the stage you’re at.")}</p></div></li><li><span>2</span><div><h3>{t("We take a look")}</h3><p>{t("A real review of your project and ownership. No automatic publishing.")}</p></div></li><li><span>3</span><div><h3>{t("Your project, discovered")}</h3><p>{t("People can find you, save you to their library, and launch your experience.")}</p></div></li></ol><div className="st-guide-note"><ShieldCheck size={17} /><p>{t("Every project follows the same review, from a first idea to an established community.")}</p></div></section>
-          <section className="st-panel st-starting-card"><Sprout size={23} /><span className="st-kicker">{t("ROOM TO START SMALL")}</span><h2>{t("Still building?")}<br />{t("You belong here.")}</h2><p>{t("You don’t need a minted collection or a finished app. Share what you’re working on and give people a place to follow along.")}</p><div><Check size={14} /> {t("Free to join and use")}</div></section>
-        </aside>
       </div>}
     </section>
   );

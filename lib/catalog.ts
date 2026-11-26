@@ -99,7 +99,7 @@ const curatedCatalog: Project[] = [
 
 export const seedProjects: Project[] = curatedCatalog.map(project => ({
   ...project,
-  officialXProfile: project.links.find(link => link.type === 'Social' && /^https:\/\/(?:www\.)?(?:x|twitter)\.com\//i.test(link.url))?.url,
+  officialXProfile: project.officialXProfile ?? project.links.find(link => link.type === 'Social' && /^https:\/\/(?:www\.)?(?:x|twitter)\.com\//i.test(link.url))?.url,
 }));
 
 export function getSeedProjects(): Project[] { return seedProjects; }

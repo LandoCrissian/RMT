@@ -120,7 +120,7 @@ export function field(input: Record<string, unknown>, key: string, min: number, 
   if (typeof value !== "string") throw new InputError(`${label} is required.`, 400, "field:" + key);
   const clean = value.normalize("NFKC").trim();
   if (clean.length < min || clean.length > max || /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/u.test(clean)) {
-    throw new InputError(`${label} must be ${min}ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã…“${max} characters.`, 400, "field:" + key);
+    throw new InputError(`${label} must be ${min}–${max} characters.`, 400, "field:" + key);
   }
   return clean;
 }

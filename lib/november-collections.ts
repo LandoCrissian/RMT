@@ -6,6 +6,7 @@ const listedAt = '2026-11-26T05:12:00Z';
 export const novemberCollections: Project[] = [
   {
     id:"guns-of-the-hood",slug:"guns-of-the-hood",name:"Guns of the Hood",
+    officialXProfile:"https://x.com/GunsOfTheHood",
     tagline:"Collectible crates for a virtual range.",
     description:"Guns Of The Hood is a Robinhood Chain collection of crates that reveal digital gear for its virtual range.",
     category:"Games",classification:{primary:'nft',secondary:["gaming"],labels:{"nft": "NFTs & Collectibles", "gaming": "Gaming"}},
@@ -16,6 +17,7 @@ export const novemberCollections: Project[] = [
   },
   {
     id:"digital-humans",slug:"digital-humans",name:"Digital Humans",
+    officialXProfile:"https://x.com/SoulsClubInc",
     tagline:"Characters from the Shadow universe.",
     description:"Digital Humans is a character collection by Souls Club. Its OpenSea profile ties the characters to the dungeon-based Shadow universe.",
     category:"Games",classification:{primary:'nft',secondary:["gaming"],labels:{"nft": "NFTs & Collectibles", "gaming": "Gaming"}},
@@ -26,6 +28,7 @@ export const novemberCollections: Project[] = [
   },
   {
     id:"rh-machines",slug:"rh-machines",name:"RH MACHINES",
+    officialXProfile:"https://x.com/btcordinal",
     tagline:"Machine characters by Papotoshi.",
     description:"RH MACHINES is an art collection on Robinhood Chain by Papotoshi, the creator of BTC MACHINE.",
     category:"Community",classification:{primary:'nft',secondary:["art"],labels:{"nft": "NFTs & Collectibles", "art": "Art & Entertainment"}},
@@ -36,6 +39,7 @@ export const novemberCollections: Project[] = [
   },
   {
     id:"toys-rh",slug:"toys-rh",name:"Toys",
+    officialXProfile:"https://x.com/ToysOnRH",
     tagline:"A shelf of digital toy characters.",
     description:"Toys is a Robinhood Chain collection of digital toy characters with different roles, outfits and accessories.",
     category:"Community",classification:{primary:'nft',secondary:["art"],labels:{"nft": "NFTs & Collectibles", "art": "Art & Entertainment"}},
@@ -46,6 +50,7 @@ export const novemberCollections: Project[] = [
   },
   {
     id:"hex-lings",slug:"hex-lings",name:"Hex-lings // Plush-lings",
+    officialXProfile:"https://x.com/hex_lings",
     tagline:"Pixel characters shaped by their holders.",
     description:"Hex-lings // Plush-lings is a Robinhood Chain collection of on-chain pixel characters. A Hex-ling’s appearance can change with its holding wallet until it is frozen.",
     category:"Community",classification:{primary:'nft',secondary:["art"],labels:{"nft": "NFTs & Collectibles", "art": "Art & Entertainment"}},
@@ -56,6 +61,7 @@ export const novemberCollections: Project[] = [
   },
   {
     id:"rektobear",slug:"rektobear",name:"Rektobear",
+    officialXProfile:"https://x.com/Diggy4crypt",
     tagline:"Pixel bears with a crypto-market sense of humor.",
     description:"Rektobear is a Robinhood Chain pixel-art collection that turns crypto-market ups and downs into bear characters.",
     category:"Community",classification:{primary:'nft',secondary:["art"],labels:{"nft": "NFTs & Collectibles", "art": "Art & Entertainment"}},
