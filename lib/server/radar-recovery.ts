@@ -19,5 +19,5 @@ export async function recoverStaleRadar(bucket:R2Bucket,db:D1Database,now:number
  if(!result.lanes?.phases||result.lanes.phases.status==='unavailable'||!result.lanes.mints)return;
  const {r}=await readMintRadar(bucket,now);
  await publishAutonomousMintRadar(bucket,db,r,now,
-  Math.min(result.lanes.phases.through,result.lanes.mints.through));
+  Math.min(result.lanes.phases.through,result.lanes.mints.through),undefined,undefined,result.lanes.phases.through);
 }

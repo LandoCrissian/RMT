@@ -197,3 +197,14 @@ test('archive starts after both time-sensitive lanes and stale heads stay visibl
  assert.equal(stale.lanes.mints.finalizedAgeSeconds,2000);
  assert.equal(stale.lanes.mints.remaining,null);
 });
+
+
+test('saturated mint scans retain safe intermediate widths and advance contiguously',async()=>{
+ const box=memory(),p=fake({onLogs:({topics,from,to})=>
+  topics[0]===u.topics.erc721&&to-from+1>=128?Array(1000).fill(null):undefined});
+ const result=await u.advanceDiscovery(box,[p],now);
+ const split=result.split;
+ assert.equal(result.lanes.mints.through,split+255);
+ const accepted=p.queries.filter(q=>q.topics[0]===u.topics.erc721&&q.from>=split&&q.to-q.from===63);
+ assert.deepEqual(accepted.map(q=>q.from),[split,split+64,split+128,split+192]);
+});

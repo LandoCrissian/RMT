@@ -33,7 +33,7 @@ export function POST(request:Request){return handle(async()=>{
         const {r}=await readMintRadar(env.BUCKET,at);
         const publicRadar=await publishAutonomousMintRadar(env.BUCKET,env.DB,r,at,
           Math.min(result.lanes.phases.through,result.lanes.mints.through),
-          env.RMT_OPENSEA_READ_TOKEN,env.RMT_OPENSEA_ROTATION_KEY);
+          env.RMT_OPENSEA_READ_TOKEN,env.RMT_OPENSEA_ROTATION_KEY,result.lanes.phases.through);
         return json({...result,publicRadar});
       }
       waitUntil(refreshPublicMintIntake(env.BUCKET,at).catch(()=>null));

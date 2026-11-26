@@ -162,7 +162,7 @@ async function prepare(p:ChainProvider,lane:Lane,cursor:Cursor,split:number,tip:
  if(prior.hash!==cursor.point.hash)throw new Divergence();
  const from=prior.number+1,stop=lane==='backfill'?Math.min(tip.number,split-1):tip.number;
  if(from>stop)return null;
- const widths=[...new Set([preferredSpan,4096,2048,1024,256,1].map(n=>Math.min(n,preferredSpan,p.logCap,stop-from+1)))];
+ const widths=[...new Set([preferredSpan,4096,2048,1024,256,128,64,16,1].map(n=>Math.min(n,preferredSpan,p.logCap,stop-from+1)))];
  for(const width of widths){
   if(!Number.isSafeInteger(width)||width<1)throw Error('invalid provider range');
   const to=from+width-1;
@@ -249,7 +249,7 @@ export async function advanceDiscovery(store:Store|undefined,providers:ChainProv
      let span=segment.to.number-segment.from+1;
      for(let slices=1;slices<(lane==='mints'?4:3)&&segment.to.number<tip.number;slices++){
       try{
-       const extension=await prepare(p,lane,{...cursor,point:segment.to},previous.split,tip,Math.max(1024,span),segment.to);
+       const extension=await prepare(p,lane,{...cursor,point:segment.to},previous.split,tip,Math.max(16,span),segment.to);
        if(!extension||segment.rows.length+extension.rows.length>=4000)break;
        const merged={...segment,to:extension.to,rows:[...segment.rows,...extension.rows]};
        if(segmentSize(merged)>maxSegmentBytes)break;
@@ -268,7 +268,10 @@ export async function advanceDiscovery(store:Store|undefined,providers:ChainProv
  };
  // Give current discovery first access to the finite provider budget. History
  // may wait or fall back; it must not crowd out time-sensitive observations.
- const collected=await Promise.all([collect('phases'),collect('mints')]);
+ const behind=previous.lanes.phases.point.number-previous.lanes.mints.point.number;
+ const collected=behind>8192
+  ? [await collect('mints'),await collect('phases')]
+  : await Promise.all([collect('phases'),collect('mints')]);
  if(!collected.some(x=>x.diverged))collected.push(await collect('backfill'));
  // A contradictory finalized hash blocks all writes so an operator can investigate.
  if(collected.some(x=>x.diverged))return {status:'checkpoint-mismatch' as const};

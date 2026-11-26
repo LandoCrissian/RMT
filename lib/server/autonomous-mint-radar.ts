@@ -158,7 +158,7 @@ async function screenCandidates(candidates:Candidate[],finalized:number){
  return results;
 }
 
-export async function publishAutonomousMintRadar(bucket: R2Bucket, db: D1Database, radar: Radar, now: number, through: number, bootstrap?:string, rotation?:string) {
+export async function publishAutonomousMintRadar(bucket: R2Bucket, db: D1Database, radar: Radar, now: number, through: number, bootstrap?:string, rotation?:string, phaseThrough=through) {
  const [prior, candidates, benchmark, activity] = await Promise.all([bucket.get(snapshotKey), refreshPublicMintIntake(bucket,now),
   benchmarkCoverage(bucket,through).catch(() => null),replayDiscovery(bucket,'mints').catch(()=>null)]);
  const previous = await prior?.json<Snapshot>();
@@ -178,7 +178,7 @@ export async function publishAutonomousMintRadar(bucket: R2Bucket, db: D1Databas
   if(event.kind==='mint')observed.set(event.contract,(observed.get(event.contract)??0)+1);
  }
  const preferred=candidates.slice(0,30);
- const checked=await screenCandidates(preferred,through);
+ const checked=await screenCandidates(preferred,phaseThrough);
  const drops=preferred.flatMap((candidate,index)=>{
   const contract=candidate.evidence.contract;
   const cached=previous?.rows.find(row=>row.drop.contract===contract)?.drop;
