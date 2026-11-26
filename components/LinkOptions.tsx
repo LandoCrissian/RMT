@@ -7,8 +7,9 @@ import { ArrowUpRight, Copy, Ellipsis, MousePointer2, X } from 'lucide-react';
 export type DestinationLink = {href: string; label: string};
 
 export function LinkOptions({ href, label, onOpen }: DestinationLink & {onOpen: (link: DestinationLink) => void}) {
+  const {t}=usePublicLocale();
   return <button type="button" className="link-options-trigger" aria-haspopup="dialog"
-    aria-label={'Link options for ' + label} onClick={() => onOpen({href, label})}>
+    aria-label={t('Link options for {label}').replace('{label}',label)} onClick={() => onOpen({href, label})}>
     <Ellipsis size={19} aria-hidden="true" />
   </button>;
 }
@@ -61,7 +62,7 @@ export function ManualCopyDialog({ value, onClose }: { value: string | null; onC
     <button type="button" className="dialog-close" onClick={onClose} aria-label={t("Close copy link")}><X size={19} /></button>
     <span className="copy-link-icon" aria-hidden="true"><Copy size={22} /></span>
     <h2 id="copy-link-title">{t("Take the link with you.")}</h2>
-    <p id="copy-link-description">This browser couldn’t copy automatically. Copy the selected link with your keyboard, or press and hold it on your phone. You can paste it into your browser.</p>
+    <p id="copy-link-description">{t('This browser couldn’t copy automatically. Copy the selected link with your keyboard, or press and hold it on your phone. You can paste it into your browser.')}</p>
     <label htmlFor="manual-copy-url">{t("LINK TO COPY")}</label>
     <textarea ref={linkRef} id="manual-copy-url" value={value || ''} readOnly rows={3} spellCheck={false} onFocus={event => event.currentTarget.select()} />
     <div className="copy-link-actions">

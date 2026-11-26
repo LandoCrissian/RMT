@@ -67,3 +67,19 @@ export function directoryCardUsd(point:FloorPoint,shared:FloorUsdRate|null,last:
   return {centsPerEth:last.centsPerEth,asOf:Math.min(point.observedAt,last.observedAt),stale:true};
  return null;
 }
+
+export type ProjectFloor = FloorPoint & {
+  stale:boolean;
+  cardUsd?:ReturnType<typeof directoryCardUsd>;
+};
+
+/** The profile uses the same USD observation as the card. Historical chart
+ * points are a fallback, never displayed as a current floor. */
+export function projectProfileFloor(floor:ProjectFloor|undefined,history:FloorPoint[],now:number){
+  const point=history.at(-1);
+  const current=floor??(validFloorPoint(point,now)&&now-point.observedAt<lastKnownFloorAge
+    ? {...point,stale:true,cardUsd:directoryCardUsd(point,null,null,now)}
+    : undefined);
+  if(!current)return null;
+  return {point:current,usd:current.cardUsd??null};
+}

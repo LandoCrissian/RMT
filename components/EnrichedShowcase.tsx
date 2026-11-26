@@ -28,7 +28,7 @@ export function ShowcaseHero({project, enrichment, experiences, logo, onBack, st
   return <header className={'project-hero project-hero-'+(cover?mode:'none')+(specimen?' project-hero-gallery':'')}>
     {cover && <div className="project-hero-art">
       {mode==='preserve' && <img className="project-hero-ambient" src={cover} alt="" aria-hidden="true" decoding="async"/>}
-      <img className="project-hero-image" src={cover} alt={project.name+' project artwork'} loading="eager" fetchPriority="high" decoding="async" onError={()=>setFailed(cover)}/>
+      <img className="project-hero-image" src={cover} alt="" loading="eager" fetchPriority="high" decoding="async" onError={()=>setFailed(cover)}/>
       {specimen && <img className="project-hero-specimen" src={specimen.image} alt={specimen.alt||''} decoding="async"/>}
     </div>}
     <div className="project-hero-shade" aria-hidden="true"/>
@@ -50,9 +50,10 @@ export function ShowcaseHero({project, enrichment, experiences, logo, onBack, st
 export function ShowcaseExperiences({items, intro, onOptions}: {
   items: Destination[]; intro: string; onOptions: (link:DestinationLink) => void;
 }) {
+  const {t}=usePublicLocale();
   if (!items.length) return null;
   return <section className="showcase-destinations enriched-experiences" aria-labelledby="experience-heading">
-    <div className="showcase-section-heading"><h3 id="experience-heading">{items.length === 1 ? 'Project experience' : 'Explore the experiences'}</h3></div>
+    <div className="showcase-section-heading"><h3 id="experience-heading">{t(items.length === 1 ? 'Project experience' : 'Explore the experiences')}</h3></div>
     {intro && <p className="enriched-intro">{intro}</p>}
     <div className={'enriched-grid' + (items.length === 1 ? ' enriched-feature' : '')}>
       {items.map(link => <article className="enriched-stop experience-entry" key={link.url}>

@@ -5,6 +5,7 @@ import {enrichProject} from './project-enrichment';
 import {controlImageId} from './project-presentation';
 import { optionalXProfile } from './submission-validation';
 import type { Metadata } from 'next';
+import {type PublicLanguage} from './public-locales';
 import { seedProjects, type Project, type PublicArtwork } from './catalog';
 
 /** A stable public URL, independent of preview hosts or a visitor's current URL. */
@@ -64,8 +65,8 @@ export function projectPath(project: Pick<Project, 'slug'>): string {
   return '/projects/' + encodeURIComponent(project.slug);
 }
 
-export function projectShareUrl(project: Pick<Project, 'slug'>): string {
-  return RMT_PUBLIC_ORIGIN + projectPath(project);
+export function projectShareUrl(project: Pick<Project, 'slug'>, language: PublicLanguage = 'en', tab: 'overview' | 'updates' = 'overview'): string {
+  return RMT_PUBLIC_ORIGIN + (language === 'es' ? '/es' : '') + projectPath(project) + (tab === 'updates' ? '#updates' : '');
 }
 
 export function projectSocialImagePath(project: ShareArtworkProject): string {
@@ -76,7 +77,7 @@ export function projectSocialImageUrl(project: ShareArtworkProject): string {
   return RMT_PUBLIC_ORIGIN + projectSocialImagePath(project);
 }
 
-export function projectXIntentUrl(project: Pick<Project, 'slug' | 'name' | 'officialXProfile'>): string {
+export function projectXIntentUrl(project: Pick<Project, 'slug' | 'name' | 'officialXProfile'>, language: PublicLanguage = 'en', tab: 'overview' | 'updates' = 'overview'): string {
   let mention = '';
   if (project.officialXProfile) {
     try {
@@ -86,7 +87,7 @@ export function projectXIntentUrl(project: Pick<Project, 'slug' | 'name' | 'offi
       // Older catalog records can contain a social destination other than a profile.
     }
   }
-  const query = new URLSearchParams({text: `Explore ${project.name}${mention} on @RMTLaunch.`, url: projectShareUrl(project)});
+  const query = new URLSearchParams({text: language === 'es' ? `Explora ${project.name}${mention} en @RMTLaunch.` : `Explore ${project.name}${mention} on @RMTLaunch.`, url: projectShareUrl(project, language, tab)});
   return 'https://x.com/intent/post?' + query.toString();
 }
 

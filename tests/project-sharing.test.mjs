@@ -222,3 +222,13 @@ test('APEX changes its public permalink while existing links retain their query 
  assert.equal(api.legacyProjectRedirect(new Request('https://rmtlaunch.fun/projects/apex-rising')),null);
  assert.equal(api.legacyProjectRedirect(new Request(old,{method:'POST'})),null);
 });
+
+test('Spanish sharing and X compose keep the locale and the open project tab',()=>{
+ const project={slug:'lammbs',name:'LAMMBs'};
+ const url='https://rmtlaunch.fun/es/projects/lammbs#updates';
+ assert.equal(api.projectShareUrl(project,'es','updates'),url);
+ assert.equal(api.projectShareUrl(project,'es','overview'),'https://rmtlaunch.fun/es/projects/lammbs');
+ const intent=new URL(api.projectXIntentUrl(project,'es','updates'));
+ assert.equal(intent.searchParams.get('url'),url);
+ assert.equal(intent.searchParams.get('text'),'Explora LAMMBs en @RMTLaunch.');
+});

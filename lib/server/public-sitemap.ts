@@ -26,7 +26,7 @@ export async function availableSitemap(loadPublicCatalog: () => Promise<{project
     const urls = new Set([
       ...['/', '/calendar', '/guide'].map(path => RMT_PUBLIC_ORIGIN + path),
       ...alternateLinks.keys(),
-      ...projects.map(projectShareUrl),
+      ...projects.map(project=>projectShareUrl(project)),
     ]);
     const body = '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">\n' +
       [...urls].map(url => `  <url><loc>${escapeXml(url)}</loc>${alternateLinks.get(url) ?? ''}</url>`).join('\n') + '\n</urlset>\n';

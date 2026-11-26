@@ -17,7 +17,7 @@ export type ProjectPageProps = {params: Promise<{slug: string}>};
 export async function projectPageMetadata({params}: ProjectPageProps, language: PublicLanguage): Promise<Metadata> {
   const {slug} = await params;
   const showcase = await loadShowcase(slug);
-  if (!showcase) return {title: 'Project unavailable | RMT', robots: {index: false, follow: false}};
+  if (!showcase) return {title: language==='es'?'Proyecto no disponible | RMT':'Project unavailable | RMT', robots: {index: false, follow: false}};
   const project=showcase.project;
   const localized=projectCopy(project,'description',language);
   const base=projectMetadata(project);

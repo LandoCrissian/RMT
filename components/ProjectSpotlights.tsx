@@ -33,7 +33,7 @@ export default function ProjectSpotlights({projects, saved, canSave, onOpen, onS
   function go(to: number) {
     carousel?.scrollTo(to, window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   }
-  return <section className="spotlights" aria-label={t("Project spotlight")} aria-roledescription="carousel">
+  return <section className="spotlights" aria-label={t("Project spotlight")} aria-roledescription={t("carousel")}>
     <div ref={viewport} className="spot-viewport"><div className="spot-track">
       {projects.map((project, at) => {
         const settings = spotlightFor(project);
@@ -41,7 +41,7 @@ export default function ProjectSpotlights({projects, saved, canSave, onOpen, onS
         const flock = project.id === 'lammbs' && settings.artwork === 'flock';
         const bookmarked = saved.includes(project.id);
         return <div key={project.id} className="spot-slide" role="group" aria-roledescription="slide"
-          aria-label={project.name + ', ' + (at + 1) + ' of ' + projects.length} inert={at !== index}>
+          aria-label={project.name + ', ' + t('Slide {current} of {total}').replace('{current}',String(at+1)).replace('{total}',String(projects.length))} inert={at !== index}>
           <article className={'hero-card spot-card' + (flock ? ' spot-flock' : '')}
             style={{'--spot-accent':settings.accent} as CSSProperties}>
             {image.startsWith('/') && <img className={'spot-background' + (settings.artwork === 'logo' || (settings.artwork === 'cover' && project.coverFit === 'contain') ? ' spot-contain' : '')}
@@ -55,7 +55,7 @@ export default function ProjectSpotlights({projects, saved, canSave, onOpen, onS
               <div className="spot-actions">
                 <a className="button button-lime hero-project-trigger" href={path(projectPath(project))} onClick={event => followPublicLink(event, () => onOpen(project))}>{settings.cta==='Explore '+project.name?t('Explore')+' '+project.name:t(settings.cta)} <ArrowUpRight size={17}/></a>
                 <button type="button" className={'button hero-save' + (bookmarked ? ' is-saved' : '')} disabled={!canSave} aria-pressed={bookmarked}
-                  aria-label={(bookmarked ? 'Remove ' : 'Save ') + project.name + (bookmarked ? ' from library' : ' to library')} onClick={() => onSave(project)}>
+                  aria-label={t(bookmarked ? 'Remove {project} from library' : 'Save {project} to library').replace('{project}',project.name)} onClick={() => onSave(project)}>
                   {bookmarked ? <Check size={17}/> : <Bookmark size={17}/>}
                 </button>
               </div>
@@ -68,7 +68,7 @@ export default function ProjectSpotlights({projects, saved, canSave, onOpen, onS
     {projects.length > 1 && <nav className="spot-navigation" aria-label={t("Spotlight navigation")}>
       <span aria-live="polite" aria-atomic="true">{t("Spotlight")} {index + 1} {t("of")} {projects.length}</span>
       <div className="spot-indicators">{projects.map((project, at) => <button key={project.id} type="button"
-        aria-label={'Show ' + project.name + ' spotlight'} aria-current={index === at ? 'true' : undefined} onClick={() => go(at)}><span /></button>)}</div>
+        aria-label={t('Show {project} spotlight').replace('{project}',project.name)} aria-current={index === at ? 'true' : undefined} onClick={() => go(at)}><span /></button>)}</div>
       <button type="button" className="spot-arrow" aria-label={t("Previous spotlight")} disabled={index === 0} onClick={() => go(index - 1)}><ChevronLeft size={18}/></button>
       <button type="button" className="spot-arrow" aria-label={t("Next spotlight")} disabled={index >= projects.length - 1} onClick={() => go(index + 1)}><ChevronRight size={18}/></button>
     </nav>}

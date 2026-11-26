@@ -124,3 +124,24 @@ test('directory cards use shared verified USD, preserve historic USD and never f
  assert.equal(api.directoryCardUsd(past,null,{...older,observedAt:now-3_600_001},now),null);
  assert.equal(api.directoryCardUsd({...past,observedAt:now-8*86_400_000},rate,null,now),null);
 });
+
+test('project brief uses the card conversion without rewriting the native floor timestamp or amount',()=>{
+ const point={wei:'12500000000000000',observedAt:now-60_000,expiresAt:now+60_000};
+ const last={centsPerEth:180000,observedAt:now-360_000,expiresAt:now-60_000};
+ const cardUsd=api.directoryCardUsd(point,null,last,now);
+ const value=api.projectProfileFloor({...point,stale:false,cardUsd},[],now);
+ assert.equal(value.point.wei,point.wei);
+ assert.equal(value.point.stale,false);
+ assert.equal(value.point.observedAt,point.observedAt);
+ assert.deepEqual(value.usd,{centsPerEth:180000,asOf:last.observedAt,stale:true});
+ assert.equal(api.projectProfileFloor({...point,stale:false},[],now).usd,null);
+});
+
+test('brief floor history is never represented as active and is omitted once too old',()=>{
+ const point={wei:'12500000000000000',observedAt:now-120*60_000,expiresAt:now-60*60_000,usdCentsPerEth:180000};
+ const history=api.projectProfileFloor(undefined,[point],now);
+ assert.equal(history.point.stale,true);
+ assert.deepEqual(history.usd,{centsPerEth:180000,asOf:point.observedAt,stale:true});
+ assert.equal(api.projectProfileFloor(undefined,[point],point.observedAt+api.lastKnownFloorAge),null);
+ assert.equal(api.projectProfileFloor(undefined,[],now),null);
+});
