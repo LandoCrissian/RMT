@@ -1,6 +1,7 @@
+import {publicMintDrops,type PublicMintDrop} from '../public-mint-finder';
 import {keccak_256} from '@noble/hashes/sha3';
 import {bytesToHex,hexToBytes} from '@noble/hashes/utils';
-import {addressWord,chainUnavailable,safeNumber,tag,vaultChain,wordValue,type VaultRpc} from './lammb-rpc';
+import {addressWord,chainUnavailable,parseBlock,publicMintChain,safeNumber,tag,vaultChain,wordValue,type VaultRpc} from './lammb-rpc';
 import {originalSuitedApeContract,publicWalletCheck,walletDrops,type HolderCheck,type WalletDrop} from '../lammb-mint-wallet';
 
 const seaDrop='0x00005ea00ac477b1030ce78506496e8c2de24bf5';
@@ -19,21 +20,43 @@ export async function verifyMintCollection(slug:WalletDrop,rpc:VaultRpc,at:strin
   'implementation' in pin?rpc('eth_getCode',[pin.implementation,at]):Promise.resolve(null)]);
  if(!codeMatches(collectionCode,pin.hash)||('implementationHash' in pin&&!codeMatches(implementation,pin.implementationHash)))throw chainUnavailable();
 }
-// Public read-only ABI calls. All contract targets are operator-reviewed pins,
-// including the immutable clone's implementation; unmatched code fails closed.
+const gothProxy='69ecd0fa59184c394e499ce458768ad2d68b7ae2ff15e74b7aa61b397c077908';
+const gothImplementation='0x56011d1f282ff2335af503be70dc392b2a281e5f';
+const gothImplementationHash='806f5fb948eb3666026cf167d26e374b4d51c375f150f9e1a0a27d30b3c9a557';
+const implementationSlot='0x360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505d382bbc';
+export async function verifyPublicMintCollection(slug:PublicMintDrop,rpc:VaultRpc,at:string){
+ if(slug!=='guns-of-the-hood')return verifyMintCollection(slug,rpc,at);
+ const target=publicMintDrops[slug].address;
+ const [runtime,slot,implementation]=await Promise.all([
+  rpc('eth_getCode',[target,at]),rpc('eth_getStorageAt',[target,implementationSlot,at]),
+  rpc('eth_getCode',[gothImplementation,at]),
+ ]);
+ if(slot!=='0x'+addressWord(gothImplementation)||!codeMatches(runtime,gothProxy)||!codeMatches(implementation,gothImplementationHash))throw chainUnavailable();
+}
+// Terms and caps are independent of OpenSea's API and resolved against one
+// Robinhood block. This does not check a private list or guarantee a transaction.
+export async function mintReadAt(slug:PublicMintDrop,wallet:string,rpc:VaultRpc,head:ReturnType<typeof parseBlock>){
+ const target=publicMintDrops[slug].address,at=tag(head.number);
+ const [venueCode,terms,stats]=await Promise.all([
+  rpc('eth_getCode',[seaDrop,at]),
+  rpc('eth_call',[{to:seaDrop,data:'0xbc6a629c'+addressWord(target),gas:'0x493e0'},at]),
+  rpc('eth_call',[{to:target,data:'0x840e15d4'+addressWord(wallet),gas:'0x493e0'},at]),
+  verifyPublicMintCollection(slug,rpc,at),
+ ]);
+ if(!codeMatches(venueCode,seaHash))throw chainUnavailable();
+ const verified=publicWalletCheck(terms,stats,head.number,head.timestamp);
+ if(!verified)throw chainUnavailable();
+ return {...verified,blockHash:head.hash};
+}
 export async function walletMintRead(slug:WalletDrop,wallet:string,chain=vaultChain){
- const target=walletDrops[slug].address;
+ return chain((rpc,head)=>mintReadAt(slug,wallet,rpc,head));
+}
+export async function publicMintWalletRead(slug:PublicMintDrop,wallet:string,chain=publicMintChain){
  return chain(async(rpc,head)=>{
-  const at=tag(head.number);
-  const [venueCode,terms,stats]=await Promise.all([
-   rpc('eth_getCode',[seaDrop,at]),
-   rpc('eth_call',[{to:seaDrop,data:'0xbc6a629c'+addressWord(target),gas:'0x493e0'},at]),
-   rpc('eth_call',[{to:target,data:'0x840e15d4'+addressWord(wallet),gas:'0x493e0'},at]),verifyMintCollection(slug,rpc,at),
-  ]);
-  if(!codeMatches(venueCode,seaHash))throw chainUnavailable();
-  const verified=publicWalletCheck(terms,stats,head.number,head.timestamp);
-  if(!verified)throw chainUnavailable();
-  return {...verified,blockHash:head.hash};
+  const result=await mintReadAt(slug,wallet,rpc,head);
+  const rechecked=parseBlock(await rpc('eth_getBlockByNumber',[tag(head.number),false]));
+  if(rechecked.number!==head.number||rechecked.hash!==head.hash)throw chainUnavailable();
+  return result;
  });
 }
 

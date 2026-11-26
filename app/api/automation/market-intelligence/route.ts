@@ -4,6 +4,7 @@ import {refreshDirectoryFloors} from '@/lib/server/directory-floors';
 import {requireMarketCollector} from '@/lib/server/collector-identity';
 import {chainProviders,refreshChainShadow} from '@/lib/server/chain-market';
 import {refreshMintChainPreview} from '@/lib/server/mint-radar-chain-preview';
+import {refreshPublicMintIntake} from '@/lib/server/public-mint-intake';
 import {advanceDiscovery} from '@/lib/server/nft-discovery';
 import {refreshMarket} from '@/lib/server/market-intelligence';
 import {operationSample,observeOperationsDomains,recordOperation} from '@/lib/server/operations';
@@ -18,9 +19,16 @@ export function POST(request:Request){return handle(async()=>{
     if(env.RMT_NFT_DISCOVERY_PROVISIONAL!=='1')return json({status:'disabled'});
     return json(env.BUCKET?await refreshMintChainPreview(env.BUCKET,at):{status:'not-configured'});
   }
+  if(operation==='nft-discovery-intake'){
+    if(env.RMT_NFT_DISCOVERY_SHADOW!=='1'||!env.BUCKET)return json({status:'disabled'});
+    const candidates=await refreshPublicMintIntake(env.BUCKET,at);
+    return json({status:'private-review',candidates:candidates.slice(0,30)});
+  }
   if(operation==='nft-discovery-shadow'){
     if(env.RMT_NFT_DISCOVERY_SHADOW!=='1')return json({status:'disabled'});
-    return json(await advanceDiscovery(env.BUCKET,undefined,at,env.RMT_NFT_DISCOVERY_BACKFILL_FROM));
+    const result=await advanceDiscovery(env.BUCKET,undefined,at,env.RMT_NFT_DISCOVERY_BACKFILL_FROM);
+    if(env.BUCKET&&(result.status==='observed'||result.status==='recent'))waitUntil(refreshPublicMintIntake(env.BUCKET,at).catch(()=>null));
+    return json(result);
   }
   const kind:OperationKind=operation==='chain-shadow'?'chain':operation==='directory-floors'?'floors':'sales';
   const record=(result:unknown)=>recordOperation(env.BUCKET,kind,operationSample(kind,result,at,run))

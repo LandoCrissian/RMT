@@ -24,7 +24,7 @@ export function safeNumber(v:bigint) {
 
 class ProviderError extends Error {}
 
-async function boundedJson(response:Response) {
+async function boundedJson(response:Response,maxBytes=262_144) {
   if(!response.ok||!response.body)throw new ProviderError('http-'+response.status);
   const reader=response.body.getReader(),chunks:Uint8Array[]=[];let total=0;
   try{
@@ -32,7 +32,7 @@ async function boundedJson(response:Response) {
       const {value,done}=await reader.read();
       if(done)break;
       total+=value.byteLength;
-      if(total>262_144||chunks.length>1024){await reader.cancel();throw chainUnavailable();}
+      if(total>maxBytes||chunks.length>1024){await reader.cancel();throw chainUnavailable();}
       chunks.push(value);
     }
     const bytes=new Uint8Array(total);let offset=0;
@@ -63,6 +63,45 @@ export function rpcFor(url:string,signal:AbortSignal) {
     }
   };
 }
+// Batch only server-created, concurrent public mint reads. Every logical call
+// must have an exact response ID and a bounded amount of returned data.
+export function publicMintBatchRpc(url:string,signal:AbortSignal,read:typeof fetch=fetch){
+ type Entry={id:number;method:string;params:unknown[];allowRevert:boolean;resolve:(x:unknown)=>void;reject:(e:unknown)=>void};
+ let next=0, pending:Entry[]=[];
+ async function flush(){
+  const batch=pending;
+  pending=[];
+  try{
+   const response=await read(url,{method:'POST',headers:{'content-type':'application/json'},redirect:'manual',signal,
+    body:JSON.stringify(batch.map(({id,method,params})=>({jsonrpc:'2.0',id,method,params})))});
+   const data=await boundedJson(response,524_288);
+   const expected=new Set(batch.map(x=>x.id));
+   if(!Array.isArray(data)||data.length!==expected.size)throw new ProviderError('batch-length');
+   const indexed=new Map<number,{result?:unknown;error?:{message?:string}}>();
+   for(const item of data){
+    if(!item||item.jsonrpc!=='2.0'||!expected.has(item.id)||indexed.has(item.id))throw new ProviderError('batch-identity');
+    indexed.set(item.id,item);
+   }
+   for(const entry of batch){
+    const item=indexed.get(entry.id)!;
+    if(item.error){
+     if(entry.allowRevert&&/execution reverted/i.test(String(item.error.message)))entry.resolve(null);
+     else entry.reject(new ProviderError(entry.method+'-batch-error'));
+    }else if(Object.hasOwn(item,'result'))entry.resolve(item.result);
+    else entry.reject(new ProviderError(entry.method+'-batch-result'));
+   }
+  }catch(e){
+   for(const item of batch)item.reject(e);
+  }
+ }
+ return (method:string,params:unknown[],allowRevert=false):Promise<unknown>=>{
+  if(++next>24)return Promise.reject(chainUnavailable());
+  return new Promise((resolve,reject)=>{
+   pending.push({id:next,method,params,allowRevert,resolve,reject});
+   if(pending.length===1)queueMicrotask(()=>void flush());
+  });
+ };
+}
 export type VaultRpc=ReturnType<typeof rpcFor>;
 export function parseBlock(value:unknown) {
   const v=value as {number?:unknown;timestamp?:unknown;hash?:unknown}|null;
@@ -70,13 +109,17 @@ export function parseBlock(value:unknown) {
   return {number:safeNumber(quantity(v.number)),timestamp:safeNumber(quantity(v.timestamp)),hash:v.hash.toLowerCase()};
 }
 let lastReported=0;
-export async function vaultChain<T>(run:(rpc:VaultRpc,head:ReturnType<typeof parseBlock>)=>Promise<T>,history=false):Promise<T> {
+type RpcBudget={providerTimeout:number;totalTimeout:number;providers:readonly string[];batch?:boolean};
+export async function vaultChain<T>(run:(rpc:VaultRpc,head:ReturnType<typeof parseBlock>)=>Promise<T>,history=false,budget?:RpcBudget):Promise<T> {
   // Each provider must establish chain identity and a fresh head before any evidence is accepted.
   const archive='https://robinhood.rpc.pinax.network', publicNode='https://robinhood-rpc.publicnode.com';
-  const providers=history?[archive,publicNode,ROBINHOOD_RPC]:[ROBINHOOD_RPC,publicNode,archive];
+  const providers=budget?.providers??(history?[archive,publicNode,ROBINHOOD_RPC]:[ROBINHOOD_RPC,publicNode,archive]);
+ const deadline=budget?Date.now()+budget.totalTimeout:Infinity;
   const diagnostics:string[]=[];
   for(const url of providers){
-    const rpc=rpcFor(url,AbortSignal.timeout(history?10_000:6_000));
+    const timeLeft=Math.min(budget?.providerTimeout??(history?10_000:6_000),deadline-Date.now());
+  if(timeLeft<1)break;
+  const rpc=(budget?.batch?publicMintBatchRpc:rpcFor)(url,AbortSignal.timeout(timeLeft));
     try{
       const [id,latest]=await Promise.all([rpc('eth_chainId',[]),rpc('eth_getBlockByNumber',['latest',false])]);
       const head=parseBlock(latest),age=Date.now()/1000-head.timestamp;
@@ -90,6 +133,11 @@ export async function vaultChain<T>(run:(rpc:VaultRpc,head:ReturnType<typeof par
   }
   if(Date.now()-lastReported>30_000){lastReported=Date.now();console.warn('LAMMB chain checks unavailable',diagnostics.join(' | '));}
   throw chainUnavailable();
+}
+// Public mint checks use a pinned head, reads and a final hash recheck. Keep
+// time for all three RPC round trips without changing membership/paper budgets.
+export function publicMintChain<T>(run:(rpc:VaultRpc,head:ReturnType<typeof parseBlock>)=>Promise<T>){
+ return vaultChain(run,false,{providerTimeout:16_000,totalTimeout:24_000,batch:true,providers:[ROBINHOOD_RPC,'https://robinhood.rpc.pinax.network']});
 }
 export async function genesisBalance(rpc:VaultRpc,address:string,blockTag:string){
   const balance=wordValue(await rpc('eth_call',[{to:GENESIS_CONTRACT,data:'0x70a08231'+addressWord(address)},blockTag]));
