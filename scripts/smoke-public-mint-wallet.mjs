@@ -87,8 +87,7 @@ try{
   assert.equal((markup.match(/<strong>Screened Replay<\/strong>/g)??[]).length,1,route);
   assert.ok(!markup.includes('<strong>Hidden Sample</strong>'),route);
   assert.ok(!markup.includes('opensea.io/collection/screened-replay'),route);
-  assert.ok(markup.includes(route.startsWith('/es/')?'Fuentes de la colección':'Collection evidence')||
-    markup.includes(route.startsWith('/es/')?'Contrato detectado':'Contract found'),route);
+  assert.ok(markup.includes(route.startsWith('/es/')?'Contrato de la colección comprobado en cadena':'Collection contract checked on-chain'),route);
   if(open <= timestamp && close - timestamp > 86400 && collectionRemaining > 0){
    assert.ok(markup.includes(route.startsWith('/es/') ? 'Abiertas al consultar' : 'Open at last check'),route);
    assert.doesNotMatch(markup, /<strong>\d+ d \d+ h<\/strong>/);
