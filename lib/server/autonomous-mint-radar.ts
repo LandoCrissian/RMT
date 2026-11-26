@@ -22,7 +22,7 @@ type Candidate = Awaited<ReturnType<typeof refreshPublicMintIntake>>[number];
 type Published = {drop: Drop; projectId: string};
 type Benchmark = {from: number; through: number; reference: number; matched: number; extra: number};
 export type RadarContractReceipt={contract:string;slug:string;at:number};
-type Snapshot = {at: number; rows: Published[]; benchmark: Benchmark | null; enrichmentCursor?: string;contractReceipts?:RadarContractReceipt[]};
+type Snapshot = {at: number; rows: Published[]; benchmark: Benchmark | null; enrichmentCursor?: string;contractReceipts?:RadarContractReceipt[];dropMetrics?:Drop[]};
 type EnrichmentFailure = 'cooldown'|'missing-credential'|'rate-limited'|'marketplace-http'|'invalid-contract'|'slug-conflict'|'invalid-drop'|'upstream-error';
 type Enrichment = {status:EnrichmentFailure; retryAt?:number; code?:number}|{status:'read';drop:Drop};
 
@@ -217,7 +217,8 @@ export async function publishAutonomousMintRadar(bucket: R2Bucket, db: D1Databas
  // can produce a receipt. Snapshot row slugs alone are never identity receipts.
  const cachedReceipts=(previous?.contractReceipts??[]).filter(r=>r.at<=now&&r.at>now-freshness&&r.contract!==enriched?.contract);
  const contractReceipts=(enriched?[{contract:enriched.contract,slug:enriched.slug,at:now},...cachedReceipts]:cachedReceipts).slice(0,24);
- const saved = await bucket.put(snapshotKey,JSON.stringify({at:now,rows,benchmark,enrichmentCursor,contractReceipts}),
+ const dropMetrics=[...(enriched?[enriched]:[]),...(previous?.dropMetrics??[]).filter(d=>d.at<=now&&d.at>now-2*24*freshness&&d.contract!==enriched?.contract)].slice(0,40);
+ const saved = await bucket.put(snapshotKey,JSON.stringify({at:now,rows,benchmark,enrichmentCursor,contractReceipts,dropMetrics}),
   {onlyIf:prior?{etagMatches:prior.etag}:{etagDoesNotMatch:'*'}});
  if(saved)await recordRadarLifecycle(bucket,rows,now,[...(enriched?[enriched]:[]),...radar.frames.flatMap(frame=>frame.drops)]).catch(()=>false);
  return {status:saved?'observed':'concurrent', candidates:candidates.length, screened:checked.filter(x=>x!==undefined).length, identityVerified:drops.length, rejected:checked.filter(x=>x===null).length, unavailable:checked.filter(x=>x===undefined).length, schedulesVerified:drops.filter(x=>x.discoveryBlock).length, duplicateNames:drops.length-unambiguous.length, listed:rows.length, awaitingMarketplace:queued.length, enrichment:outcome, benchmark};

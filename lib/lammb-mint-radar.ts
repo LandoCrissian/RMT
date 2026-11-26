@@ -9,7 +9,7 @@ const text=(v:unknown,n:number)=>typeof v==='string'?v.replace(/[\u0000-\u001F\u
 const time=(v:unknown)=>typeof v==='string'&&/^20\d{2}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)$/.test(v)?Date.parse(v):NaN;
 export type Phase={id:string;label:string;kind:'public'|'gtd'|'fcfs'|'allowlist'|'unknown';start:number;end:number;wei:string|null;currency:string|null;limit:number|null;cap:number|null};
 export type MintActivityEvidence={count:number;from:number;through:number};
-export type Drop={mintActivity?:MintActivityEvidence;chainIdentityBlock?:number;marketplaceSlug?:string;publishedProjectId?:string;discoveryBlock?:number;slug:string;name:string;contract:string;remaining:number|null;minted:number|null;at:number;active:string|null;phases:Phase[]};
+export type Drop={scheduleFeeBps?:number;mintActivity?:MintActivityEvidence;chainIdentityBlock?:number;marketplaceSlug?:string;publishedProjectId?:string;discoveryBlock?:number;slug:string;name:string;contract:string;remaining:number|null;minted:number|null;at:number;active:string|null;phases:Phase[]};
 export type RadarFrame={at:number;drops:Drop[]};
 export type RadarDiscovery={slug:string;name:string;contract:string;at:number};
 export type Radar={discovered?:RadarDiscovery[];frames:RadarFrame[];attempt:number;completeAt:number;retryAt:number;status:string;detailOk:number;feedOk:number;limit:number|null;quota:number|null};

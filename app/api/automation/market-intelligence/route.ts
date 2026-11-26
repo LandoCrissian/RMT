@@ -1,4 +1,4 @@
-import {advanceRadarEnrichment,readRadarEnrichmentHealth} from '@/lib/server/radar-intelligence';
+import {advanceRadarEnrichment,readRadarEnrichmentHealth,tickRadarExplorer} from '@/lib/server/radar-intelligence';
 import {waitUntil} from 'cloudflare:workers';
 import {publishAutonomousMintRadar} from '@/lib/server/autonomous-mint-radar';
 import {refreshMintRadar,readMintRadar} from '@/lib/server/lammb-mint-radar';
@@ -35,8 +35,9 @@ export function POST(request:Request){return handle(async()=>{
   }
   if(operation==='nft-radar-enrichment'){
     if(!env.BUCKET||!env.DB||env.RMT_NFT_DISCOVERY_PUBLIC!=='1'||env.RMT_NFT_DISCOVERY_SHADOW!=='1')return json({status:'disabled'});
-    const status=await advanceRadarEnrichment(env.BUCKET,env.DB,at,env.RMT_OPENSEA_READ_TOKEN,env.RMT_OPENSEA_ROTATION_KEY);
-    return json({status,queue:await readRadarEnrichmentHealth(env.BUCKET,at)});
+    const [status,explorer]=await Promise.all([advanceRadarEnrichment(env.BUCKET,env.DB,at,env.RMT_OPENSEA_READ_TOKEN,env.RMT_OPENSEA_ROTATION_KEY),
+      tickRadarExplorer(env.BUCKET,env.DB,at).catch(()=>null)]);
+    return json({status,explorer,queue:await readRadarEnrichmentHealth(env.BUCKET,at)});
   }
   if(operation==='nft-discovery-provisional'){
     if(env.RMT_NFT_DISCOVERY_PROVISIONAL!=='1')return json({status:'disabled'});

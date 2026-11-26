@@ -5,7 +5,25 @@ const key='intelligence/radar-lifecycle-v5.json';
 const blockLink=(block:number)=>'https://robinhoodchain.blockscout.com/block/'+block;
 const validBlock=(block:unknown):block is number=>Number.isSafeInteger(block)&&Number(block)>0;
 type PublicRow={drop:Drop;projectId:string};
-type State={all:RadarIntelEvent[]};
+type Config={block:number;contract:string;price:string;time:string;cap:number;fee?:number};
+type State={all:RadarIntelEvent[];config?:Record<string,Config>};
+export function configurationChanges(before:Config,after:Config){
+ return (['price','time','cap','fee'] as const).filter(key=>before[key]!==undefined&&after[key]!==undefined&&before[key]!==after[key]);
+}
+export function observedConfiguration(rows:PublicRow[],previous:Record<string,Config>,at:number){
+ const configs={...previous},events:RadarIntelEvent[]=[];
+ for(const {drop,projectId} of rows){
+  const p=drop.phases.find(p=>p.kind==='public'), block=drop.discoveryBlock;
+  if(!p||!validBlock(block)||!validBlock(drop.chainIdentityBlock)||p.wei===null||p.limit===null)continue;
+  const key=projectId+':'+drop.contract;
+  const before=configs[key],next={block,contract:drop.contract,price:p.wei+'/'+p.currency,time:p.start+'/'+p.end,cap:p.limit,fee:drop.scheduleFeeBps};
+  if(before&&block<=before.block)continue;
+  configs[key]=next;
+  const changes=before?configurationChanges(before,next):[];
+  if(changes.length)events.push({id:key+':config:'+block,projectId,name:drop.name,at,kind:'configuration',href:blockLink(block),previousHref:blockLink(before.block),changes});
+ }
+ return {config:Object.fromEntries(Object.entries(configs).sort((a,b)=>b[1].block-a[1].block).slice(0,350)),events};
+}
 
 export function observedLifecycle(rows:PublicRow[],at:number,market:Drop[]=[]){
  const items:RadarIntelEvent[]=[];
@@ -43,9 +61,10 @@ export async function recordRadarLifecycle(bucket:R2Bucket,rows:PublicRow[],at:n
  for(let tries=0;tries<3;tries++){
   const prior=await bucket.get(key);
   const old=await prior?.json<State>();
-  const all=mergeLifecycle(old?.all??[],events);
-  if(old&&all.length===old.all.length&&all.every((e,i)=>e.id===old.all[i].id))return true;
-  if(await bucket.put(key,JSON.stringify({all}),{onlyIf:prior?{etagMatches:prior.etag}:{etagDoesNotMatch:'*'}}))return true;
+  const changes=observedConfiguration(rows,old?.config??{},at);
+  const all=mergeLifecycle(old?.all??[],[...events,...changes.events]);
+  if(old&&all.length===old.all.length&&all.every((e,i)=>e.id===old.all[i].id)&&JSON.stringify(changes.config)===JSON.stringify(old.config??{}))return true;
+  if(await bucket.put(key,JSON.stringify({all,config:changes.config}),{onlyIf:prior?{etagMatches:prior.etag}:{etagDoesNotMatch:'*'}}))return true;
  }
  return false;
 }

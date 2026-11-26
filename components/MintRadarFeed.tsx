@@ -101,6 +101,7 @@ export function MintRadarFeed({rows:marketRows,initial,es,incomplete,profiles={}
    setFollowList(old=>old?.account===account?{account,ids:data.following?[...new Set([...old.ids,projectId])]:old.ids.filter(id=>id!==projectId)}:old);
   }catch{setFollowError(true);}finally{setFollowBusy(false);}
  }
+ const monitoring=new Map((intel?.monitoring??[]).map(item=>[item.projectId,item.metrics]));
  const evidence=new Map((intel?.data??[]).map(item=>[radarAddress(item.projectId),item]));
  const library=useProjectLibrary(session,sessionState,()=>setSessionRev(n=>n+1));
  const filters={all:t('All','Todas'),free:t('Free','Gratis'),public:t('Public','Públicas'),gtd:'GTD',allowlist:'WL',fcfs:'FCFS',upcoming:t('Upcoming','Próximas'),wallet:t('Wallet matches','Con cupo'),holders:t('Holder phases','Fases para titulares'),lammb:t('LAMMB holders','Titulares LAMMB')};
@@ -233,7 +234,8 @@ export function MintRadarFeed({rows:marketRows,initial,es,incomplete,profiles={}
     const saved=savedMints.includes(saveKey(x));
     const enrichment=x.contract?evidence.get(x.contract):undefined;
     const artwork=x.artwork??enrichment?.image;
-    const hasEvidencePanel=Boolean(x.chainIdentityBlock||enrichment);
+    const metrics=monitoring.get(x.profile?.id??x.id);
+    const hasEvidencePanel=Boolean(x.chainIdentityBlock||enrichment||metrics);
     const venue=x.market;
     return <article key={x.id} data-radar-group={group} className={'radar-row md-card'+(match?' radar-match':'')}>
      <div className="radar-row-top"><button id={'mint-row-'+x.id} type="button" aria-expanded={open===x.id} aria-controls={'mint-detail-'+x.id} className="radar-open" onClick={()=>setOpen(open===x.id?null:x.id)}>
@@ -249,7 +251,7 @@ export function MintRadarFeed({rows:marketRows,initial,es,incomplete,profiles={}
      </dl>}
      <div hidden={open!==x.id} id={'mint-detail-'+x.id} className="radar-details">
       {x.profile?.claimed&&<p>{t('Creator claim verified by RMT. This is not an endorsement.','RMT verificó la titularidad del proyecto. Esto no implica un respaldo.')}</p>}
-      {open===x.id&&hasEvidencePanel&&<RadarCollectionEvidence row={x} evidence={enrichment} es={es}/>}
+      {open===x.id&&hasEvidencePanel&&<RadarCollectionEvidence row={x} evidence={enrichment} metrics={metrics} es={es}/>}
       {!hasEvidencePanel&&x.profile?.officialXProfile&&<p><a href={x.profile.officialXProfile} rel="noreferrer">{t('Project’s reviewed X profile','Perfil de X revisado del proyecto')}</a></p>}
       {open===x.id&&<RadarProjectTimeline es={es} events={(intel?.timeline??[]).filter(e=>e.projectId===(x.profile?.id??x.id))}/>}
       {x.conflict&&<p>{t('The creator gave conflicting times. Confirm timing at the source.','El creador publicó horarios distintos. Confirma el horario en la fuente.')}</p>}

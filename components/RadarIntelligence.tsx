@@ -2,9 +2,9 @@
 
 import {useEffect,useState} from 'react';
 import {Activity,ArrowUpRight,ChevronDown} from 'lucide-react';
-import type {RadarEvidence,RadarIntelEvent} from '../lib/radar-intelligence';
+import type {RadarEvidence,RadarIntelEvent,RadarMetrics} from '../lib/radar-intelligence';
 
-type Intelligence={data:RadarEvidence[];events:RadarIntelEvent[];timeline?:RadarIntelEvent[];collector?:{at:number;state:'observed'|'waiting'|'delayed'};marketplaceCoverage?:'pending'|'partial'};
+type Intelligence={data:RadarEvidence[];events:RadarIntelEvent[];timeline?:RadarIntelEvent[];monitoring?:{projectId:string;metrics:RadarMetrics}[];collector?:{at:number;state:'observed'|'waiting'|'delayed'};marketplaceCoverage?:'pending'|'partial'};
 export function useRadarIntelligence(){
  const [intel,setIntel]=useState<Intelligence|null>(null),[error,setError]=useState(false);
  useEffect(()=>{
@@ -80,7 +80,7 @@ export function RadarIntelligence({intel,error,es,scope}:{intel:Intelligence|nul
 
 export function lifecycleLabels(es:boolean){
  const t=(en:string,sp:string)=>es?sp:en;
- return {discovered:t('Added to Radar after contract screening','Añadido al radar tras comprobar el contrato'),
+ return {configuration:t('Verified public mint terms changed','Cambió la configuración pública verificada'),discovered:t('Added to Radar after contract screening','Añadido al radar tras comprobar el contrato'),
   schedule:t('Public schedule verified on-chain','Horario público verificado en cadena'),
   'mint-open':t('Public mint observed open','Acuñación pública observada abierta'),
   'mint-exhausted':t('Collection reported sold out at check','Colección indicada como agotada al consultar'),
@@ -98,7 +98,7 @@ export function RadarProjectTimeline({events,es}:{events:RadarIntelEvent[];es:bo
   <small>{t('Evidence recorded in UTC. Activity is not a launch or eligibility guarantee.','Evidencia registrada en UTC. La actividad no garantiza el lanzamiento ni la elegibilidad.')}</small>
   <ol>{events.map(e=>{
    const external=e.href.startsWith('https://');
-   return <li key={e.id}><a href={external?e.href:(es?'/es':'')+e.href} {...(external?{rel:'noreferrer'}:{})}>{e.title??labels[e.kind]} <ArrowUpRight size={13} aria-hidden="true"/></a><time dateTime={new Date(e.at).toISOString()}>{date.format(e.at)}</time></li>;
+   return <li key={e.id}><a href={external?e.href:(es?'/es':'')+e.href} {...(external?{rel:'noreferrer'}:{})}>{e.title??labels[e.kind]} <ArrowUpRight size={13} aria-hidden="true"/></a>{e.previousHref&&<a href={e.previousHref} rel="noreferrer">{t('Previous evidence','Evidencia anterior')}</a>}<time dateTime={new Date(e.at).toISOString()}>{date.format(e.at)}</time>{e.changes?.length&&<small>{e.changes.map(v=>({price:t('Price','Precio'),time:t('Schedule','Horario'),cap:t('Wallet cap','Límite por billetera'),fee:t('Fee','Comisión')})[v]).join(' · ')}</small>}</li>;
   })}</ol>
  </section>;
 }

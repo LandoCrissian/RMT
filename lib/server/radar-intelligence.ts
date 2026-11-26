@@ -1,7 +1,10 @@
+import {acceptanceCases,advanceRadarExplorer,readExplorerState} from './radar-explorer';
+import {readMintRadar} from './lammb-mint-radar';
+import {parseRadarDrop,type Drop} from '../lammb-mint-radar';
 import type {RadarContractReceipt} from './autonomous-mint-radar';
 import {publicProjectSql} from './control-visibility';
 import {readRadarLifecycle} from './radar-lifecycle';
-import {collectionEvidence,contractCollection,radarAddress,radarEvidenceEvents,type RadarEvidence,type RadarIntelEvent} from '../radar-intelligence';
+import {collectionEvidence,contractCollection,radarAddress,radarEvidenceEvents,radarMarketStats,type RadarMetrics,type RadarField,type RadarEvidence,type RadarIntelEvent} from '../radar-intelligence';
 import {communitySlug} from '../project-permalinks';
 import {publicUpdateContentGuard,publicUpdateOwnershipGuard,publicUpdateProjectGuard} from './project-updates';
 import {publishedRadarCalendar} from './calendar';
@@ -10,9 +13,9 @@ import {openSeaCooldown,openSeaRetryAfter,holdOpenSea} from './opensea-cooldown'
 import {boundedBody} from './bounded-market-body';
 
 const key='intelligence/radar-enrichment-v4.json', minute=60_000, hour=60*minute, day=24*hour;
-type Job={id:string;due:number;misses:number;identity?:{slug:string;at:number}};
+type Job={id:string;due:number;misses:number;v6?:{at:number;outcome:Outcome};identity?:{slug:string;at:number}};
 type Outcome='idle'|'not-found'|'missing-credential'|'credential-rejected'|'budget-low'|'cooldown'|'upstream-unavailable'|'identity-mismatch'|'verified';
-type State={version:1;next:number;jobs:Job[];data:RadarEvidence[];events:RadarIntelEvent[];last?:{at:number;outcome:Outcome;step?:'contract'|'collection';http?:number}};
+type State={version:1;next:number;jobs:Job[];data:RadarEvidence[];dropMetrics?:Drop[];events:RadarIntelEvent[];last?:{at:number;outcome:Outcome;step?:'contract'|'collection'|'stats';http?:number;failure?:string}};
 type ProjectRow={id:string;name:string;created:number;website:string|null;x:string|null};
 const fresh=():State=>({version:1,next:0,jobs:[],data:[],events:[]});
 export function mergeIntelligenceEvents(events:RadarIntelEvent[]){
@@ -31,9 +34,9 @@ async function exactProjects(db:D1Database) {
   ORDER BY p.created_at DESC,p.project_id LIMIT 120`).all<ProjectRow>()).results.filter(p=>radarAddress(p.id)&&typeof p.name==='string');
 }
 async function request(path:string,token:string,bucket:R2Bucket,now:number,fetcher:typeof fetch){
- const res=await fetcher('https://api.opensea.io/api/v2/'+path,{headers:{'x-api-key':token,accept:'application/json'},redirect:'error',signal:AbortSignal.timeout(3500)});
+ const res=await fetcher('https://api.opensea.io/api/v2/'+path,{headers:{'x-api-key':token,accept:'application/json'},redirect:'manual',signal:AbortSignal.timeout(path.startsWith('collections/')?7500:3500)});
  if(res.status===429){await holdOpenSea(bucket,openSeaRetryAfter(res.headers,now));await res.body?.cancel();return {blocked:true,http:429};}
- if(!res.ok){await res.body?.cancel();return {auth:res.status===401||res.status===403,unavailable:res.status>=500,http:res.status};}
+ if(!res.ok){await res.body?.cancel();return {auth:res.status===401||res.status===403,unavailable:res.status>=500||res.status>=300&&res.status<400,http:res.status};}
  const quota=res.headers.get('x-ratelimit-remaining')?.trim()??'';
  return {body:JSON.parse(await boundedBody(res,300_000)) as unknown,lowQuota:/^\d{1,8}$/.test(quota)&&Number(quota)<10};
 }
@@ -53,16 +56,50 @@ export async function advanceRadarEnrichment(bucket:R2Bucket,db:D1Database,now:n
  const hints=new Set((market?.rows??[]).filter(r=>r.drop.marketplaceSlug).map(r=>r.projectId));
  const receipts=new Map((market?.contractReceipts??[]).filter(r=>/^0x[0-9a-f]{40}$/.test(r.contract)&&/^[a-z0-9][a-z0-9-]{0,79}$/.test(r.slug)&&r.at<=now&&r.at>now-hour).map(r=>['chain-4663-'+r.contract.slice(2),r]));
  const verified=new Set(state.data.map(d=>d.projectId));
- const priority=(j:Job)=>j.due-(j.due<=now&&!verified.has(j.id)?receipts.has(j.id)?2*hour:hints.has(j.id)&&j.misses===0?hour:0:0);
+ const priority=(j:Job)=>j.due-(j.due<=now?(!j.v6&&Object.hasOwn(acceptanceCases,j.id)&&!verified.has(j.id)?4*hour:0)+(!verified.has(j.id)?receipts.has(j.id)?2*hour:hints.has(j.id)&&j.misses===0?hour:0:0):0);
  state.jobs.sort((a,b)=>Number(a.due>now)-Number(b.due>now)||priority(a)-priority(b)||(byId.get(b.id)!.created-byId.get(a.id)!.created)||a.id.localeCompare(b.id));
  const job=state.jobs.find(j=>j.due<=now);
+ const initialCases=state.jobs.filter(j=>Object.hasOwn(acceptanceCases,j.id)&&!j.v6&&j.due<=now);
+
  // Reserve the shared time slot even if a request times out. Other collectors
  // get the same cooldown signal, and concurrent ticks cannot double spend.
  state.next=now+10*minute;
  if(!job)state.last={at:now,outcome:'idle'};
  const claim=await bucket.put(key,JSON.stringify(state),{onlyIf:prior?{etagMatches:prior.etag}:{etagDoesNotMatch:'*'}});
  if(!claim||!job)return claim?'idle':'concurrent';
- let outcome:Outcome='not-found', lowQuota=false, step:'contract'|'collection'='contract', http:number|undefined;
+ if(initialCases.length===2){
+  const token=await readOpenSeaCredential(bucket,bootstrap,rotation,now);
+  if(!token){state.next=now+hour;state.last={at:now,outcome:'missing-credential'};}
+  else for(const candidate of initialCases){
+   const project=byId.get(candidate.id)!,slug=acceptanceCases[candidate.id];
+   let result:Outcome='not-found',http:number|undefined,failure:string|undefined;
+   try{
+    const read=await request('collections/'+slug,token,bucket,now,fetcher);
+    http=read.http;
+    const found=collectionEvidence(read.body,candidate.id,slug,{website:project.website??undefined,x:project.x??undefined},now);
+    if(found){
+     const old=state.data.find(d=>d.projectId===candidate.id);
+     state.events=mergeIntelligenceEvents([...state.events,...radarEvidenceEvents(old,found,project.name)]).slice(0,120);
+     state.data=[...state.data.filter(d=>d.projectId!==candidate.id),found];
+     result='verified';
+    }else if(read.blocked)result='cooldown';
+    else if(read.auth)result='credential-rejected';
+    else if(read.unavailable)result='upstream-unavailable';
+    else if(read.body)result='identity-mismatch';
+    if(read.lowQuota)state.next=now+hour;
+   }catch(error){result='upstream-unavailable';failure=error instanceof Error&&['TimeoutError','AbortError'].includes(error.name)?'timeout':'transport-or-body';}
+   candidate.v6={at:now,outcome:result};
+   candidate.due=now+(result==='verified'?30:15)*minute;
+   state.last={at:now,outcome:result,step:'collection',...(http?{http}:{}),...(failure?{failure}:{})};
+   if(result==='cooldown'){state.next=Math.max(state.next,await openSeaCooldown(bucket,now)??0);break;}
+   if(result==='credential-rejected'){state.next=now+hour;break;}
+   if(state.next>now+10*minute)break;
+  }
+  const saved=await bucket.put(key,JSON.stringify(state),{onlyIf:{etagMatches:claim.etag}});
+  return saved?state.last?.outcome??'idle':'concurrent';
+ }
+
+ let outcome:Outcome='not-found', lowQuota=false, step:'contract'|'collection'|'stats'='contract', http:number|undefined, failure:string|undefined, statsRead=false;
  try {
   const token=await readOpenSeaCredential(bucket,bootstrap,rotation,now);
   if(!token){
@@ -73,8 +110,24 @@ export async function advanceRadarEnrichment(bucket:R2Bucket,db:D1Database,now:n
   const project=byId.get(job.id)!,address=radarAddress(job.id)!;
   const cached=receipts.get(job.id);
   const own=job.identity&&job.identity.at<=now&&job.identity.at>now-hour?job.identity:null;
-  let collection=cached&&(!own||cached.at>own.at)?cached.slug:own?.slug??null;
-  if(!collection){
+  const previous=state.data.find(d=>d.projectId===job.id);
+  const explicit=acceptanceCases[job.id];
+  // A candidate slug is only a lookup hint. The collection endpoint must
+  // independently return the exact expected contract and chain.
+  let collection:string|null=cached&&(!own||cached.at>own.at)?cached.slug:own?.slug??explicit??null;
+  if(previous&&previous.checkedAt<=now&&now-previous.checkedAt<hour*6&&(!previous.statsAt||now-previous.statsAt>=hour)){
+   step='stats';
+   const stats=await request('collections/'+previous.slug+'/stats',token,bucket,now,fetcher);
+   http=stats.http;lowQuota=!!stats.lowQuota;
+   if(stats.blocked||stats.auth)outcome=stats.blocked?'cooldown':'credential-rejected';
+   else if(stats.unavailable)outcome='upstream-unavailable';
+   else if(stats.body){
+    previous.metrics=radarMarketStats(stats.body,previous.slug,now);
+    previous.statsAt=now;outcome='verified';
+   }
+   statsRead=true;
+  }
+  if(!statsRead&&!collection){
    job.identity=undefined;
    const identity=await request('chain/robinhood/contract/'+address,token,bucket,now,fetcher);
    collection=contractCollection(identity.body,address);
@@ -85,13 +138,13 @@ export async function advanceRadarEnrichment(bucket:R2Bucket,db:D1Database,now:n
    else if(identity.body&&!collection)outcome='identity-mismatch';
    if(collection)job.identity={slug:collection,at:now};
   }
-  if(collection&&state.data.some(d=>d.projectId===job.id&&d.slug!==collection)){
+  if(!statsRead&&collection&&state.data.some(d=>d.projectId===job.id&&d.slug!==collection)){
    state.data=state.data.filter(d=>d.projectId!==job.id);
    state.events=state.events.filter(d=>d.projectId!==job.id);
   }
-  if(lowQuota)outcome='budget-low';
-  else if(collection&&await openSeaCooldown(bucket,now))outcome='cooldown';
-  else if(collection){
+  if(!statsRead&&lowQuota)outcome='budget-low';
+  else if(!statsRead&&collection&&await openSeaCooldown(bucket,now))outcome='cooldown';
+  else if(!statsRead&&collection){
    step='collection';
    const metadata=await request('collections/'+collection,token,bucket,now,fetcher);
    http=metadata.http;lowQuota=!!metadata.lowQuota;
@@ -101,6 +154,7 @@ export async function advanceRadarEnrichment(bucket:R2Bucket,db:D1Database,now:n
    if(next){
     const old=state.data.find(d=>d.projectId===job.id);
     state.events=mergeIntelligenceEvents([...state.events,...radarEvidenceEvents(old,next,project.name)]).slice(0,120);
+    if(old?.slug===next.slug){next.metrics=old.metrics;next.statsAt=old.statsAt;}
     state.data=[...state.data.filter(d=>d.projectId!==job.id),next];
     job.identity=undefined;
     outcome='verified';
@@ -111,29 +165,63 @@ export async function advanceRadarEnrichment(bucket:R2Bucket,db:D1Database,now:n
     outcome='identity-mismatch';
    }
   }
- }catch{outcome='upstream-unavailable';}
+ }catch(error){outcome='upstream-unavailable';failure=error instanceof SyntaxError?'invalid-json':error instanceof Error&&['TimeoutError','AbortError'].includes(error.name)?'timeout':'transport-or-body';}
+ // Scheduled drop metadata is independently exact-address validated. One
+ // spare request is allowed only when a pinned slug avoided a contract call.
+ if(step==='collection'&&(outcome==='upstream-unavailable'||outcome==='not-found')&&!lowQuota&&acceptanceCases[job.id]&&!await openSeaCooldown(bucket,now)){
+  try{
+   const token=await readOpenSeaCredential(bucket,bootstrap,rotation,now);
+   const slug=acceptanceCases[job.id];
+   if(token){
+    const read=await request('drops/'+slug,token,bucket,now,fetcher);
+    if(read.blocked){outcome='cooldown';http=429;}
+    const drop=parseRadarDrop(read.body,slug,now);
+    if(drop&&drop.contract===radarAddress(job.id)){
+     state.dropMetrics=[drop,...(state.dropMetrics??[]).filter(r=>r.contract!==drop.contract&&r.at>now-2*day)].slice(0,40);
+     job.identity={slug,at:now};
+    }
+   }
+  }catch{/* Preserve the original collection diagnostic. */}
+ }
  if(outcome!=='credential-rejected'&&outcome!=='budget-low')job.due=now+enrichmentDelay(now,byId.get(job.id)!.created,job.misses,outcome==='verified');
+ if(outcome==='verified'&&state.data.find(d=>d.projectId===job.id)?.fields&&!statsRead)job.due=now+30*minute;
  if(outcome==='cooldown'){job.due=Math.max(job.due,await openSeaCooldown(bucket,now)??0);state.next=Math.max(state.next,await openSeaCooldown(bucket,now)??0);}
  else if(outcome==='credential-rejected'||lowQuota)state.next=now+hour;
  if(outcome==='verified')job.misses=0;
  else if(!['cooldown','credential-rejected','budget-low'].includes(outcome))job.misses=Math.min(8,job.misses+1);
- state.last={at:now,outcome,...(outcome==='verified'?{}:{step,...(http?{http}:{})})};
+ if(Object.hasOwn(acceptanceCases,job.id))job.v6={at:now,outcome};
+ state.last={at:now,outcome,...(outcome==='verified'?{}:{step,...(http?{http}:{}),...(failure?{failure}:{})})};
  const saved=await bucket.put(key,JSON.stringify(state),{onlyIf:{etagMatches:claim.etag}});
  return saved?outcome:'concurrent';
 }
+export async function tickRadarExplorer(bucket:R2Bucket,db:D1Database,now:number,fetcher:typeof fetch=fetch){
+ const projects=await exactProjects(db);
+ await advanceRadarExplorer(bucket,projects.map(p=>p.id),now,fetcher);
+ const s=await readExplorerState(bucket);
+ return Object.fromEntries(Object.keys(acceptanceCases).map(id=>[id,s.checks[id]?.status??'pending']));
+}
 export async function readRadarEnrichmentHealth(bucket:R2Bucket,now:number){
  const state=await (await bucket.get(key))?.json<State>();
- return {last:state?.last??null,nextAt:state?.next??null,queued:state?.jobs.length??0,
+ const cases=state?.jobs.filter(j=>Object.hasOwn(acceptanceCases,j.id));
+ const explorer=cases?.length?await readExplorerState(bucket).catch(()=>null):null;
+ return {...(cases?.length?{cases:cases.map(j=>({slug:acceptanceCases[j.id],collection:j.v6??null,
+  drop:state?.dropMetrics?.find(d=>d.contract===radarAddress(j.id))?.at??null,
+  explorer:explorer?.checks[j.id]?.status??null}))}:{}),last:state?.last??null,nextAt:state?.next??null,queued:state?.jobs.length??0,
   due:state?.jobs.filter(job=>job.due<=now).length??0,matched:state?.data.filter(item=>item.checkedAt>now-14*day).length??0};
 }
 export async function readRadarIntelligence(bucket:R2Bucket|undefined,db:D1Database,now:number){
- const [state,projects,updates,calendar,lifecycle]=await Promise.all([(async()=>await (await bucket?.get(key))?.json<State>())().catch(()=>undefined),exactProjects(db),
+ const [state,projects,updates,calendar,lifecycle,explorer,dropSource]=await Promise.all([(async()=>await (await bucket?.get(key))?.json<State>())().catch(()=>undefined),exactProjects(db),
   db.prepare(`SELECT u.id,u.project_id,u.title,u.published_at,u.project_name FROM project_updates u
     WHERE u.status='approved' AND (u.kind='announcement' OR u.is_event=1) AND u.published_at BETWEEN ? AND ?
     AND ${publicUpdateProjectGuard('u')} AND ${publicUpdateOwnershipGuard('u')} AND ${publicUpdateContentGuard('u')}
     AND (u.project_id LIKE 'chain-4663-%' OR EXISTS(SELECT 1 FROM project_categories pc WHERE pc.project_id=u.project_id AND pc.category_id='nft'))
     ORDER BY u.published_at DESC,u.id LIMIT 36`).bind(now-14*day,now).all<{id:string;project_id:string;title:string;published_at:number;project_name:string}>(),
-  publishedRadarCalendar(db,now),readRadarLifecycle(bucket).catch(()=>[])]);
+  publishedRadarCalendar(db,now),readRadarLifecycle(bucket).catch(()=>[]),readExplorerState(bucket).catch(()=>({checks:{}} as Awaited<ReturnType<typeof readExplorerState>>)),
+  (async()=>{
+   const snapshot=await (await bucket?.get('intelligence/autonomous-mint-radar-v1.json'))?.json<{dropMetrics?:Drop[]}>();
+   const {r}=await readMintRadar(bucket,now);
+   return [...(snapshot?.dropMetrics??[]),...r.frames.flatMap(f=>f.drops)].sort((a,b)=>b.at-a.at);
+  })().catch(()=>[])]);
  const current=new Map(projects.map(p=>[p.id,p]));
  const data=(state?.data??[]).filter(d=>current.has(d.projectId)&&d.checkedAt<=now&&d.checkedAt>now-14*day).map(d=>{
   const p=current.get(d.projectId)!;
@@ -164,6 +252,18 @@ export async function readRadarIntelligence(bucket:R2Bucket|undefined,db:D1Datab
  const last=state?.last;
  const collector=last&&last.at<=now?{at:last.at,state:last.outcome==='verified'||last.outcome==='not-found'||last.outcome==='idle'?'observed' as const:
   ['budget-low','cooldown'].includes(last.outcome)?'waiting' as const:'delayed' as const}:undefined;
- return {data,collector,events:all.filter(e=>e.at>now-14*day).slice(0,50),timeline,
+ const monitoring=projects.flatMap(p=>{
+  const address=radarAddress(p.id);
+  const confirmed=data.find(d=>d.projectId===p.id);
+  const drop=[...(state?.dropMetrics??[]),...dropSource].sort((a,b)=>b.at-a.at).find(d=>d.contract===address&&d.at<=now&&d.at>now-2*day);
+  const field=(value:number):RadarField<number>=>({value,at:drop!.at,source:'https://opensea.io/collection/'+drop!.slug,provider:'opensea-drop'});
+  const metrics:RadarMetrics={...explorer.checks[p.id]?.metrics,...confirmed?.metrics};
+  if(drop&&Number.isSafeInteger(drop.minted)&&drop.minted!==null){
+   metrics.minted=field(drop.minted);
+   if(drop.remaining!==null)metrics.maximum=field(drop.minted+drop.remaining);
+  }
+  return Object.values(metrics).some(Boolean)?[{projectId:p.id,metrics}]:[];
+ });
+ return {data,monitoring,collector,events:all.filter(e=>e.at>now-14*day).slice(0,50),timeline,
   marketplaceCoverage:!data.length?'pending' as const:'partial' as const};
 }

@@ -51,7 +51,7 @@ async function readContract(rpc:VaultRpc,evidence:Evidence,at:string,checked:num
     erc165!==yes||invalid!==no||standard!==yes)return null;
  const phase=evidence.kind==='schedule'?corroboratedChainPhase(evidence,terms):null;
  return {slug:'chain-4663-'+address.slice(2),name,contract:address,at:checked,active:null,remaining:null,minted:null,
-  discoveryBlock:phase?evidence.block:undefined,chainIdentityBlock:block,phases:phase?[phase]:[]};
+  scheduleFeeBps:phase&&evidence.kind==='schedule'?evidence.schedule?.feeBps:undefined,discoveryBlock:phase?evidence.block:undefined,chainIdentityBlock:block,phases:phase?[phase]:[]};
 }
 
 export function screenChainProjectBatch(evidence:Evidence[],finalized:number,chain=publicMintChain){

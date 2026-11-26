@@ -193,3 +193,6 @@
 .radar-lifecycle li a{display:inline-flex;align-items:center;gap:5px;min-height:44px;color:#d8eeaf;overflow-wrap:anywhere}
 .radar-lifecycle time,.radar-lane-health span{font-size:.75rem;color:#bcc8c0;padding:4px 0}
 .radar-lane-health li{padding:6px 0;gap:3px 8px}
+.radar-source-copy{font-size:.8rem;margin:.65rem 0}
+.radar-source-banner{display:block;width:100%;max-height:150px;object-fit:cover;border-radius:6px;margin:.5rem 0}
+.radar-field-metrics dd:last-child{flex-basis:100%;gap:4px;flex-wrap:wrap}
