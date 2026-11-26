@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {build} from 'esbuild';
-const {outputFiles}=await build({stdin:{contents:"export * from './lib/server/directory-floors';export * from './lib/server/directory-usd';export * from './lib/directory-floor-label';export * from './lib/market-intelligence';",resolveDir:process.cwd()},bundle:true,platform:'node',format:'esm',write:false});
+const {outputFiles}=await build({stdin:{contents:"export * from './lib/server/directory-floors';export * from './lib/server/directory-usd';export * from './lib/directory-floor-label';export * from './lib/market-intelligence';export * from './lib/directory-floor-markets';",resolveDir:process.cwd()},bundle:true,platform:'node',format:'esm',write:false});
 const api=await import('data:text/javascript;base64,'+Buffer.from(outputFiles[0].text).toString('base64'));
 const now=1_800_000_000_000;
 const pin=api.approvedMarkets[0];
@@ -38,6 +38,36 @@ test('floor reads are bounded and stop issuing requests after a provider rate li
  assert.equal(result.limited,true);
  assert.deepEqual(Object.keys(result.quotes),[pin.projectId]);
 });
+test('new floor-only mappings get a first pass and all 31 rotate within the 24-request budget',async()=>{
+ const additions=['vamps','guns-of-the-hood','digital-humans','rh-machines','toys-rh','hex-lings','rektobear'];
+ assert.equal(api.approvedMarkets.length,24);
+ assert.ok(additions.every(id=>!api.approvedMarkets.some(p=>p.projectId===id)));
+ assert.equal(api.directoryFloorMarkets.length,31);
+ for(const key of ['projectId','slug','contract'])assert.equal(new Set(api.directoryFloorMarkets.map(p=>p[key])).size,31);
+ const first=api.directoryFloorBatch();
+ assert.ok(additions.every(id=>first.pins.some(p=>p.projectId===id)));
+ const checked=new Set();
+ const fetcher=async url=>{
+  const slug=url.pathname.split('/').at(-2);
+  const p=api.directoryFloorMarkets.find(pin=>pin.slug===slug);
+  checked.add(p.projectId);
+  return Response.json({listings:p.projectId==='vamps'?[make(p)]:[]});
+ };
+ const result=await api.collectDirectoryFloors('test-token',now,fetcher,0);
+ assert.equal(result.requests,24);
+ assert.equal(result.tracked,24);
+ assert.equal(result.covered,24);
+ assert.equal(result.totalTracked,31);
+ assert.deepEqual(Object.keys(result.quotes),['vamps']);
+ const second=await api.collectDirectoryFloors('test-token',now,fetcher,0,result.next);
+ assert.equal(second.requests,24);
+ assert.equal(checked.size,31);
+ const bucket={get:async()=>({json:async()=>({attempt:now,quotes:result.quotes})})};
+ assert.deepEqual((await api.readDirectoryFloorSnapshot(bucket,now)).quotes,result.quotes);
+ assert.deepEqual(await api.readProjectFloorHistory(bucket,'vamps',now),[result.quotes.vamps]);
+ assert.deepEqual(await api.readProjectFloorHistory(bucket,'guns-of-the-hood',now),[]);
+});
+
 test('readers suppress expired and unrecognized market data and preserve ETH display precision',async()=>{
  const q=api.bestFloor({listings:[make()]},pin,now);
  const bucket={get:async()=>({json:async()=>({quotes:{[pin.projectId]:q,unknown:q,[api.approvedMarkets[1].projectId]:{...q,observedAt:now-100*60000}}})})};

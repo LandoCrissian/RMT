@@ -1,6 +1,7 @@
 import {holdOpenSea,openSeaCooldown,openSeaRetryAfter} from './opensea-cooldown';
 import {refreshDirectoryUsd} from './directory-usd';
-import {approvedMarkets,robinhoodEth,safeObject,type MarketPin} from '../market-intelligence';
+import {robinhoodEth,safeObject} from '../market-intelligence';
+import {directoryFloorBatch,directoryFloorMarkets,type DirectoryFloorMarket} from '../directory-floor-markets';
 import {floorMaxAge,validFloorQuote,validFloorPoint,appendFloorPoints,lastKnownFloorAge,type FloorPoint,type FloorQuote} from '../directory-floor-label';
 import {boundedBody} from './bounded-market-body';
 import {readOpenSeaCredential} from './opensea-rotation';
@@ -11,14 +12,14 @@ const fallbackInterval=75*60_000;
 const validChain=new Set(['robinhood','robinhood_chain','robinhood-chain']);
 const asString=(value:unknown)=>typeof value==='string'?value.toLowerCase():'';
 const signedSeaport='0x0000000000000068f116a894984e2db1123eb395';
-type Cache={attempt:number;quotes:Record<string,FloorQuote>;history?:Record<string,FloorPoint[]>};
+type Cache={attempt:number;next?:string;quotes:Record<string,FloorQuote>;history?:Record<string,FloorPoint[]>};
 
 function integer(raw:unknown){
  if(typeof raw==='number'&&Number.isSafeInteger(raw)&&raw>=0)return String(raw);
  return typeof raw==='string'&&/^\d{1,30}$/.test(raw)?raw:null;
 }
 
-export function bestFloor(payload:unknown,pin:MarketPin,observedAt:number):FloorQuote|null{
+export function bestFloor(payload:unknown,pin:DirectoryFloorMarket,observedAt:number):FloorQuote|null{
  // Ask for exactly one row and never skip the cheapest row in favour of a more expensive one.
  const {listings}=safeObject(payload);
  if(!Array.isArray(listings)||listings.length!==1)return null;
@@ -45,14 +46,16 @@ export function bestFloor(payload:unknown,pin:MarketPin,observedAt:number):Floor
  return {wei:amount,observedAt,expiresAt:Math.min(end*1000,observedAt+floorMaxAge)};
 }
 
-export async function collectDirectoryFloors(token:string,now:number,read:typeof fetch=fetch,spacing=450){
+export async function collectDirectoryFloors(token:string,now:number,read:typeof fetch=fetch,spacing=450,nextProject?:string){
+ const batch=directoryFloorBatch(nextProject);
+ const checked:string[]=[];
  let denied=false;
  let index=0,next=0,limited=false,failures=0,covered=0,requests=0,retryAt=0;
  const deadline=AbortSignal.timeout(24_000);
  const quotes:Record<string,FloorQuote>={};
  await Promise.all(Array.from({length:3},async()=>{
   for(;;){
-   const pin=approvedMarkets[index++]; if(!pin||limited||deadline.aborted)return;
+   const pin=batch.pins[index++]; if(!pin||limited||deadline.aborted)return;
    const at=Math.max(Date.now(),next);next=at+spacing;
    if(at>Date.now())await new Promise(resolve=>setTimeout(resolve,at-Date.now()));
    if(limited||deadline.aborted)return;
@@ -61,6 +64,7 @@ export async function collectDirectoryFloors(token:string,now:number,read:typeof
    url.searchParams.set('include_private_listings','false');
    try{
     requests++;
+    checked.push(pin.projectId);
     const response=await read(url,{headers:{accept:'application/json','x-api-key':token},redirect:'manual',signal:AbortSignal.any([deadline,AbortSignal.timeout(4500)])});
     if(!response.ok){if(response.status===429)retryAt=Math.max(retryAt,openSeaRetryAfter(response.headers,Date.now()));if(response.status===401||response.status===403)denied=true;if(response.status===429||denied)limited=true;void response.body?.cancel().catch(()=>{});failures++;continue;}
     if(!/^application\/(?:[\w.+-]+\+)?json\b/i.test(response.headers.get('content-type')??'')){void response.body?.cancel().catch(()=>{});failures++;continue;}
@@ -71,7 +75,7 @@ export async function collectDirectoryFloors(token:string,now:number,read:typeof
    }catch{failures++;}
   }
  }));
- return {covered,tracked:approvedMarkets.length,quotes,failures,limited,denied,requests,retryAt};
+ return {covered,tracked:batch.pins.length,totalTracked:directoryFloorMarkets.length,quotes,failures,limited,denied,requests,retryAt,checked,next:batch.nextAfter(requests)};
 }
 
 export async function refreshDirectoryFloors(bucket:R2Bucket|undefined,bootstrap:string|undefined,secret:string|undefined,now=Date.now(),backstop=false){
@@ -82,30 +86,34 @@ export async function refreshDirectoryFloors(bucket:R2Bucket|undefined,bootstrap
  if(cooldown)return {status:'cooldown',retryAt:cooldown};
  const token=await readOpenSeaCredential(bucket,bootstrap,secret,now);
  if(!token)return {status:'not-configured'};
- const claim=await bucket.put(cacheKey,JSON.stringify({attempt:now,quotes:saved?.quotes??{},history:saved?.history}),{onlyIf:prior?{etagMatches:prior.etag}:{etagDoesNotMatch:'*'}});
+ const claim=await bucket.put(cacheKey,JSON.stringify({attempt:now,next:saved?.next,quotes:saved?.quotes??{},history:saved?.history}),{onlyIf:prior?{etagMatches:prior.etag}:{etagDoesNotMatch:'*'}});
  if(!claim)return {status:'recent'};
- const [result,rate]=await Promise.all([collectDirectoryFloors(token,now),refreshDirectoryUsd(bucket,now).catch(()=>null)]);
- const {quotes,covered,tracked,failures,limited,requests}=result;
+ const [result,rate]=await Promise.all([collectDirectoryFloors(token,now,fetch,450,saved?.next),refreshDirectoryUsd(bucket,now).catch(()=>null)]);
+ const {quotes,covered,tracked,totalTracked,failures,limited,requests}=result;
  if(result.retryAt)await holdOpenSea(bucket,result.retryAt).catch(()=>{});
- // Never extend a previously observed quote or retain it once its listing was rechecked.
+ // Preserve unattempted quotes only until their original expiration. A rechecked
+ // project requires a new validated quote to remain current.
+ const checked=new Set(result.checked);
+ const currentQuotes={...quotes};
  const history:Record<string,FloorPoint[]>={};
- for(const pin of approvedMarkets){
+ for(const pin of directoryFloorMarkets){
   const id=pin.projectId,q=quotes[id];
   let previous=(saved?.history?.[id]??[]).filter(p=>validFloorPoint(p,now));
   const old=saved?.quotes?.[id];
+  if(!checked.has(id)&&validFloorQuote(old,now))currentQuotes[id]=old!;
   if(!previous.length&&validFloorPoint(old,now)&&(!q||old.observedAt<q.observedAt))previous=[old];
   const points=q?appendFloorPoints(previous,{...q,...(rate?{usdCentsPerEth:rate.centsPerEth}:{})},now):previous;
   if(points.length)history[id]=points;
  }
- const written=await bucket.put(cacheKey,JSON.stringify({attempt:now,quotes,history}),{onlyIf:{etagMatches:claim.etag}});
- if(written)console.info('RMT directory floors refreshed',{covered,tracked,eligible:Object.keys(quotes).length,failures,limited});
- return written?{status:result.denied?'credential-rejected':limited?'limited':'observed',covered,tracked,eligible:Object.keys(quotes).length,failures,requests}:{status:'unavailable'};
+ const written=await bucket.put(cacheKey,JSON.stringify({attempt:now,next:result.next,quotes:currentQuotes,history}),{onlyIf:{etagMatches:claim.etag}});
+ if(written)console.info('RMT directory floors refreshed',{covered,tracked,totalTracked,eligible:Object.keys(quotes).length,failures,limited});
+ return written?{status:result.denied?'credential-rejected':limited?'limited':'observed',covered,tracked,totalTracked,eligible:Object.keys(quotes).length,failures,requests}:{status:'unavailable'};
 }
 
 export async function readDirectoryFloorSnapshot(bucket:R2Bucket|undefined,now=Date.now()){
  const object=await bucket?.get(cacheKey),cache=await object?.json<Cache>();
  const quotes:Record<string,FloorQuote>={},lastKnown:Record<string,FloorPoint>={};
- for(const pin of approvedMarkets){
+ for(const pin of directoryFloorMarkets){
   const q=cache?.quotes?.[pin.projectId];
   if(validFloorQuote(q,now))quotes[pin.projectId]={wei:q.wei,observedAt:q.observedAt,expiresAt:q.expiresAt};
   else {
@@ -121,7 +129,7 @@ export async function readDirectoryFloors(bucket:R2Bucket|undefined,now=Date.now
 }
 
 export async function readProjectFloorHistory(bucket:R2Bucket|undefined,id:string,now=Date.now()){
- if(!approvedMarkets.some(pin=>pin.projectId===id))return [];
+ if(!directoryFloorMarkets.some(pin=>pin.projectId===id))return [];
  const object=await bucket?.get(cacheKey),saved=await object?.json<Cache>();
  const points=(saved?.history?.[id]??[]).filter(p=>validFloorPoint(p,now)).slice(-336);
  const current=saved?.quotes?.[id];

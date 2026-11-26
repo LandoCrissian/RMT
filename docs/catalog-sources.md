@@ -15,6 +15,7 @@ The live homepage still describes World. RMT does not advertise Empires as playa
 ## VAMPS
 
 - Official homepage: https://vamps.wtf/
+- Homepage-linked OpenSea collection: https://opensea.io/collection/vampsonchain/overview (Robinhood Chain contract `0x93a3ecadfe057b695fe3a98bbd4fd3e4557ca55d`, verified against public collection item URLs).
 - Homepage-linked games: https://games.vamps.wtf/
 - Homepage-linked VTuber Studio: https://play.vamps.wtf/studio
 - Homepage-linked creator software: https://tenvek.com/

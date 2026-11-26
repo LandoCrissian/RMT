@@ -1,6 +1,7 @@
 import {operationsKinds,type Observation,type OperationHistory,type OperationKind,type OperationsReport} from '../operations';
 import {readMarketHealth} from './market-intelligence';
 import {readDirectoryFloorSnapshot} from './directory-floors';
+import {directoryFloorRequestBudget} from '../directory-floor-markets';
 import {readDirectoryUsdSnapshot} from './directory-usd';
 import {readChainHealth} from './chain-market';
 import {readOpenSeaRotationHealth} from './opensea-rotation';
@@ -24,7 +25,7 @@ export function operationSample(kind:OperationKind,result:unknown,at:number,run?
  for(const k of ['covered','tracked','eligible','requests','through','finalized','lagBlocks'] as const){
   const v=r[k];if(typeof v==='number'&&Number.isSafeInteger(v)&&v>=0)out[k]=v;
  }
- out.budget=kind==='sales'?96:kind==='floors'?24:42;
+ out.budget=kind==='sales'?96:kind==='floors'?directoryFloorRequestBudget:42;
  return out;
 }
 export function nextOperationHistory(history:OperationHistory,sample:Observation):OperationHistory{
