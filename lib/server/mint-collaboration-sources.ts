@@ -45,9 +45,9 @@ export function marketplaceCandidates(frames:RadarFrame[],now:number,discovered:
  return [...reviewed,...discovered.filter(x=>x.at<=now&&now-x.at<86_400_000&&!slugs.has(x.slug)&&!contracts.has(x.contract)).map(x=>({...x,phase:null}))].slice(0,40);
 }
 
-export async function readRadarProfiles(db:D1Database|undefined,frames:RadarFrame[],now:number,discovered:RadarDiscovery[]=[]):Promise<RadarProfiles>{
+export async function readRadarProfiles(db:D1Database|undefined,frames:RadarFrame[],now:number,discovered:RadarDiscovery[]=[], extra:string[]=[]):Promise<RadarProfiles>{
  if(!db)return {};
- const tracked=[...radarWatchlist(frames,now).map(({drop})=>drop.slug),...discovered.map(d=>d.slug)];
+ const tracked=[...extra,...radarWatchlist(frames,now).map(({drop})=>drop.slug),...discovered.map(d=>d.slug)];
  for(const a of mintAnnouncements(now)){if(a.destination){const slug=collectionSlug(a.destination);if(slug)tracked.push(slug);}}
  if(!tracked.length)return {};
  return radarDirectoryProfiles((await catalog(db)).projects,tracked);

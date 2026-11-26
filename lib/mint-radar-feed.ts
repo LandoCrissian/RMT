@@ -1,3 +1,5 @@
+import {publicMintDrops,publicMintKeys,publicMintState,type MintFinderRow,type PublicMintTerms} from './public-mint-finder';
+import {ethPrice} from './lammb-mint-wallet';
 import {mintAnnouncements} from './lammb-mint-announcements';
 import {collectionSlug,type RadarProfiles} from './radar-directory';
 import {currentPhase,priceEth,radarWatchlist,type Phase,type Radar} from './lammb-mint-radar';
@@ -8,7 +10,7 @@ export type FeedFilter=typeof feedFilters[number];
 export type ConfirmedLammbAllocation={collection:string;source:string;startsAt:number;endsAt:number;terms:string;termsEs:string};
 // Only add reviewed creator terms here. Inbox drafts and requested spots are never evidence.
 const confirmedLammb:readonly ConfirmedLammbAllocation[]=[];
-export type FeedCard={id:string; name:string; at:number|null; ends:number|null; checked:number|null; status:'announced'|'upcoming'|'observed'|'stale'|'exhausted'|'unconfirmed'; note:string; source:string|null; market:string|null; price:string|null; free:boolean; kinds:string[]; phases:Phase[]; artwork?:string; profile?:RadarProfiles[string]; walletKey?:string; remaining:number|null; conflict:boolean; lammb:ConfirmedLammbAllocation|null};
+export type FeedCard={id:string; name:string; at:number|null; ends:number|null; checked:number|null; status:'announced'|'upcoming'|'observed'|'stale'|'exhausted'|'unconfirmed'|'closed'; note:string; source:string|null; market:string|null; price:string|null; free:boolean; kinds:string[]; phases:Phase[]; artwork?:string; profile?:RadarProfiles[string]; walletKey?:string; remaining:number|null; conflict:boolean; lammb:ConfirmedLammbAllocation|null;contract?:string;onChain?:PublicMintTerms;announcementWindow?:[number,number]};
 export function feedRows(r:Radar|null,now:number,es:boolean,profiles:RadarProfiles):FeedCard[]{
  const seen=new Set<string>();
  const market=radarWatchlist(r?.frames??[],now).filter(({drop})=>{if(seen.has(drop.contract))return false;seen.add(drop.contract);return true;});
@@ -18,7 +20,7 @@ export function feedRows(r:Radar|null,now:number,es:boolean,profiles:RadarProfil
   const state=currentPhase(d,now),p=state.phase, profile=Object.hasOwn(profiles,d.slug)?profiles[d.slug]:undefined;
   const w=isWalletDrop(d.slug)&&walletDrops[d.slug].address===d.contract?d.slug:d.slug==='officialmutantape'&&a?.accessKind==='holders'?mutantHolderCheck:undefined;
   const phaseFresh=state.kind==='observed'||state.kind==='upcoming';
-  return {id:d.slug,name:d.name,at:a?.windowEnd?a.startsAt:p?.start??null,ends:a?.windowEnd??p?.end??null,checked:d.at,status:state.kind,note:a?(es?a.es.description:a.description):'',source:a?.sourceUrl??null,market:'https://opensea.io/collection/'+d.slug+'/overview',price:p?priceEth(p):null,free:phaseFresh&&p?.wei==='0'&&p.currency!==null,kinds:phaseFresh?d.phases.filter(x=>x.end>now&&(x.start>=now||x.id===d.active)).map(x=>x.kind):[],phases:d.phases,artwork:profile?.artwork,profile,walletKey:w,remaining:state.remaining,conflict:!!a?.windowEnd,lammb:null};
+  return {id:d.slug,contract:d.contract.toLowerCase(),name:d.name,at:a?.windowEnd?a.startsAt:p?.start??null,ends:a?.windowEnd??p?.end??null,checked:d.at,status:state.kind,note:a?(es?a.es.description:a.description):'',source:a?.sourceUrl??null,market:'https://opensea.io/collection/'+d.slug+'/overview',price:p?priceEth(p):null,free:phaseFresh&&p?.wei==='0'&&p.currency!==null,kinds:phaseFresh?d.phases.filter(x=>x.end>now&&(x.start>=now||x.id===d.active)).map(x=>x.kind):[],phases:d.phases,artwork:profile?.artwork,profile,walletKey:w,remaining:state.remaining,conflict:!!a?.windowEnd,lammb:null};
  });
  for(const [id,a] of notes){
   const profile=Object.hasOwn(profiles,id)?profiles[id]:undefined;
@@ -28,9 +30,48 @@ export function feedRows(r:Radar|null,now:number,es:boolean,profiles:RadarProfil
   if(seen.has(d.contract)||rows.some(x=>x.id===d.slug)||d.at>now||now-d.at>=86_400_000)continue;
   seen.add(d.contract);
   const profile=Object.hasOwn(profiles,d.slug)?profiles[d.slug]:undefined;
-  rows.push({id:d.slug,name:d.name,at:null,ends:null,checked:d.at,status:'unconfirmed',note:es?'Colección detectada en OpenSea. No se han verificado las fases.':'Collection spotted on OpenSea. Mint phases have not been verified.',source:null,market:'https://opensea.io/collection/'+d.slug+'/overview',price:null,free:false,kinds:[],phases:[],artwork:profile?.artwork,profile,remaining:null,conflict:false,lammb:null});
+  rows.push({id:d.slug,contract:d.contract.toLowerCase(),name:d.name,at:null,ends:null,checked:d.at,status:'unconfirmed',note:es?'Colección detectada en OpenSea. No se han verificado las fases.':'Collection spotted on OpenSea. Mint phases have not been verified.',source:null,market:'https://opensea.io/collection/'+d.slug+'/overview',price:null,free:false,kinds:[],phases:[],artwork:profile?.artwork,profile,remaining:null,conflict:false,lammb:null});
  }
  for(const row of rows)row.lammb=confirmedLammb.find(x=>x.collection===row.id&&x.endsAt>now&&x.startsAt<x.endsAt&&!!x.terms&&!!x.termsEs&&/^https:\/\//.test(x.source))??null;
+ return rows.sort((a,b)=>Number(b.status==='observed')-Number(a.status==='observed')||(a.at??Infinity)-(b.at??Infinity)||a.name.localeCompare(b.name));
+}
+// Both feeds describe the same collection. Join by reviewed contract first.
+ // A creator announcement without a contract can join by the reviewed venue slug.
+export function mergePublicMintRows(marketRows:FeedCard[], sources:MintFinderRow[]|null,now:number,profiles:RadarProfiles){
+ if(sources===null)return marketRows;
+ const rows=[...marketRows], byKey=new Map(sources.map(x=>[x.key,x.terms]));
+ for(const key of publicMintKeys){
+  const pin=publicMintDrops[key], canonical=collectionSlug(pin.source)??key;
+  const matches=(r:FeedCard)=>r.contract?r.contract===pin.address:r.id===canonical||!!r.market&&collectionSlug(r.market)===canonical;
+  const matchesFound=rows.filter(matches);
+  if(!byKey.has(key)){
+   // A successful snapshot omits moderated pins. Do not restore them from older feeds.
+   for(let i=rows.length-1;i>=0;i--)if(matches(rows[i]))rows.splice(i,1);
+   continue;
+  }
+  const terms=byKey.get(key)??null,state=publicMintState(terms,now);
+  const saved=matchesFound[0];
+  // Do not duplicate a slug whose verified directory contract is different.
+  if(!saved&&rows.some(x=>x.id===canonical&&x.contract&&x.contract!==pin.address))continue;
+  const profile=saved?.profile??(Object.hasOwn(profiles,canonical)?profiles[canonical]:undefined);
+  const base:FeedCard=saved??{id:canonical,contract:pin.address,name:profile?.name??pin.name,at:null,ends:null,checked:null,
+   status:'unconfirmed',note:'',source:null,market:pin.source,price:null,free:false,kinds:[],phases:[],remaining:null,conflict:false,lammb:null,profile,artwork:profile?.artwork};
+  const otherKinds=base.kinds.filter(k=>k!=='public');
+  const distinctPhase=otherKinds.length>0&&base.kinds[0]!=='public'&&(base.status==='announced'||base.status==='upcoming'||base.status==='observed');
+  const chain=state!=='unavailable'?terms??undefined:undefined;
+  const foreground=!!chain&&((state==='open'||state==='upcoming')||!distinctPhase);
+  const status=state==='open'?'observed':state==='upcoming'?'upcoming':state==='sold-out'?'exhausted':state==='closed'?'closed':'unconfirmed';
+  const combined:FeedCard={...base,walletKey:key,market:pin.source,contract:pin.address,
+   ...(foreground&&chain?{onChain:chain,checked:chain.timestamp*1000,at:chain.open*1000,ends:chain.close*1000,status,
+     remaining:chain.collectionRemaining,price:ethPrice(chain.nativePriceWei),free:(state==='open'||state==='upcoming')&&chain.nativePriceWei==='0',
+     kinds:state==='open'||state==='upcoming'?['public',...otherKinds]:otherKinds,conflict:false,
+     ...(base.conflict&&base.at!==null&&base.ends!==null?{announcementWindow:[base.at,base.ends] as [number,number]}:{})}:
+    distinctPhase?{onChain:chain,kinds:otherKinds}:{status:'unconfirmed',checked:null,remaining:null,price:null,free:false,kinds:otherKinds,at:null,ends:null}),
+   phases:base.phases.filter(p=>p.kind!=='public')};
+  const index=rows.findIndex(matches);
+  for(let i=rows.length-1;i>=0;i--)if(matches(rows[i]))rows.splice(i,1);
+  if(index<0)rows.push(combined);else rows.splice(index,0,combined);
+ }
  return rows.sort((a,b)=>Number(b.status==='observed')-Number(a.status==='observed')||(a.at??Infinity)-(b.at??Infinity)||a.name.localeCompare(b.name));
 }
 export function filterFeed(rows:FeedCard[],q:string,filter:FeedFilter,room:string[],now:number){

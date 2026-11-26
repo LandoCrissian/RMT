@@ -66,10 +66,17 @@ try{
   const statements=sql.split('--> statement-breakpoint').map(x=>x.trim()).filter(Boolean);
   if(statements.length)await db.batch(statements.map(x=>db.prepare(x)));
  }
- for(const [route,heading] of [['/mint-radar','Public mint finder'],['/es/mint-radar','Buscador de acuñaciones públicas']]){
+ const bucket=await mf.getR2Bucket('BUCKET');
+ const {block,timestamp,nativePriceWei,open,close,walletCap,collectionRemaining}=proof;
+ await bucket.put('intelligence/public-mint-finder-v1.json',JSON.stringify({attempt:Date.now(),rows:[{key:'guns-of-the-hood',
+  terms:{block,timestamp,nativePriceWei,open,close,walletCap,collectionRemaining}}]}));
+ for(const [route,heading] of [['/mint-radar','Mint highlights'],['/es/mint-radar','Acuñaciones destacadas']]){
   const page=await mf.dispatchFetch(origin+route);
   assert.equal(page.status,200,route);
-  assert.ok((await page.text()).includes(heading),route);
+  const html=await page.text(), markup=html.replace(/<script[\s\S]*?<\/script>/g,'');
+  assert.ok(markup.includes(heading),route);
+  assert.ok(!markup.includes('Public mint finder')&&!markup.includes('Buscador de acuñaciones públicas'),route);
+  assert.equal((markup.match(/<strong>Guns of the Hood<\/strong>/g)??[]).length,1,route);
  }
  assert.equal((await api('https://unrelated.invalid')).status,403);
  assert.equal((await api(origin,'unreviewed-contract')).status,400);

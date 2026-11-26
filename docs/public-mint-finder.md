@@ -19,3 +19,7 @@ Build with `npm run build`, then run `node scripts/smoke-public-mint-wallet.mjs`
 The native local Worker returned HTTP 503 after its DNS lookups failed for both RPC hosts. Ordinary Node requests reached the same endpoints. The compiled Worker replay returned HTTP 200 and the same on-chain public-cap result at block 123486057. The HTTP result was 10 remaining for the public test address. This was a replay of real chain responses, not a test of hosted network access.
 
 After an approved rollout, load the hosted finder and perform a public test-wallet check through the hosted UI. The result must carry a fresh block and match a public RPC read at that block. If the hosted runtime cannot verify the chain, keep the finder disabled. Production was not changed by these checks.
+
+## Unified Mint Radar
+
+Contract reads now enrich the existing English and Spanish collection feed rather than rendering a second finder. The join uses reviewed contract addresses and only falls back to the canonical marketplace slug for unaddressed announcements. Fresh contract price, phase timing, public cap and collection supply replace stale marketplace public fields. Creator notes and distinct non-public phases remain attributed. A successful snapshot excludes hidden pins, and expired or unavailable terms do not become active or free results. Technical source details are inside each expandable card. All wallet actions share the same checker and an optional collection selector. No settings or trading logic changed.
