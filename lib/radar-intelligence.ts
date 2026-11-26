@@ -1,5 +1,5 @@
-export type RadarField<T>= {value:T; at:number; source:string; provider:'opensea'|'opensea-drop'|'blockscout'};
-export type RadarMetrics={minted?:RadarField<number>; maximum?:RadarField<number>; indexedSupply?:RadarField<number>; holders?:RadarField<number>; floor?:RadarField<string>; volume?:RadarField<string>; sales?:RadarField<number>};
+export type RadarField<T>= {value:T; at:number; source:string; provider:'opensea'|'opensea-drop'|'blockscout'|'chain'};
+export type RadarMetrics={minted?:RadarField<number>; maximum?:RadarField<number>; indexedSupply?:RadarField<number>; onChainSupply?:RadarField<number>; holders?:RadarField<number>; floor?:RadarField<string>; volume?:RadarField<string>; sales?:RadarField<number>};
 export type RadarEvidence={projectId:string; slug:string; marketplace:string; image:string|null; website:string|null; x:string|null; checkedAt:number; fields?:{artwork?:RadarField<string>; banner?:RadarField<string>; description?:RadarField<string>; website?:RadarField<string>; x?:RadarField<string>}; metrics?:RadarMetrics; statsAt?:number};
 export type RadarIntelEvent={id:string;projectId:string;name:string;kind:'marketplace'|'artwork'|'website'|'x'|'announcement'|'calendar'|'discovered'|'schedule'|'mint-observed'|'mint-open'|'mint-exhausted'|'configuration';at:number;href:string;title?:string;changes?:('price'|'time'|'cap'|'fee')[];previousHref?:string};
 

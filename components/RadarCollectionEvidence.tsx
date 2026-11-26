@@ -20,7 +20,7 @@ export function RadarCollectionEvidence({row,evidence,metrics,es}:{row:FeedCard;
  const link=(url:string,label:string)=><a href={url} rel="noreferrer">{label} <ArrowUpRight size={13} aria-hidden="true"/></a>;
  const sourced=t('Listed by OpenSea','Publicado en OpenSea');
  const n=new Intl.NumberFormat(es?'es-US':'en-US');
- const labels={minted:t('Minted','Acuñados'),maximum:t('Maximum supply','Oferta máxima'),indexedSupply:t('Indexed supply','Oferta indexada'),holders:t('Holders','Titulares'),floor:t('Floor price','Precio mínimo'),volume:t('Total volume','Volumen total'),sales:t('Total sales','Ventas totales')};
+ const labels={minted:t('Minted','Acuñados'),maximum:t('Maximum supply','Oferta máxima'),indexedSupply:t('Indexed supply','Oferta indexada'),onChainSupply:t('On-chain total supply','Oferta total en cadena'),holders:t('Holders','Titulares'),floor:t('Floor price','Precio mínimo'),volume:t('Total volume','Volumen total'),sales:t('Total sales','Ventas totales')};
  const checked=evidence&&new Date(evidence.checkedAt);
  const date=new Intl.DateTimeFormat(es?'es-US':'en-US',{dateStyle:'medium',timeStyle:'short',timeZone:'UTC'});
  return <section className="radar-evidence" aria-label={t('Collection evidence','Fuentes de la colección')}>
@@ -40,7 +40,7 @@ export function RadarCollectionEvidence({row,evidence,metrics,es}:{row:FeedCard;
    const field=metrics[key];
    if(!field)return [];
    return [<div key={key}><dt>{labels[key]}</dt><dd>{typeof field.value==='number'?n.format(field.value):field.value}</dd>
-    <dd><a href={field.source} rel="noreferrer">{field.provider==='blockscout'?'Blockscout':'OpenSea'}</a> · <time dateTime={new Date(field.at).toISOString()}>{date.format(field.at)} UTC</time>{Date.now()-field.at>24*60*60_000?' · '+t('Old observation','Observación antigua'):''}</dd></div>];
+    <dd><a href={field.source} rel="noreferrer">{field.provider==='chain'?t('Robinhood Chain','Robinhood Chain'):field.provider==='blockscout'?'Blockscout':'OpenSea'}</a> · <time dateTime={new Date(field.at).toISOString()}>{date.format(field.at)} UTC</time>{Date.now()-field.at>24*60*60_000?' · '+t('Old observation','Observación antigua'):''}</dd></div>];
   })}</dl>}
  </section>;
 }
