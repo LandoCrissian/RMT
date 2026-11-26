@@ -9,6 +9,8 @@ import { signInHref, studioSectionFromSearch } from "@/lib/account-navigation";
 import {forgetSubmissionDraft, restoreSubmissionDraft, saveSubmissionDraft, type SubmissionForm} from "@/lib/submission-draft";
 import { ArrowRight, Check, CheckCircle2, Clock3, Copy, ExternalLink, LoaderCircle, Plus, ShieldCheck, FolderKanban, KeyRound, Sprout } from "lucide-react";
 import "./studio.css";
+import "./workspace-polish.css";
+import "./studio-owner-polish.css";
 
 import ManageProjects from "./ManageProjects";
 import { MyClaims } from "./ClaimProject";
@@ -119,14 +121,12 @@ export default function Studio({ session, onToast }: StudioProps) {
   }
 
   return (
-    <section className="st-page" aria-labelledby="studio-title">
+    <section className="st-page st-compact-studio" aria-labelledby="studio-title">
       <header className="st-heading">
-        <h1 id="studio-title">{t("Builder Studio")}</h1>
-        <p>{t("Manage your project, share what’s new, and see how people find it.")}</p>
-        <div className="st-promises"><span><Check size={14} /> {t("Free to join")}</span><span><Check size={14} /> {t("No NFT required")}</span><span><Check size={14} /> {t("Reviewed before publishing")}</span></div>
+        <h1 id="studio-title" className="workspace-title">{t("Builder Studio")}</h1>
       </header>
 
-      <nav className="st-workspace-tabs" aria-label={t("Builder Studio sections")}>
+      <nav className="workspace-tabs st-main-tabs" aria-label={t("Builder Studio sections")}>
         <button type="button" className={section === "add" ? "active" : ""} aria-pressed={section === "add"} onClick={() => choose("add")}><Plus size={15} /> {t("Add a project")}</button>
         <button type="button" className={section === "projects" ? "active" : ""} aria-pressed={section === "projects"} onClick={() => choose("projects")}><FolderKanban size={15} /> {t("My projects")}</button>
         <button type="button" className={section === "claims" ? "active" : ""} aria-pressed={section === "claims"} onClick={() => choose("claims")}><KeyRound size={15} /> {t("Ownership claims")}</button>
@@ -171,7 +171,7 @@ export default function Studio({ session, onToast }: StudioProps) {
               <div className="st-honeypot" aria-hidden="true"><label>Company fax<input name="companyFax" tabIndex={-1} autoComplete="off" value={form.companyFax} onChange={event => change("companyFax", event.target.value)} /></label></div>
               {error && <p className="st-error" role="alert">{t(error)}</p>}
               {needsSignIn && <div className="st-information"><p>{t("Keep this tab open to keep your entries. Sign in to the same account in a new tab, then return here and submit.")}</p><a className="st-button st-secondary" href={signInHref(path('/?studio=add#studio'))} target="_blank" rel="noopener noreferrer">{t("Sign in again to continue this application")}</a></div>}
-              <div className="st-submit-row"><p><ShieldCheck size={17} /><span>{t("Nothing goes live until it’s approved.")}<br /><strong>{t("Joining RMT is free.")}</strong></span></p><button type="submit" className="st-button st-primary" disabled={busy}>{busy ? <><LoaderCircle size={17} className="st-spin" /> {t("Sending…")}</> : <>{editing ? "Resubmit for review" : "Submit for review"} <ArrowRight size={17} /></>}</button></div>
+              <div className="st-submit-row"><p><ShieldCheck size={17} /><span>{t("Nothing goes live until it’s approved.")}<br /><strong>{t("Joining RMT is free.")}</strong></span></p><button type="submit" className="st-button st-primary" disabled={busy}>{busy ? <><LoaderCircle size={17} className="st-spin" /> {t("Sending…")}</> : <>{t(editing ? "Resubmit for review" : "Submit for review")} <ArrowRight size={17} /></>}</button></div>
             </form>
           )}
 

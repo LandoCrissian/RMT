@@ -1,0 +1,32 @@
+/* The same understated navigation and density across private workspaces. */
+.workspace-title{font:750 clamp(1.45rem,4.8vw,2rem)/1.18 var(--font-heading,system-ui);letter-spacing:-.035em;margin:0}
+.workspace-tabs{display:flex;flex-wrap:wrap;gap:0 .6rem;border-bottom:1px solid #303941;min-width:0}
+.workspace-tabs>button{display:inline-flex;justify-content:center;align-items:center;gap:.35rem;min-height:44px;min-width:0;padding:.38rem .35rem;border:0;border-bottom:2px solid transparent;border-radius:0;background:transparent;color:#b9c4cb;font-size:.84rem;font-weight:610;line-height:1.22;text-align:center}
+.workspace-tabs>button[aria-pressed=true]{border-bottom-color:var(--lime,#cf0);color:#e8f4d8}
+.workspace-tabs>button svg{flex:none}
+.workspace-tabs>button:focus-visible{outline-offset:-3px}
+.account-settings.account-page{max-width:42rem;margin-inline:auto;display:grid;gap:.85rem;min-width:0}
+.account-person{display:flex;align-items:center;gap:.72rem;min-width:0;padding:.72rem 0;border-bottom:1px solid #303941}
+.account-person .account-avatar{width:46px;height:46px;min-width:46px;border-radius:11px;font-size:1rem}
+.account-person>div{min-width:0}.account-person h2{margin:0;font-size:1.05rem;font-weight:720;overflow-wrap:anywhere}
+.account-person p{margin:.12rem 0 0;color:#aeb9be;font-size:.8rem;overflow-wrap:anywhere}
+.account-person .account-email{color:#d7dfdb}
+.account-group{border:1px solid #303941;border-radius:11px;background:#161c21;min-width:0}
+.account-group>*+*{border-top:1px solid #303941}
+.account-setting{width:100%;min-width:0;min-height:46px;display:grid;grid-template-columns:18px minmax(0,1fr) auto;align-items:center;gap:.7rem;padding:.42rem .75rem;text-align:left;color:#e4ebe7;font-size:.88rem;border-radius:0}
+.account-setting>svg{color:#a9bcad}.account-setting:not(.account-setting-static):hover{background:#ffffff08}.account-setting>span{overflow-wrap:anywhere}
+.account-setting .public-language-link{position:static;min-width:44px;min-height:44px;justify-content:center}
+.account-setting .public-language-label{display:inline}.account-setting .public-language-code{display:none}
+.account-data summary{list-style:none;cursor:pointer}.account-data summary::-webkit-details-marker{display:none}
+.account-data[open] summary>svg:last-child{transform:rotate(90deg)}
+.account-data-content{padding:0 .75rem .65rem 2.6rem;color:#bac5c8;font-size:.79rem;line-height:1.5}
+.account-data-content p{margin:.4rem 0}.account-data-reference{display:grid;gap:.2rem}.account-data-reference code{overflow-wrap:anywhere}.account-data-reference .text-link{justify-self:start;min-height:44px}
+.account-admin{display:grid;gap:.3rem}.account-admin h2{font-size:.78rem;color:#b7c2c7;margin:0;font-weight:650}
+.account-end-session,.account-state{display:flex;align-items:center;gap:.45rem;min-height:44px;color:#d2ddd6;font-size:.88rem;justify-self:start}
+.account-settings .firebase-account:not(.guest-auth){margin:0;padding:.65rem .75rem;border-radius:11px}
+@media(max-width:700px){
+ .hub .topbar.topbar-task{min-height:0;padding-bottom:.4rem;row-gap:4px}
+ .hub .topbar-task>.search-box,.hub .topbar-task .submit-project-topbar{display:none}
+ .workspace-tabs{gap:0 .35rem}.workspace-tabs>button{font-size:.8rem}
+}
+@media(max-width:360px){.st-main-tabs>button{font-size:.76rem;padding-inline:.25rem}.st-main-tabs>button svg{display:none}}

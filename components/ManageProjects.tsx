@@ -7,7 +7,7 @@ import BuilderAnalytics from "./BuilderAnalytics";
 import ProjectLinkInput from "./ProjectLinkInput";
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { CalendarDays, BarChart3, ArrowLeft, ArrowRight, ArrowUpRight, CheckCircle2, Clock3, FilePenLine, FolderKanban, LoaderCircle, Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { ArrowLeft, ArrowRight, ChevronDown, FolderKanban, LoaderCircle, Plus, RefreshCw, Trash2 } from "lucide-react";
 import type { Project } from "@/lib/catalog";
 import { signInHref } from "@/lib/account-navigation";
 import { formattedDate, readApiResponse, stageLabel, statusLabel, type ProjectStage, type StudioProps } from "./studio-shared";
@@ -15,6 +15,8 @@ import "./studio.css";
 import ProjectArtworkFields, { type ArtworkSelection } from "./ProjectArtworkFields";
 import ProjectUpdatesManager from "./ProjectUpdatesManager";
 import "./project-updates-studio.css";
+import "./workspace-polish.css";
+import "./studio-owner-polish.css";
 
 export type ProjectEdit = {
   id: string;
@@ -40,6 +42,8 @@ export type ProjectEdit = {
 
 type OwnedProject = { project: Project; revision: number; editableLinks: Project["links"]; artworkOverride?:boolean;logoAssetId?:string|null;bannerAssetId?:string|null };
 type EditForm = ArtworkSelection & { summary: string; category: Project["category"]; stage: ProjectStage; website: string; launchUrl: string; xProfile: string; links: Project["links"] };
+const editSections=[{id:"details",label:"Details"},{id:"artwork",label:"Artwork"},{id:"links",label:"Links"}] as const;
+type EditSection=typeof editSections[number]["id"];
 type ManageProjectsProps = StudioProps & { onAddProject?: () => void };
 
 function editableProject({ project, editableLinks,logoAssetId,bannerAssetId }: OwnedProject): EditForm {
@@ -64,6 +68,10 @@ function ManagedProjectsWorkspace({ session, onToast, onAddProject }: ManageProj
   const [formError, setFormError] = useState("");
   const [selected, setSelected] = useState<OwnedProject | null>(null);
   const [form, setForm] = useState<EditForm | null>(null);
+  const [editSection,setEditSection]=useState<EditSection>('details');
+  const [artOpened,setArtOpened]=useState(false);
+  const [expandedLinks,setExpandedLinks]=useState<number[]>([]);
+  const activeHeading=useRef<HTMLHeadingElement|null>(null);
   const [eventsProject,setEventsProject]=useState<Project|null>(null);
   const [analyticsProject, setAnalyticsProject] = useState<Project | null>(null);
   const [updatesProject, setUpdatesProject] = useState<Project | null>(null);
@@ -100,7 +108,17 @@ function ManagedProjectsWorkspace({ session, onToast, onAddProject }: ManageProj
     return () => { active.current = false; request.current?.abort(); sequence.current++; };
   }, [load]);
 
-  function edit(item: OwnedProject) { setSelected(item); setForm(editableProject(item)); setFormError(""); }
+  function edit(item: OwnedProject, initial:EditSection='details') {
+    setSelected(item);setForm(editableProject(item));setEditSection(initial);setArtOpened(initial==='artwork');setExpandedLinks([]);setFormError("");
+  }
+  function showEditorSection(section:EditSection){
+    setEditSection(section);
+    if(section==='artwork')setArtOpened(true);
+  }
+  const editingProject=selected?.project.id;
+  useEffect(()=>{
+    if(editingProject){window.scrollTo({top:0,behavior:'instant'});activeHeading.current?.focus({preventScroll:true});}
+  },[editingProject]);
   function change<K extends keyof EditForm>(key: K, value: EditForm[K]) { setForm(previous => previous ? { ...previous, [key]: value } : previous); }
   function changeLink(index: number, key: keyof Project["links"][number], value: string) {
     setForm(previous => previous ? { ...previous, links: previous.links.map((link, position) => position === index ? { ...link, [key]: value } : link) } : previous);
@@ -109,8 +127,23 @@ function ManagedProjectsWorkspace({ session, onToast, onAddProject }: ManageProj
     event.preventDefault();
     if (!selected || !form || busy || artworkBusy) return;
     setFormError("");
-    if (form.summary.trim().length < 30 || form.summary.trim().length > 280) { setFormError("Keep the updated description between 30 and 280 characters."); return; }
-    if (!form.website.trim() && !form.xProfile.trim() && !hasOfficialCollection) { setFormError("Keep at least one official home: a website or the project’s X profile."); return; }
+    if (form.summary.trim().length < 30 || form.summary.trim().length > 280) {
+      showEditorSection('details');setFormError("Keep the updated description between 30 and 280 characters.");return;
+    }
+    if (!form.website.trim() && !form.xProfile.trim() && !hasOfficialCollection) {
+      showEditorSection('links');setFormError("Keep at least one official home: a website or the project’s X profile.");return;
+    }
+    const invalid=Array.from(event.currentTarget.elements,element=>element as unknown as HTMLInputElement|HTMLTextAreaElement|HTMLSelectElement).find(element=>
+      (element instanceof HTMLInputElement||element instanceof HTMLTextAreaElement||element instanceof HTMLSelectElement)&&element.willValidate&&!element.validity.valid);
+    if(invalid){
+      const section=invalid.closest<HTMLElement>('[data-editor-section]')?.dataset.editorSection as EditSection|undefined;
+      const link=invalid.closest<HTMLElement>('[data-link-index]')?.dataset.linkIndex;
+      if(section)showEditorSection(section);
+      if(link!==undefined)setExpandedLinks(open=>[...new Set([...open,Number(link)])]);
+      setFormError(invalid.validationMessage);
+      requestAnimationFrame(()=>{invalid.focus();invalid.reportValidity();});
+      return;
+    }
     setBusy(true);
     try {
       const data = await readApiResponse(await fetch("/api/project-edits", { method: "POST", headers: { "Content-Type": "application/json", "X-RMT-Account": session.userId ?? "" }, body: JSON.stringify({ projectId: selected.project.id, baseRevision: selected.revision, ...form, links: form.links.map(link => ({ label: link.label, url: link.url, ...(link.type?.trim() ? { type: link.type.trim() } : {}) })) }) }));
@@ -125,38 +158,65 @@ function ManagedProjectsWorkspace({ session, onToast, onAddProject }: ManageProj
 
   if (!session.authenticated) return <section className="st-panel st-signin"><div className="st-symbol"><FolderKanban size={25} /></div><h2>{t("A home for your projects.")}</h2><p>{t("Sign in to manage projects you’ve submitted or claimed.")}</p><a className="st-button st-primary" href={signInHref(path("/?studio=projects#studio"))} target="_top">{t("Sign in")} <ArrowRight size={16} /></a></section>;
 
-  if(eventsProject&&session.userId)return <BuilderEvents key={eventsProject.id} project={eventsProject} account={session.userId} onBack={()=>setEventsProject(null)}/>;
-  if (analyticsProject && session.userId) return <BuilderAnalytics project={analyticsProject} account={session.userId} onBack={() => setAnalyticsProject(null)} />;
-  if (updatesProject) return <ProjectUpdatesManager session={session} onToast={onToast} project={updatesProject} onBack={() => setUpdatesProject(null)} />;
+  if(eventsProject&&session.userId)return <div className="st-focused-workspace"><BuilderEvents key={eventsProject.id} project={eventsProject} account={session.userId} onBack={()=>setEventsProject(null)}/></div>;
+  if (analyticsProject && session.userId) return <div className="st-focused-workspace"><BuilderAnalytics project={analyticsProject} account={session.userId} onBack={()=>setAnalyticsProject(null)}/></div>;
+  if (updatesProject) return <div className="st-focused-workspace"><ProjectUpdatesManager session={session} onToast={onToast} project={updatesProject} onBack={()=>setUpdatesProject(null)}/></div>;
 
-  if (selected && form) return <section className="st-owner-editor"><button type="button" className="st-text-button st-back-link" onClick={() => { setSelected(null); setForm(null); }}><ArrowLeft size={14} /> {t("My projects")}</button><div className="st-section-heading"><div><h2>{t("Update {project}").replace("{project}",selected.project.name)}</h2></div><span className="st-status st-status-approved">{t("Confirmed manager")}</span></div><p className="st-panel-intro">{t("Update your project’s artwork, details, and official links. Your current page stays online while the changes are reviewed.")}</p><form className="st-panel st-form" onSubmit={submit}>
-    <div className="st-fields-two"><div className="st-field">{t("Published categories")}<strong>{Object.values(selected.project.classification?.labels??{}).join(' · ')||form.category}</strong></div><label className="st-field">{t("Project stage")}<select value={form.stage} onChange={event => change("stage", event.target.value as ProjectStage)}><option value="starting">Starting out</option><option value="building">In development</option><option value="beta">{t("Beta")}</option><option value="live">{t("Live")}</option></select></label></div>
-    <label className="st-field">{t("Short description")}<textarea value={form.summary} onChange={event => change("summary", event.target.value)} minLength={30} maxLength={280} required rows={3} /><span className="st-field-hint"><span>{t("30–280 characters")}</span><span>{form.summary.length}/280</span></span></label>
-    {selected.artworkOverride ? <div className="st-information"><span>{t("The RMT administrator is managing this project’s displayed artwork. Your saved builder images remain intact. You can update your details and links below; contact RMT to change the displayed images.")}</span></div> : <ProjectArtworkFields key={selected.project.id} projectId={selected.project.id} currentArtwork={selected.project.artwork} value={{logoAssetId: form.logoAssetId, bannerAssetId: form.bannerAssetId}} onChange={artwork => setForm(previous => previous ? {...previous,...artwork} : previous)} onBusyChange={setArtworkBusy} disabled={busy} />}
-    <div className="st-fields-two"><label className="st-field">{t("Official website")}<ProjectLinkInput label={t("Official website")} missingHome={!form.website.trim() && !form.xProfile.trim() && !hasOfficialCollection} value={form.website} onChange={event => change("website", event.target.value)} maxLength={2048} placeholder="https://yourproject.com" /></label><label className="st-field">{t("Official X profile")}<ProjectLinkInput label={t("X profile")} profile value={form.xProfile} onChange={event => change("xProfile", event.target.value)} maxLength={2048} placeholder="https://x.com/yourproject" /></label></div><p className="st-hint st-lift-hint">{hasOfficialCollection ? "Your existing collection remains your official home. A website or X profile is optional." : "Keep at least one official home: your website or X profile."}</p>
-    <label className="st-field">{t("Main game or app link")} <span className="st-optional">Optional</span><ProjectLinkInput label="Launch link" value={form.launchUrl} onChange={event => change("launchUrl", event.target.value)} maxLength={2048} placeholder="https://yourproject.com/play" /><span className="st-hint">{t("This is where the main launch button takes people.")} {hasOfficialCollection ? "Leave blank to use your website, X profile, or existing collection." : "Leave blank to use your website or X profile."}</span></label>
-    <div className="st-section-heading st-section-divider"><div><h2>{t("Apps and official links")}</h2><span className="st-count">{form.links.length}/12</span></div><button type="button" className="st-text-button" disabled={form.links.length >= 12} onClick={() => change("links", [...form.links, { label: "", url: "", type: "" }])}><Plus size={14} /> {t("Add a link")}</button></div>
-    <p className="st-panel-intro">{t("Give people a direct route to your games, tools, collections, and community.")}</p>
-    <div className="st-edit-links">{form.links.map((link, index) => <div className="st-edit-link" key={index}><div className="st-edit-link-top"><span>LINK {index + 1}</span><button type="button" className="st-icon-button" aria-label={`Remove link ${index + 1}${link.label ? `: ${link.label}` : ""}`} onClick={() => change("links", form.links.filter((_, position) => position !== index))}><Trash2 size={14} /></button></div><div className="st-fields-two"><label className="st-field">Name<input value={link.label} maxLength={50} required placeholder="Your game’s name" onChange={event => changeLink(index, "label", event.target.value)} /></label><label className="st-field">Type <span className="st-optional">Optional</span><input value={link.type ?? ""} maxLength={40} placeholder="Game, tool, music, community…" onChange={event => changeLink(index, "type", event.target.value)} /></label></div><label className="st-field">{t("Official destination")}<ProjectLinkInput label="Destination link" value={link.url} maxLength={2048} required placeholder="https://" onChange={event => changeLink(index, "url", event.target.value)} /></label></div>)}</div>
-    {!form.links.length && <div className="st-empty-inline"><Plus size={18} /><p>{t("Add links as your experiences become ready.")}</p></div>}
-    {formError && <p className="st-error" role="alert">{t(formError)}</p>}
-    <div className="st-submit-row"><p><Clock3 size={17} /><span>{t("Reviewed before going live.")}<br />{t("One set of changes at a time.")}</span></p><button type="submit" className="st-button st-primary" disabled={busy || artworkBusy}>{busy || artworkBusy ? <LoaderCircle size={16} className="st-spin" /> : <ArrowRight size={16} />} {artworkBusy ? t("Finishing upload…") : t("Submit changes")}</button></div>
-  </form></section>;
+  if (selected && form) return <section className="st-owner-editor st-focused-workspace">
+    <button type="button" className="st-text-button st-back-link" disabled={busy||artworkBusy} onClick={() => { setSelected(null); setForm(null); }}><ArrowLeft size={15}/> {t('My projects')}</button>
+    <h2 className="workspace-title" ref={activeHeading} tabIndex={-1}>{t('Edit {project}').replace('{project}',selected.project.name)}</h2>
+    <nav className="workspace-tabs st-owner-tabs" aria-label={t('Profile sections')}>
+      {editSections.map(({id,label})=><button type="button" key={id} aria-pressed={editSection===id} aria-controls={'st-editor-'+id} onClick={()=>showEditorSection(id)}>{t(label)}</button>)}
+    </nav>
+    <form className="st-form st-owner-form" onSubmit={submit} noValidate aria-busy={busy||artworkBusy}>
+      <section id="st-editor-details" className="st-owner-fields" data-editor-section="details" hidden={editSection!=='details'}>
+        <p className="st-owner-categories">{t('Published categories')} <strong>{Object.values(selected.project.classification?.labels??{}).map(t).join(' · ')||t(form.category)}</strong></p>
+        <label className="st-field">{t('Project stage')}<select value={form.stage} onChange={event=>change('stage',event.target.value as ProjectStage)}>{(['starting','building','beta','live'] as const).map(stage=><option key={stage} value={stage}>{t(stageLabel(stage))}</option>)}</select></label>
+        <label className="st-field">{t('Short description')}<textarea value={form.summary} onChange={event=>change('summary',event.target.value)} minLength={30} maxLength={280} required rows={6}/><span className="st-field-hint"><span>{t('30–280 characters')}</span><span>{form.summary.length}/280</span></span></label>
+      </section>
+      <section id="st-editor-artwork" className="st-owner-fields" data-editor-section="artwork" hidden={editSection!=='artwork'}>
+        {artOpened&&(selected.artworkOverride ? <p className="st-information">{t('RMT manages the artwork displayed for this project. Your saved builder artwork is unchanged.')}</p> :
+          <ProjectArtworkFields compact key={selected.project.id} projectId={selected.project.id} currentArtwork={selected.project.artwork} value={{logoAssetId:form.logoAssetId,bannerAssetId:form.bannerAssetId}} onChange={artwork=>setForm(previous=>previous?{...previous,...artwork}:previous)} onBusyChange={setArtworkBusy} disabled={busy}/>)}
+      </section>
+      <section id="st-editor-links" className="st-owner-fields" data-editor-section="links" hidden={editSection!=='links'}>
+        <div className="st-fields-two">
+          <label className="st-field">{t('Official website')}<ProjectLinkInput label={t('Official website')} missingHome={!form.website.trim()&&!form.xProfile.trim()&&!hasOfficialCollection} value={form.website} onChange={event=>change('website',event.target.value)} maxLength={2048} placeholder="https://yourproject.com"/></label>
+          <label className="st-field">{t('Official X profile')}<ProjectLinkInput label={t('X profile')} profile value={form.xProfile} onChange={event=>change('xProfile',event.target.value)} maxLength={2048} placeholder="https://x.com/yourproject"/></label>
+        </div>
+        <p className="st-hint st-lift-hint">{t(hasOfficialCollection?'Website and X are optional when a collection is linked.':'Keep at least one official home: your website or X profile.')}</p>
+        <label className="st-field">{t('Main game or app link')} <span className="st-optional">{t('Optional')}</span><ProjectLinkInput label={t('Launch link')} value={form.launchUrl} onChange={event=>change('launchUrl',event.target.value)} maxLength={2048} placeholder="https://yourproject.com/play"/></label>
+        <div className="st-owner-link-heading"><h3>{t('Apps and official links')} <small>{form.links.length}/12</small></h3><button type="button" className="st-text-button" disabled={form.links.length>=12} onClick={()=>{setExpandedLinks(open=>[...open,form.links.length]);change('links',[...form.links,{label:'',url:'',type:''}]);}}><Plus size={15}/> {t('Add a link')}</button></div>
+        <div className="st-owner-links">{form.links.map((link,index)=><div className="st-owner-link" data-link-index={index} key={index}>
+          <button type="button" className="st-owner-link-summary" aria-expanded={expandedLinks.includes(index)} aria-controls={'st-owner-link-'+index} onClick={()=>setExpandedLinks(open=>open.includes(index)?open.filter(n=>n!==index):[...open,index])}>{link.label||t('Link {number}').replace('{number}',String(index+1))}<ChevronDown size={15}/></button>
+          <div id={'st-owner-link-'+index} hidden={!expandedLinks.includes(index)}>
+            <div className="st-fields-two"><label className="st-field">{t('Name')}<input value={link.label} maxLength={50} required onChange={event=>changeLink(index,'label',event.target.value)}/></label><label className="st-field">{t('Type')} <span className="st-optional">{t('Optional')}</span><input value={link.type??''} maxLength={40} onChange={event=>changeLink(index,'type',event.target.value)}/></label></div>
+            <label className="st-field">{t('Official destination')}<ProjectLinkInput label={t('Destination link')} value={link.url} maxLength={2048} required placeholder="https://" onChange={event=>changeLink(index,'url',event.target.value)}/></label>
+            <button type="button" className="st-text-button" aria-label={t('Remove link {number}').replace('{number}',String(index+1))} onClick={()=>{setExpandedLinks(open=>open.filter(n=>n!==index).map(n=>n>index?n-1:n));change('links',form.links.filter((_,n)=>n!==index));}}><Trash2 size={14}/> {t('Remove link')}</button>
+          </div>
+        </div>)}</div>
+      </section>
+      <div className="st-owner-submit">
+        {formError&&<p className="st-error" role="alert">{t(formError)}</p>}
+        <div><small>{t('Reviewed before going live.')}</small><button type="submit" className="st-button st-primary" disabled={busy||artworkBusy}>{(busy||artworkBusy)&&<LoaderCircle size={16} className="st-spin"/>}{t(artworkBusy?'Finishing upload…':busy?'Sending…':'Submit changes')}</button></div>
+      </div>
+    </form>
+  </section>;
 
   const desk=owned.find(item=>item.project.id===deskId)??owned[0];
   const pending=!!desk&&edits.some(e=>e.projectId===desk.project.id&&e.status==='pending');
   function action(value:StudioWorkflow){
     if(!desk)return;
     if(value==='profile'&&!pending)edit(desk);
+    if(value==='artwork'&&!pending)edit(desk,'artwork');
     if(value==='updates')setUpdatesProject(desk.project);
     if(value==='events')setEventsProject(desk.project);
     if(value==='analytics')setAnalyticsProject(desk.project);
   }
   return <section className="st-owned-workspace">
-   <div className="st-section-heading"><div><h2>{t('My projects')}</h2>{loaded&&<span className="st-count">{owned.length}</span>}</div><button type="button" className="st-text-button" disabled={loading} onClick={()=>void load()}><RefreshCw size={14} className={loading?'st-spin':''}/> {t('Refresh')}</button></div>
+   {(!desk||error)&&<div className="st-section-heading"><h2>{t('My projects')}</h2><button type="button" className="st-text-button" disabled={loading} onClick={()=>void load()}><RefreshCw size={14} className={loading?'st-spin':''}/> {t('Refresh')}</button></div>}
    {error?<p className="st-error" role="alert">{t(error)}</p>:!loaded?<div className="st-panel st-review-empty" role="status"><LoaderCircle size={25} className="st-spin"/><p>{t('Loading your projects…')}</p></div>:!desk?
-    <div className="st-panel st-review-empty"><div className="st-symbol"><FolderKanban size={26}/></div><h2>{t('Your next chapter starts here.')}</h2><p>{t('Approved applications and confirmed project claims will appear here. You can add a new project or claim an existing listing from its project page.')}</p><div className="st-empty-actions">{onAddProject&&<button type="button" className="st-button st-primary" onClick={onAddProject}><Plus size={15}/> {t('Add a project')}</button>}<a href={path('/#discover')} className="st-button st-secondary">{t('Find my listing')} <ArrowRight size={15}/></a></div></div>:
-    <StudioProjectDesk project={desk.project} account={session.userId!} projects={owned.map(item=>item.project)} pending={pending} onProject={setDeskId} onAction={action} refreshKey={deskRefresh}/>}
+    <div className="st-panel st-review-empty"><div className="st-symbol"><FolderKanban size={26}/></div><h2>{t('No projects yet')}</h2><p>{t('Add a project or claim an existing listing from its project page.')}</p><div className="st-empty-actions">{onAddProject&&<button type="button" className="st-button st-primary" onClick={onAddProject}><Plus size={15}/> {t('Add a project')}</button>}<a href={path('/#discover')} className="st-button st-secondary">{t('Find my listing')} <ArrowRight size={15}/></a></div></div>:
+    <StudioProjectDesk project={desk.project} account={session.userId!} projects={owned.map(item=>item.project)} pending={pending} onProject={setDeskId} onAction={action} refreshKey={deskRefresh} onRefresh={()=>void load()} refreshing={loading}/>}
    {!error&&desk&&edits.some(edit=>edit.projectId===desk.project.id)&&<section className="st-panel st-form st-edit-history"><div className="st-section-heading"><h2>{t('Project profile decisions')}</h2></div>{edits.filter(edit=>edit.projectId===desk.project.id).slice(0,8).map(edit=><article className="st-history-row" key={edit.id}><div><h3>{edit.projectName}</h3><p>{t('Submitted')} {formattedDate(edit.createdAt)}</p>{edit.reviewNote&&<p className="st-feedback">{edit.reviewNote}</p>}</div><span className={`st-status st-status-${edit.status}`}>{t(edit.status==='approved'?'Changes published':statusLabel(edit.status))}</span></article>)}</section>}
   </section>;
 }

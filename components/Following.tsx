@@ -21,7 +21,7 @@ function stateOf(body:Record<string,unknown>,account:string|null):FollowState{
   return {count:body.count,following:body.following===true};
 }
 export function ProjectFollow({id,account,signIn,canSignIn}:{id:string;account:string|null;signIn:string;canSignIn:boolean}){
-  const {t}=usePublicLocale();
+  const {t,language}=usePublicLocale();
   const path='/api/following/'+encodeURIComponent(id);
   const [state,setState]=useState<FollowState|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[attempt,retry]=useState(0);
   const lock=useRef(false);
@@ -37,10 +37,10 @@ export function ProjectFollow({id,account,signIn,canSignIn}:{id:string;account:s
     catch(e){setState(null);setError(message(e));}finally{lock.current=false;setBusy(false);}
   }
   return <section className="project-follow" aria-label={t("Project following")}>
-    <div><Radio size={18} aria-hidden="true"/><strong aria-live="polite">{state?state.count.toLocaleString()+' '+(state.count===1?'follower':'followers'):error?'Count unavailable':'Checking followersâ€¦'}</strong></div>
-    {error?<><span role="alert">{error}</span><button type="button" className="button button-outline" onClick={()=>retry(n=>n+1)}>{t("Refresh")}</button></>
+    <div><Radio size={18} aria-hidden="true"/><strong aria-live="polite">{state?state.count.toLocaleString(language)+' '+t(state.count===1?'follower':'followers'):t(error?'Count unavailable':'Checking followers…')}</strong></div>
+    {error?<><span role="alert">{t(error)}</span><button type="button" className="button button-outline" onClick={()=>retry(n=>n+1)}>{t("Refresh")}</button></>
     :account?<button type="button" className="button button-outline" aria-pressed={state?.following??false} disabled={!state||busy} onClick={()=>void toggle()}>{state?.following&&<Check size={15}/>}
-    {busy?(state?.following?'Unfollowingâ€¦':'Followingâ€¦'):state?.following?'Following':'Follow project'}</button>
+    {t(busy?(state?.following?'Unfollowing…':'Following…'):state?.following?'Following':'Follow project')}</button>
     :canSignIn?<a className="button button-outline" href={signIn} target="_top">{t("Sign in to follow")}</a>:null}
   </section>;
 }
@@ -55,8 +55,8 @@ export function FollowingLibrary({account,projects,onOpen}:{account:string;proje
       if(!controller.signal.aborted)setIds(body.projectIds);}).catch(e=>{if(!controller.signal.aborted){setIds(null);setError(message(e));}});
     return()=>controller.abort();},[account,version]);
   const byId=new Map(projects.map(p=>[p.id,p]));
-  return <section className="library-home following-library" aria-label={t("Following")}><h2><Radio size={21}/> {t("Following")}</h2>
-    {error?<p role="alert">{error} <button className="text-link" onClick={()=>refresh(v=>v+1)}>{t("Retry")}</button></p>:ids===null?<p role="status">Loading followed projectsâ€¦</p>:ids.length===0?<p>Follow a project from its page to find it here. Save projects for quick launch.</p>:
+  return <section className="library-home following-library" aria-label={t("Following")}>
+    {error?<p role="alert">{t(error)} <button className="text-link" onClick={()=>refresh(v=>v+1)}>{t("Retry")}</button></p>:ids===null?<p role="status">{t("Loading followed projects…")}</p>:ids.length===0?<p>{t("Follow a project from its page to find it here.")}</p>:
     <ul>{ids.map(id=>{const p=byId.get(id);return p?<li key={id}><button onClick={()=>onOpen(p)}>{p.name}<ArrowUpRight size={16}/></button></li>:null;})}</ul>}
   </section>;
 }

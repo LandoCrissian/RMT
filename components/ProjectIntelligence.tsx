@@ -22,7 +22,8 @@ export default function ProjectIntelligence({project,floor,onUpdates,connections
   return()=>c.abort();
  },[project.id]);
  const d=snapshot?.id===project.id?snapshot:null,now=Date.now();
- const history=(d?.history??[]).filter(p=>validFloorPoint(p,now)).sort((a,b)=>a.observedAt-b.observedAt);
+ const history=[...new Map((d?.history??[]).filter(p=>validFloorPoint(p,now)).map(p=>[p.observedAt,p])).values()].sort((a,b)=>a.observedAt-b.observedAt);
+ const hasHistory=chartHasCoverage(history);
  const observation=projectProfileFloor(floor,history,now);
  const current=observation?.point,usd=observation?.usd;
  const dollars=current&&usd?formatFloorUsd(current.wei,usd.centsPerEth,language):null;
@@ -32,15 +33,16 @@ export default function ProjectIntelligence({project,floor,onUpdates,connections
  const label=profile==='gaming'?'Game brief':profile==='nft'||project.collections?.length?'Collection brief':profile==='defi'||profile==='infrastructure'?'Protocol brief':'Project brief';
  const stats=d?.metrics;
  const news=d?.activity.filter(item=>item.updateId).slice(0,4)??[];
+ if(!connections.length&&!current&&!stats&&momentum===null&&!news.length&&!d?.events.length&&!hasHistory)return null;
  return <section className="pi" aria-label={t('Project intelligence')}>
-  <header className="pi-head"><span><Compass size={15}/>{t('Project intelligence')}</span><h2>{t(label)}</h2></header>
+  <header className="pi-head"><h2><Compass size={16} aria-hidden="true"/>{t(label)}</h2></header>
   {(current||stats||momentum!==null)&&<div className="pi-signals">
    {current&&<div className="pi-signal"><span>{t(current.stale?'Last known floor':'OpenSea floor')}</span><strong>{dollars?(dollars.startsWith('<')?dollars:'≈'+dollars):eth}</strong>
     {dollars&&usd&&<small>{eth} · {t(usd.stale?'Last known USD estimate':'USD estimate')}{usd.stale&&usd.asOf!==current.observedAt&&<> · <time dateTime={new Date(usd.asOf).toISOString()}>{date(usd.asOf)}</time></>}</small>}<small><time dateTime={new Date(current.observedAt).toISOString()}>{date(current.observedAt)}</time></small></div>}
    {stats&&<div className="pi-signal"><span>{t('Observed sales · 24h')}</span><strong>{new Intl.NumberFormat(language).format(stats.sales)}</strong><small>{new Intl.NumberFormat(language,{maximumFractionDigits:4}).format(stats.volumeEth)} ETH · OpenSea</small><small>{date(stats.asOf)}</small></div>}
    {momentum!==null&&<div className="pi-signal"><span>{t('RMT interest · 7 days')}</span><strong>{new Intl.NumberFormat(language).format(momentum)}</strong><small>{t('Unique browsers on RMT, not holders')}</small></div>}
   </div>}
-  {chartHasCoverage(history)&&<details className="pi-history"><summary><ChartNoAxesCombined size={15}/>{t('Floor history')} · ETH</summary>
+  {hasHistory&&<details className="pi-history"><summary><ChartNoAxesCombined size={16} aria-hidden="true"/><span>{t('Floor history')} · ETH</span></summary>
    <FloorHistory points={history} language={language} label={t('Observed OpenSea asking prices in ETH')}/><small>{date(history[0].observedAt)} – {date(history.at(-1)!.observedAt)}</small>
   </details>}
   {!!(news.length||d?.events.length)&&<div className="pi-activity"><h3><Radio size={15}/>{t('Project pulse')}</h3>
@@ -50,13 +52,12 @@ export default function ProjectIntelligence({project,floor,onUpdates,connections
   {!!connections.length&&<div className="pi-activity"><h3><Compass size={15}/>{t('Linked by this project')}</h3>
    {connections.map(c=><a className="pi-row" key={c.href} href={c.href}><span><strong>{c.name}</strong></span><ArrowUpRight size={15}/></a>)}
   </div>}
-  {!connections.length&&!current&&!stats&&momentum===null&&!news.length&&!d?.events.length&&<p>{t('Explore the project’s official destinations or open the Updates tab.')}</p>}
  </section>;
 }
 function FloorHistory({points,label,language}:{points:FloorPoint[];label:string;language:string}){
  const data=points.map(p=>({time:p.observedAt,value:Number(p.wei)/1e18}));
  const low=Math.min(...data.map(p=>p.value)),high=Math.max(...data.map(p=>p.value)),width=360,height=84,first=data[0].time,last=data.at(-1)!.time;
- return <svg viewBox="0 0 360 84" role="img" aria-label={label} preserveAspectRatio="none">
+ return <svg className="pi-chart" viewBox="0 0 360 84" role="img" aria-label={label} preserveAspectRatio="none">
   <path d="M8 8H352M8 42H352M8 76H352" className="pi-gridlines"/>
   {data.map((p,i)=><circle key={p.time} cx={8+(p.time-first)/(last-first)*(width-16)} cy={high===low?42:8+(high-p.value)/(high-low)*(height-16)} r="2.5"><title>{formatFloorEth(points[i].wei,language)} ETH · {new Date(p.time).toISOString()}</title></circle>)}
  </svg>;
