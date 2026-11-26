@@ -1,3 +1,6 @@
+import {readNftPaper} from '@/lib/server/lammb-nft-paper';
+import {seedPaper} from '@/lib/lammb-nft-paper';
+import {LammbNftPaper} from '@/components/LammbNftPaper';
 import {runtime} from '@/lib/server/runtime';
 import {readMintRadar} from '@/lib/server/lammb-mint-radar';
 import {LammbLiveRadar} from '@/components/LammbLiveRadar';
@@ -6,4 +9,4 @@ import '@/components/lammb-mint-desk.css';
 import type {Metadata} from 'next';
 export const metadata:Metadata={title:'Mint Desk | RMT',description:'Reviewed Robinhood Chain mint phases and access rules.',robots:{index:false,follow:false}};
 export const dynamic='force-dynamic';
-export default async function Page(){const now=Date.now(),value=await readMintRadar(runtime().BUCKET,now).catch(()=>null);return <LammbMintDesk radar={<LammbLiveRadar r={value?.r??null} now={now} es={false}/>}/>;}
+export default async function Page(){const now=Date.now(),bucket=runtime().BUCKET;const [value,paper]=await Promise.all([readMintRadar(bucket,now).catch(()=>null),readNftPaper(bucket).catch(()=>null)]);return <LammbMintDesk radar={<><LammbLiveRadar r={value?.r??null} now={now} es={false}/><LammbNftPaper state={paper?.state??seedPaper()} es={false}/></>}/>;}

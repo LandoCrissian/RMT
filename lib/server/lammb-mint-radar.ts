@@ -1,3 +1,4 @@
+import {advanceNftPaper} from './lammb-nft-paper';
 import {boundedBody} from './bounded-market-body';
 import {readOpenSeaCredential} from './opensea-rotation';
 import {discoverySlugs,hour,parseRadarDrop,radarPins,retention,type Drop,type Radar} from '../lammb-mint-radar';
@@ -55,5 +56,6 @@ export async function refreshMintRadar(bucket:R2Bucket|undefined,bootstrap:strin
   const pins=new Set(latest.map(d=>d.slug+':'+d.contract));
   state.frames=[{at:now,drops:latest},...r.frames.map(f=>({...f,drops:f.drops.filter(d=>pins.has(d.slug+':'+d.contract))})).filter(f=>f.drops.length)].slice(0,8);
  }else state.status=code;
- await bucket.put(key,JSON.stringify(state),{onlyIf:{etagMatches:lease.etag}});
+ const saved=await bucket.put(key,JSON.stringify(state),{onlyIf:{etagMatches:lease.etag}});
+ if(saved&&state.status==='observed')await advanceNftPaper(bucket,state,bootstrap,rotation).catch(()=>undefined);
 }

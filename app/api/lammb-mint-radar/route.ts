@@ -1,3 +1,4 @@
+import {advanceNftPaper,readNftPaper} from '@/lib/server/lammb-nft-paper';
 import {waitUntil} from 'cloudflare:workers';
 import {runtime} from '@/lib/server/runtime';
 import {readMintRadar,refreshMintRadar} from '@/lib/server/lammb-mint-radar';
@@ -12,7 +13,11 @@ export async function GET(){
    // not wait for OpenSea and no visitor input reaches a provider.
    waitUntil(refreshMintRadar(env.BUCKET,env.RMT_OPENSEA_READ_TOKEN,env.RMT_OPENSEA_ROTATION_KEY,now).catch(()=>undefined));
   }
+  const paper=await readNftPaper(env.BUCKET).catch(()=>null);
+  if(env.BUCKET&&r.status==='observed'&&r.frames[0]&&(paper?.state.sourceAt??0)<r.frames[0].at){
+    waitUntil(advanceNftPaper(env.BUCKET,r,env.RMT_OPENSEA_READ_TOKEN,env.RMT_OPENSEA_ROTATION_KEY,now).catch(()=>undefined));
+  }
   const {attempt,completeAt,status,feedOk,detailOk,quota,limit}=r;
-  return Response.json({attempt,completeAt,status,feedOk,detailOk,quota,limit},options);
+  return Response.json({attempt,completeAt,status,feedOk,detailOk,quota,limit,paper:paper?{run:paper.state.run,checks:paper.state.checks}:null},options);
  }catch{return Response.json({status:'unavailable'},options);}
 }
