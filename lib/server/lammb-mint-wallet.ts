@@ -1,6 +1,6 @@
 import {keccak_256} from '@noble/hashes/sha3';
 import {bytesToHex,hexToBytes} from '@noble/hashes/utils';
-import {addressWord,chainUnavailable,tag,vaultChain} from './lammb-rpc';
+import {addressWord,chainUnavailable,tag,vaultChain,type VaultRpc} from './lammb-rpc';
 import {publicWalletCheck,walletDrops,type WalletDrop} from '../lammb-mint-wallet';
 
 const seaDrop='0x00005ea00ac477b1030ce78506496e8c2de24bf5';
@@ -13,22 +13,26 @@ export function codeMatches(value:unknown,expected:string){
  return typeof value==='string'&&value.length<=49154&&/^0x(?:[0-9a-f]{2})+$/i.test(value)&&
   bytesToHex(keccak_256(hexToBytes(value.slice(2))))===expected;
 }
+export async function verifyMintCollection(slug:WalletDrop,rpc:VaultRpc,at:string){
+ const target=walletDrops[slug].address,pin=collectionPins[slug];
+ const [collectionCode,implementation]=await Promise.all([rpc('eth_getCode',[target,at]),
+  'implementation' in pin?rpc('eth_getCode',[pin.implementation,at]):Promise.resolve(null)]);
+ if(!codeMatches(collectionCode,pin.hash)||('implementationHash' in pin&&!codeMatches(implementation,pin.implementationHash)))throw chainUnavailable();
+}
 // Public read-only ABI calls. All contract targets are operator-reviewed pins,
 // including the immutable clone's implementation; unmatched code fails closed.
 export async function walletMintRead(slug:WalletDrop,wallet:string,chain=vaultChain){
- const target=walletDrops[slug].address,pin=collectionPins[slug];
+ const target=walletDrops[slug].address;
  return chain(async(rpc,head)=>{
   const at=tag(head.number);
-  const [venueCode,collectionCode,implementation,terms,stats]=await Promise.all([
-   rpc('eth_getCode',[seaDrop,at]),rpc('eth_getCode',[target,at]),
-   'implementation' in pin?rpc('eth_getCode',[pin.implementation,at]):Promise.resolve(null),
+  const [venueCode,terms,stats]=await Promise.all([
+   rpc('eth_getCode',[seaDrop,at]),
    rpc('eth_call',[{to:seaDrop,data:'0xbc6a629c'+addressWord(target),gas:'0x493e0'},at]),
-   rpc('eth_call',[{to:target,data:'0x840e15d4'+addressWord(wallet),gas:'0x493e0'},at]),
+   rpc('eth_call',[{to:target,data:'0x840e15d4'+addressWord(wallet),gas:'0x493e0'},at]),verifyMintCollection(slug,rpc,at),
   ]);
-  if(!codeMatches(venueCode,seaHash)||!codeMatches(collectionCode,pin.hash)||
-    ('implementationHash' in pin&&!codeMatches(implementation,pin.implementationHash)))throw chainUnavailable();
+  if(!codeMatches(venueCode,seaHash))throw chainUnavailable();
   const verified=publicWalletCheck(terms,stats,head.number,head.timestamp);
   if(!verified)throw chainUnavailable();
-  return verified;
+  return {...verified,blockHash:head.hash};
  });
 }

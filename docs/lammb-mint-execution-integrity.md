@@ -1,0 +1,43 @@
+# LAMMB Mint Intelligence 4.1
+
+The $20 NFT paper desk is separate from the Bitcoin desks. No real funds or
+orders can be used by this collector. The existing OpenSea/RPC read paths and
+hourly market intake are unchanged. Successful observations are not promised.
+
+- `lammb-nft-4.1.0` locks the cents reducer, risk limits and accounting. Advance
+  it by adding a supported reducer and new policy version, not editing the code
+  that interprets existing frames. The collector records a single decision time
+  alongside the source time, FX timestamp and normalized proof results.
+- A lot records chain, contract, exact token ID and originating block number
+  and hash. A later quote must name that lot and same token, use a newer block and
+  an unused offer, and verify the original block is still canonical. A live
+  public mint is not required for an existing lot. The collector will attempt
+  only the top supported candidate per collection in a bounded scan.
+- Entry uses a reviewed public mint and synthetic mint/approval/bid simulation.
+  Exit tests fresh on-chain offer status, counter, balance, allowance, expiry
+  and exact-token royalty. It stages only the original token in ephemeral
+  simulation state and proves the simulated token transfer and net WETH.
+  This models paper inventory, not control over a real NFT. If the exact token
+  does not exist on-chain or cannot be staged and sold in simulation, the
+  paper lot stays open. No wallet signature or transaction is created.
+- Gross proceeds round down. Payment deductions, mint cost and gas round up.
+  Gas includes a conservative 2x execution-gas reserve, not a promise about
+  actual rollup fees. Fees and royalties are not counted twice. Unsold lots use
+  conservative liquidation marks for drawdown, never credited cash. The ETH and
+  cash benchmarks are retained.
+- Legacy v1 storage is never overwritten. Its opening state is snapshotted
+  verbatim in the v4.1 evidence chain. Cash other than $20, any booked trade or
+  costs, or any open lot makes the legacy segment unverified. That segment
+  remains on record, with trading paused and its realized result excluded
+  from the Mint Desk performance display. No retroactive fill is fabricated.
+- R2 evidence lives under `intelligence/lammb-nft-paper-41/evidence/`. Each
+  record is write-once by content address in application code and SHA-256
+  linked to its predecessor. The head advances by conditional ETag write
+  after evidence is durable. A losing write can leave an uncommitted object,
+  which does not belong to the ledger. This is tamper-evident application
+  storage, not external WORM storage or an on-chain anchor.
+- `replayEvidence` walks a committed tip, validates the chain and recomputes
+  decisions, positions, cash and fees from saved inputs without contacting
+  a market or rewriting state. The public desk shows a shortened checkpoint,
+  not the raw journal. Fault tests cover exact identity, evidence freshness,
+  provider cooldown, duplicate frames, legacy hold, and conditional storage.
