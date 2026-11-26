@@ -132,3 +132,15 @@ export async function saveEvent(db:D1Database,user:string,input:unknown){
   const r=await db.prepare('INSERT INTO calendar_members(user_id,event_id,reminder) SELECT ?,id,? FROM calendar_events WHERE id=? AND '+publicRows+" AND status<>'cancelled' AND "+activeControlMemberSql('?')+' ON CONFLICT(user_id,event_id) DO UPDATE SET reminder=excluded.reminder').bind(user,+b.reminder,id,user).run();
   if(!r.meta.changes)throw new InputError('Event unavailable.',404);return {ok:true};
 }
+
+/** Upcoming published NFT calendar entries. Drafts, revoked visibility and cancellations stay private. */
+export async function publishedRadarCalendar(db:D1Database,now:number){
+ const [directory,rows]=await Promise.all([catalog(db),db.prepare(
+  "SELECT * FROM calendar_events WHERE "+publicRows+" AND type_id='nft' AND status<>'cancelled' AND json_extract(published,'$.startsAt')>? ORDER BY json_extract(published,'$.startsAt'),id LIMIT 32"
+ ).bind(now).all<Row>()]);
+ const projects=new Map(directory.projects.map(project=>[project.id,project]));
+ return rows.results.flatMap(row=>{
+  const project=projects.get(row.project_id);
+  return project?[projectEvent(row,project)]:[];
+ });
+}

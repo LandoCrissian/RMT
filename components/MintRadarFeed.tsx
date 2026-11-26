@@ -1,6 +1,7 @@
 'use client';
 import {useEffect,useMemo,useRef,useState} from 'react';
 import {ArrowUpRight,Bookmark,ChevronDown,Radio,Search,Wallet} from 'lucide-react';
+import {nextRadarOpening,radarEventIcs} from '../lib/mint-radar-calendar';
 import {MintWalletShortcut} from './MintRadarFilters';
 import {feedFilters,filterFeed,mergePublicMintRows,type FeedCard,type FeedFilter} from '../lib/mint-radar-feed';
 import {type HolderCheck,type WalletCheck} from '../lib/lammb-mint-wallet';
@@ -14,7 +15,7 @@ import {LammbMintWarmup} from './LammbMintCountdown';
 
 const guest:StudioSession={authenticated:false,userId:null,displayName:null,isAdmin:false};
 const valid=(w:string)=>/^0x[0-9a-f]{40}$/i.test(w)&&!/^0x0{40}$/i.test(w);
-const key='rmt-radar-public-wallet-v1';
+const key='rmt-radar-public-wallet-v1', savesKey='rmt-radar-saved-v1';
 const ttl=120_000;
 export function MintRadarFeed({rows:marketRows,initial,es,incomplete,profiles={},finder=false,terms=null}:{rows:FeedCard[];initial:number;es:boolean;incomplete:boolean;profiles?:RadarProfiles;finder?:boolean;terms?:MintFinderRow[]|null}){
  const t=(en:string,sp:string)=>es?sp:en, lang=es?'es-US':'en-US';
@@ -23,6 +24,8 @@ export function MintRadarFeed({rows:marketRows,initial,es,incomplete,profiles={}
  const [busy,setBusy]=useState(false),[finished,setFinished]=useState(false),[err,setErr]=useState(''),[libraryMessage,setLibraryMessage]=useState('');
  const [proofs,setProofs]=useState<Record<string,WalletCheck|HolderCheck>>({});
  const [session,setSession]=useState(guest),[sessionState,setSessionState]=useState<SessionStatus>('loading'),[sessionRev,setSessionRev]=useState(0);
+ const [savedMints,setSavedMints]=useState<string[]>([]),[lane,setLane]=useState<'all'|'calendar'|'active'|'saved'>('all');
+ const [chainCheckedAt,setChainCheckedAt]=useState<number|null>(null);
  const [observations,setObservations]=useState(terms),[selected,setSelected]=useState('');
  const walletPanel=useRef<HTMLDetailsElement>(null),walletInput=useRef<HTMLInputElement>(null);
  const rows=useMemo(()=>mergePublicMintRows(marketRows,finder?observations:null,now,profiles),[marketRows,finder,observations,now,profiles]);
@@ -35,9 +38,9 @@ export function MintRadarFeed({rows:marketRows,initial,es,incomplete,profiles={}
    pending=true;
    try{
     const response=await fetch('/api/mint-radar/public-mints',{cache:'no-store',signal:AbortSignal.any([end.signal,AbortSignal.timeout(8000)])});
-    const data=response.ok?await response.json() as {status?:string;rows?:MintFinderRow[]}:null;
+    const data=response.ok?await response.json() as {status?:string;rows?:MintFinderRow[];chainCheckedAt?:number|null}:null;
     if(!end.signal.aborted&&data?.status==='ok'&&Array.isArray(data.rows)){
-     setObservations(data.rows.filter(row=>isPublicMintDrop(row.key)));setNow(Date.now());
+     setObservations(data.rows.filter(row=>isPublicMintDrop(row.key)));setChainCheckedAt(data.chainCheckedAt??null);setNow(Date.now());
     }
    }catch{/* Existing observations still expire against the page clock. */}
    finally{pending=false;}
@@ -50,6 +53,7 @@ export function MintRadarFeed({rows:marketRows,initial,es,incomplete,profiles={}
  const call=useRef<AbortController|null>(null);
  useEffect(()=>{setLocal(true);setNow(Date.now());const tick=setInterval(()=>setNow(Date.now()),15000);
   try{const address=localStorage.getItem(key);if(address&&valid(address)){setWallet(address);setRemember(true);}}catch{}
+  try{const raw:unknown=JSON.parse(localStorage.getItem(savesKey)??'[]');if(Array.isArray(raw))setSavedMints(raw.filter(x=>typeof x==='string'&&x.length<=120).slice(0,50));}catch{}
   return()=>{clearInterval(tick);call.current?.abort();};
  },[]);
  useEffect(()=>{if(!hasProfiles){setSessionState('ready');return;}
@@ -61,7 +65,7 @@ export function MintRadarFeed({rows:marketRows,initial,es,incomplete,profiles={}
   return()=>ctrl.abort();
  },[hasProfiles,sessionRev]);
  const library=useProjectLibrary(session,sessionState,()=>setSessionRev(n=>n+1));
- const filters={all:t('All','Todas'),free:t('Free','Gratis'),public:t('Public','Públicas'),gtd:'GTD',allowlist:'WL',fcfs:'FCFS',upcoming:t('Upcoming','Próximas'),wallet:t('Wallet matches','Con cupo'),lammb:t('LAMMB holders','Titulares LAMMB')};
+ const filters={all:t('All','Todas'),free:t('Free','Gratis'),public:t('Public','Públicas'),gtd:'GTD',allowlist:'WL',fcfs:'FCFS',upcoming:t('Upcoming','Próximas'),wallet:t('Wallet matches','Con cupo'),holders:t('Holder phases','Fases para titulares'),lammb:t('LAMMB holders','Titulares LAMMB')};
  const phaseLabel:Record<string,string>={public:t('Public','Pública'),gtd:'GTD',allowlist:t('Allowlist','Lista de acceso'),fcfs:'FCFS',holders:t('Holder mint','Para titulares'),unknown:t('Unconfirmed','Sin confirmar'),unverified:t('Unconfirmed','Sin confirmar')};
  const statuses={announced:t('Announced','Anunciada'),upcoming:t('Scheduled','Programada'),observed:t('Open at last check','Abierta al consultar'),stale:t('Stale','Desactualizada'),exhausted:t('Sold out','Agotada'),unconfirmed:t('Unconfirmed','Sin confirmar'),closed:t('Closed','Cerrada')};
  const date=(stamp:number)=>new Intl.DateTimeFormat(lang,{dateStyle:'medium',timeStyle:'short',...(local?{}:{timeZone:'UTC'})}).format(stamp)+(local?'':' UTC');
@@ -69,7 +73,22 @@ export function MintRadarFeed({rows:marketRows,initial,es,incomplete,profiles={}
  const supported=[...new Set(rows.flatMap(x=>x.walletKey?[x.walletKey]:[]))];
  const fresh=(p:WalletCheck|HolderCheck|undefined)=>p&&p.timestamp*1000<=now+15_000&&now-p.timestamp*1000<=ttl?p:undefined;
  const room=supported.filter(k=>{const p=fresh(proofs[k]);return p&&'publicStatus' in p&&p.publicStatus==='room'&&p.close*1000>now&&(p.publicRemaining??0)>0;});
- const shown=filterFeed(rows,query,filter,room,now);
+ const saveKey=(row:FeedCard)=>row.contract??row.id;
+ const shown=filterFeed(rows,query,filter,room,now).filter(row=>lane==='all'||
+  (lane==='calendar'&&nextRadarOpening(row,now)!==null)||
+  (lane==='active'&&row.status==='observed'&&row.ends!==null&&row.ends>now&&row.checked!==null&&now-row.checked<=7_200_000)||
+  (lane==='saved'&&savedMints.includes(saveKey(row))));
+ function toggleMint(row:FeedCard){
+  const id=saveKey(row),next=savedMints.includes(id)?savedMints.filter(k=>k!==id):[id,...savedMints].slice(0,50);
+  setSavedMints(next);
+  try{localStorage.setItem(savesKey,JSON.stringify(next));}catch{setLibraryMessage(t('This browser could not keep the save.','El navegador no pudo guardar la acuñación.'));}
+ }
+ function downloadReminder(row:FeedCard){
+  const event=radarEventIcs(row,Date.now(),es);if(!event)return;
+  const url=URL.createObjectURL(new Blob([event],{type:'text/calendar;charset=utf-8'}));
+  const link=document.createElement('a');link.href=url;link.download='rmt-mint.ics';link.click();
+  window.setTimeout(()=>URL.revokeObjectURL(url),1000);
+ }
  const targetKey=supported.includes(selected)?selected:'';
  const label=(k:string)=>rows.find(x=>x.walletKey===k)?.name??k;
  function openWallet(key:string){
@@ -104,6 +123,11 @@ export function MintRadarFeed({rows:marketRows,initial,es,incomplete,profiles={}
    <div className="md-section-title"><h2 id="radar-feed-title">{t('Mint highlights','Acuñaciones destacadas')}</h2><span>Robinhood Chain</span></div>
    <label className="radar-search"><Search size={17} aria-hidden="true"/><span className="sr-only">{t('Search mints','Buscar acuñaciones')}</span><input type="search" maxLength={90} placeholder={t('Search mints','Buscar acuñaciones')} value={query} onChange={e=>setQuery(e.target.value)}/></label>
    <div className="md-filter" role="group" aria-label={t('Filter mints','Filtrar acuñaciones')}>{feedFilters.map(f=><button key={f} type="button" aria-pressed={filter===f} onClick={()=>setFilter(f)}>{filters[f]}</button>)}</div>
+   <div className="md-filter" role="group" aria-label={t('Radar view','Vista del radar')}>
+    {(['all','calendar','active','saved'] as const).map((view,i)=><button key={view} type="button" aria-pressed={lane===view} onClick={()=>{setLane(view);setFilter('all');}}>
+     {[t('All discoveries','Todos los hallazgos'),t('Calendar','Calendario'),t('Live mints','Acuñaciones abiertas'),t('Saved on this device','Guardadas en este dispositivo')][i]}</button>)}
+   </div>
+   {chainCheckedAt!==null&&<p className="radar-status">{t('Last discovery snapshot','Última lectura de hallazgos')} · {date(chainCheckedAt)}{now-chainCheckedAt>=25*60_000?' · '+t('Refresh delayed','Actualización demorada'):''}</p>}
    <p className="radar-status" role="status">{shown.length} {t(shown.length===1?'mint':'mints',shown.length===1?'acuñación':'acuñaciones')}</p>
    {!shown.length&&<div className="md-card radar-empty"><p>{filter==='lammb'?t('No confirmed LAMMB holder allocation is published.','No se ha publicado una asignación confirmada para titulares de LAMMB.'):filter==='wallet'?t('No fresh public-cap matches. Check a wallet below.','No hay cupos públicos verificados. Consulta una billetera abajo.'):t('No mints match these filters.','Ninguna acuñación coincide con los filtros.')}</p>{filter==='wallet'&&<MintWalletShortcut es={es}/>}</div>}
    <div className="radar-list">{shown.map(x=>{
@@ -133,16 +157,21 @@ export function MintRadarFeed({rows:marketRows,initial,es,incomplete,profiles={}
       {x.note&&<p>{x.note}</p>}
       {x.lammb&&x.lammb.endsAt>now&&<p>{es?x.lammb.termsEs:x.lammb.terms} · <a href={x.lammb.source} target="_blank" rel="noreferrer">{t('Creator terms','Condiciones del creador')}</a></p>}
       {x.chainIdentityBlock&&x.contract&&<p>{t('Collection contract checked on-chain. Supply and wallet eligibility are unverified.','Contrato de la colección comprobado en cadena. Disponibilidad y elegibilidad sin verificar.')} · <a href={'https://robinhoodchain.blockscout.com/address/'+x.contract} target="_blank" rel="noreferrer">{t('View contract','Ver contrato')}</a>{!x.market&&' · '+t('Marketplace pending','Mercado pendiente')}</p>}
+      {x.mintActivity&&<p>{t('Finalized mint events in scanned blocks','Eventos de acuñación finalizados en bloques revisados')}: {x.mintActivity.count.toLocaleString(lang)} · {x.mintActivity.from}–{x.mintActivity.through}</p>}
+      {x.chainIdentityBlock&&<p>{t('Identity checked at block','Identidad comprobada en el bloque')} <a href={'https://robinhoodchain.blockscout.com/block/'+x.chainIdentityBlock} target="_blank" rel="noreferrer">{x.chainIdentityBlock}</a> · {t('Contract checks are not a project endorsement.','La comprobación del contrato no supone un respaldo al proyecto.')}</p>}
       {x.discoveryBlock&&<p>{x.chainIdentityBlock?t('Public schedule verified on-chain','Horario público verificado en cadena'):t('Finalized public schedule matched to OpenSea','Horario público finalizado y contrastado con OpenSea')} · <a href={'https://robinhoodchain.blockscout.com/block/'+x.discoveryBlock} target="_blank" rel="noreferrer">{t('Block','Bloque')} {x.discoveryBlock}</a></p>}
       {x.announcementWindow&&<p>{t('Conflicting announced dates','Fechas anunciadas en conflicto')} · {date(x.announcementWindow[0])} / {date(x.announcementWindow[1])}</p>}
       {x.onChain&&<p>{t('Public terms verified on-chain','Condiciones públicas verificadas en cadena')} · <a href={'https://robinhoodchain.blockscout.com/block/'+x.onChain.block} target="_blank" rel="noreferrer">{t('Block','Bloque')} {x.onChain.block}</a>{!chainPrimary?' · '+ethPrice(x.onChain.nativePriceWei)+' ETH':''}{' · '}{t('Ends','Termina')} {date(x.onChain.close*1000)}</p>}
       {!chainPrimary&&!x.chainIdentityBlock&&x.checked!==null&&<p>{t('Last marketplace check','Última consulta del mercado')} · {date(x.checked)}{x.remaining!==null?' · '+x.remaining+' '+t('remaining at check','disponibles al consultar'):''}</p>}
       {proof&&<p>{'holdings' in proof?t('Original Suited Apes held: ','Suited Apes originales: ')+proof.holdings+' · '+t('Snapshot eligibility not verified','Elegibilidad del registro sin verificar'):match?t('Remaining under public cap: ','Cupo público restante: ')+proof.publicRemaining:t('No public cap availability verified','No se verificó cupo público disponible')} · <a href={'https://robinhoodchain.blockscout.com/block/'+proof.block} target="_blank" rel="noreferrer">{t('Block','Bloque')} {proof.block}</a></p>}
+      {x.phases.some(p=>['gtd','allowlist','fcfs'].includes(p.kind))&&<p>{t('Phase terms are listed below. A GTD, WL or FCFS phase does not establish this wallet’s eligibility.','Consulta las fases abajo. Una fase GTD, WL o FCFS no confirma la elegibilidad de esta billetera.')}</p>}
       {!!x.phases.length&&<ul className="md-phases">{x.phases.map(p=><li key={p.id}><span>{phaseLabel[p.kind]} · {date(p.start)} – {date(p.end)}</span><strong>{priceEth(p)===null?'—':priceEth(p)+' ETH'}</strong></li>)}</ul>}
-      <div className="md-links">{x.market&&<a href={x.market} target="_blank" rel="noreferrer">{t('View on OpenSea','Ver en OpenSea')} <ArrowUpRight size={13}/></a>}{x.source&&<a href={x.source} target="_blank" rel="noreferrer">{t('Creator announcement','Anuncio del creador')} <ArrowUpRight size={13}/></a>}{x.profile&&<a href={(es?'/es':'')+'/projects/'+x.profile.slug}>{t('RMT project','Proyecto en RMT')} <ArrowUpRight size={13}/></a>}</div>
+      <div className="md-links">{x.market&&<a href={x.market} target="_blank" rel="noreferrer">{t('View on OpenSea','Ver en OpenSea')} <ArrowUpRight size={13}/></a>}{x.source&&<a href={x.source} target="_blank" rel="noreferrer">{(x.calendarEvent?t('Published calendar event','Evento publicado en el calendario'):t('Creator announcement','Anuncio del creador'))} <ArrowUpRight size={13}/></a>}{x.profile&&<a href={(es?'/es':'')+'/projects/'+x.profile.slug}>{t('RMT project','Proyecto en RMT')} <ArrowUpRight size={13}/></a>}</div>
      </div>
      {(chainPrimary||open===x.id)&&<div className="radar-quick-actions">
       {chainPrimary&&x.market&&open!==x.id&&<a href={x.market} target="_blank" rel="noreferrer">{t('View on OpenSea','Ver en OpenSea')} <ArrowUpRight size={13} aria-hidden="true"/></a>}
+      <button type="button" aria-pressed={savedMints.includes(saveKey(x))} onClick={()=>toggleMint(x)}><Bookmark size={14} aria-hidden="true"/>{savedMints.includes(saveKey(x))?t('Remove saved mint','Quitar acuñación guardada'):t('Save this mint','Guardar acuñación')}</button>
+      {nextRadarOpening(x,now)!==null&&<button type="button" onClick={()=>downloadReminder(x)}>{t('Calendar reminder (.ics)','Recordatorio de calendario (.ics)')}</button>}
       {x.walletKey&&<button type="button" onClick={()=>openWallet(x.walletKey!)}><Wallet size={14} aria-hidden="true"/>{x.walletKey===x.id&&x.onChain?t('Check public cap','Consultar cupo público'):t('Check wallet','Consultar billetera')}</button>}
      </div>}
     </article>;
@@ -155,7 +184,7 @@ export function MintRadarFeed({rows:marketRows,initial,es,incomplete,profiles={}
     <form onSubmit={check} className="radar-wallet-form"><label>{t('Public Robinhood Chain address','Dirección pública en Robinhood Chain')}<input ref={walletInput} value={wallet} onChange={e=>edit(e.target.value)} maxLength={42} required autoComplete="off" spellCheck={false} placeholder="0x…"/></label><label>{t('Mint to check','Acuñación a consultar')}<select value={targetKey} onChange={e=>{call.current?.abort();setBusy(false);setFinished(false);setErr('');setSelected(e.target.value);}}><option value="">{t('All supported mints','Todas las compatibles')}</option>{supported.map(k=><option key={k} value={k}>{label(k)}</option>)}</select></label><button className="button button-lime" disabled={busy||!supported.length}>{busy?t('Checking…','Consultando…'):t('Check supported mints','Consultar acuñaciones')}</button></form>
     <label className="radar-remember"><input type="checkbox" checked={remember} onChange={e=>{setRemember(e.target.checked);if(!e.target.checked)try{localStorage.removeItem(key);}catch{}}}/> {t('Remember on this device when I check','Recordar en este dispositivo al consultar')}</label>
     <p className="md-wallet-small">{t('No wallet connection or signature. The public address is sent to a Robinhood Chain RPC and isn’t saved by RMT.','Sin conexión ni firma. La dirección pública se envía a un nodo RPC y RMT no la guarda.')}</p>
-    <div role="status">{err&&<p className="md-wallet-error">{err}</p>}{finished&&targetKey&&fresh(proofs[targetKey])&&<p><strong>{label(targetKey)}</strong> · {'holdings' in fresh(proofs[targetKey])!?t('Holder balance checked. Snapshot eligibility not verified.','Saldo consultado. Elegibilidad sin verificar.'):room.includes(targetKey)?t('Remaining under public cap: ','Cupo público restante: ')+(fresh(proofs[targetKey]) as WalletCheck).publicRemaining:t('No available public cap verified.','No se verificó cupo público disponible.')}</p>}{finished&&!targetKey&&<p>{t('Public-cap matches','Cupos públicos disponibles')} · {room.length} {room.length>0&&<button className="button button-outline" type="button" onClick={()=>{setFilter('wallet');setQuery('');document.getElementById('mint-highlights')?.scrollIntoView();}}>{t('View matches','Ver coincidencias')}</button>}</p>}{!supported.length&&<p>{t('No supported checks in this feed yet.','Todavía no hay consultas compatibles en este radar.')}</p>}</div>
+    <div role="status">{err&&<p className="md-wallet-error">{err}</p>}{finished&&targetKey&&fresh(proofs[targetKey])&&<p><strong>{label(targetKey)}</strong> · {'holdings' in fresh(proofs[targetKey])!?t('Holder balance checked. Snapshot eligibility not verified.','Saldo consultado. Elegibilidad sin verificar.'):room.includes(targetKey)?t('Remaining under public cap: ','Cupo público restante: ')+(fresh(proofs[targetKey]) as WalletCheck).publicRemaining:t('No available public cap verified.','No se verificó cupo público disponible.')}</p>}{finished&&!targetKey&&<p>{t('Public-cap matches','Cupos públicos disponibles')} · {room.length} {room.length>0&&<button className="button button-outline" type="button" onClick={()=>{setFilter('wallet');setLane('all');setQuery('');document.getElementById('mint-highlights')?.scrollIntoView();}}>{t('View matches','Ver coincidencias')}</button>}</p>}{!supported.length&&<p>{t('No supported checks in this feed yet.','Todavía no hay consultas compatibles en este radar.')}</p>}</div>
    </div>
   </details>
   {incomplete&&<p className="radar-status">{t('Marketplace coverage may be incomplete.','La cobertura del mercado puede estar incompleta.')}</p>}

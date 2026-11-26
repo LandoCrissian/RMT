@@ -1,4 +1,5 @@
 import '@/components/rmt-public-operations.css';
+import {publishedRadarCalendar} from '@/lib/server/calendar';
 import {runtime} from '@/lib/server/runtime';
 import {readPublicMintFinder} from '@/lib/server/public-mint-finder';
 import {publicMintKeys} from '@/lib/public-mint-finder';
@@ -13,7 +14,7 @@ import {publicPageAlternates} from '@/lib/public-locales';
 export const metadata:Metadata={title:'Mint Radar | RMT',description:'Reviewed Robinhood Chain mint phases and access rules.',alternates:publicPageAlternates('mintRadar','en')};
 export const dynamic='force-dynamic';
 export default async function Page(){const now=Date.now(),env=runtime();const finder=env.RMT_PUBLIC_MINT_FINDER==='1';
-const [{r:market},terms,discovered]=await Promise.all([readMintRadar(env.BUCKET,now).catch(()=>({r:null})),finder?readPublicMintFinder(env.BUCKET,env.DB,now).catch(()=>null):null,env.RMT_NFT_DISCOVERY_PUBLIC==='1'?readAutonomousMintDrops(env.BUCKET,env.DB,now).catch(()=>[]):[]]);
+const [{r:market},terms,discovered,events]=await Promise.all([readMintRadar(env.BUCKET,now).catch(()=>({r:null})),finder?readPublicMintFinder(env.BUCKET,env.DB,now).catch(()=>null):null,env.RMT_NFT_DISCOVERY_PUBLIC==='1'?readAutonomousMintDrops(env.BUCKET,env.DB,now).catch(()=>[]):[],env.DB?publishedRadarCalendar(env.DB,now).catch(()=>[]):[]]);
 const r=withAutonomousMintDrops(market,discovered,now);
 const profiles=await readRadarProfiles(env.DB,r?.frames??[],now,r?.discovered,[...(finder?publicMintKeys:[]),...discovered.flatMap(x=>x.marketplaceSlug?[x.marketplaceSlug]:[])]).catch(()=>({}));
-return <LammbMintDesk radar={<LammbLiveRadar r={r} profiles={profiles} finder={finder} terms={terms} now={now} es={false}/>}/>;}
+return <LammbMintDesk radar={<LammbLiveRadar r={r} profiles={profiles} finder={finder} terms={terms} events={events} now={now} es={false}/>}/>;}

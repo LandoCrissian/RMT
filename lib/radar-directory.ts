@@ -12,6 +12,8 @@ export function radarDirectoryProfiles(projects:Project[],tracked:Iterable<strin
  const slugs=new Set(tracked), matches=new Map<string,{id:string;slug:string;name:string;artwork?:string}|null>();
  for(const p of projects){
   if(!/^[a-z0-9][a-z0-9-]{0,119}$/.test(p.slug))continue;
+  if(slugs.has(p.id)&&/^chain-4663-[0-9a-f]{40}$/.test(p.id))
+   matches.set(p.id,{id:p.id,slug:p.slug,name:p.name,...(/^\/(?:projects|media)\/[A-Za-z0-9/_\-.]+$/.test(p.logo??p.cover)?{artwork:p.logo??p.cover}:{})});
   for(const url of [p.launchUrl,...(p.collections??[]).map(c=>c.url)]){
    const slug=collectionSlug(url);
    if(!slug||!slugs.has(slug))continue;

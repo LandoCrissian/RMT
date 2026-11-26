@@ -22,7 +22,7 @@ import {PUBLIC_SPONSORSHIPS_ENABLED} from '@/lib/rmt-commercial';
 import {legacyPrimary, type TaxonomyCategory} from '@/lib/taxonomy';
 import { normalizeProjectQuery, projectCategoryLabels, searchProjects } from '@/lib/project-search';
 import { listenForCatalogChanges } from '@/lib/client/catalog-changes';
-import { discoverProjects, recentProjects, type DirectorySort } from '@/lib/project-discovery';
+import { discoverProjects, homepageRecentProjects, type DirectorySort } from '@/lib/project-discovery';
 import { followPublicLink } from "./public-link";
 import { projectPath, projectShareUrl, projectSocialImagePath, projectXIntentUrl } from '@/lib/project-sharing';
 import {ProjectFollow,FollowingLibrary} from './Following';
@@ -575,7 +575,14 @@ function HubContent({ initialNow,publishedEvents,marketEnabled,initialProjectId,
   const directoryKey = [section, activeCategories.join(','), normalizeProjectQuery(query), directorySort].join('|');
   const pageSize=directoryPageSize(density,directoryView);
   const page = useMemo(()=>discoverProjects(projects, { query, categories: activeCategories, savedIds: section === 'library' ? saved : undefined, sort: directorySort, page: directoryPaging.key === directoryKey ? directoryPaging.page : 1,pageSize }),[projects,query,directoryKey,directorySort,directoryPaging,pageSize,section==='library'?saved:null]);
-  const latest = recentProjects(projects);
+  const [arrivalClock,setArrivalClock] = useState(initialNow??0);
+  useEffect(()=>{
+    const clock=()=>setArrivalClock(Date.now());
+    clock();const interval=window.setInterval(clock,30_000);
+    window.addEventListener('focus',clock);
+    return()=>{clearInterval(interval);window.removeEventListener('focus',clock);};
+  },[]);
+  const latest = homepageRecentProjects(projects,arrivalClock);
   const isSearchScoped = section === 'library' || activeCategories.length > 0;
   const searchScope = section === 'library' ? (scopeNames ? scopeNames + ' in your library' : 'your library') : scopeNames || 'all projects';
   const matchesOutsideScope = hasSearch && isSearchScoped ? searchProjects(projects, { query }).length - page.total : 0;

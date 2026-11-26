@@ -8,7 +8,7 @@ const compiled = await build({
   stdin: { contents: `export * from './lib/project-discovery'; export {seedProjects} from './lib/catalog';`, resolveDir: root, loader: 'ts' },
   absWorkingDir: root, bundle: true, write: false, platform: 'node', format: 'esm', target: 'node24',
 });
-const { discoverProjects, recentProjects, DIRECTORY_PAGE_SIZE, seedProjects } = await import(`data:text/javascript;base64,${Buffer.from(compiled.outputFiles[0].text).toString('base64')}`);
+const { discoverProjects, recentProjects, homepageRecentProjects, DIRECTORY_PAGE_SIZE, seedProjects } = await import(`data:text/javascript;base64,${Buffer.from(compiled.outputFiles[0].text).toString('base64')}`);
 
 const makeProject = (id, overrides = {}) => ({
   id, slug: id, name: id, tagline: '', description: '', category: 'Community',
@@ -118,4 +118,17 @@ test('sorting and pagination never mutate the input catalog or its listing dates
   discoverProjects(projects, { sort: 'recent', query: 'z' });
   recentProjects(projects);
   assert.equal(JSON.stringify(projects), original);
+});
+
+
+test('homepage caps new listings at six and expires exactly 48 hours after first publication',()=>{
+ const now=Date.parse('2026-11-26T16:00:00Z');
+ const at=n=>new Date(now+n).toISOString();
+ const recent=Array.from({length:8},(_,i)=>makeProject('r'+i,{listedAt:at(-i*3600000)}));
+ const edge=makeProject('edge',{listedAt:at(-48*3600000)});
+ const future=makeProject('future',{listedAt:at(1000)});
+ assert.deepEqual(ids(homepageRecentProjects([...recent,edge,future],now)),['r0','r1','r2','r3','r4','r5']);
+ assert.deepEqual(ids(homepageRecentProjects([{...edge,name:'Enriched listing'},future],now)),[]);
+ assert.deepEqual(ids(homepageRecentProjects([edge],now-1)),['edge']);
+ assert.deepEqual(ids(recentProjects([edge])),['edge']);
 });

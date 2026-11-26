@@ -229,6 +229,11 @@ export async function advanceDiscovery(store:Store|undefined,providers:ChainProv
  const heads=new Map<ChainProvider,Promise<ReturnType<typeof parseBlock>>>();
  const collect=async(lane:Lane)=>{
   const cursor=previous.lanes[lane];
+  // Once the bounded history is complete, live catch-up must not make an
+  // unnecessary archival state read or mark a completed lane unavailable.
+  if(lane==='backfill'&&cursor.point.number===previous.split-1){
+   return {lane,segment:null,diverged:false,available:true,finalized:previous.split-1,finalizedAt:undefined};
+  }
   let latestFinalizedAt:number|undefined;
   for(const p of providers){
    try{

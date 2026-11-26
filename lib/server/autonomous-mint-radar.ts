@@ -82,6 +82,11 @@ export async function readAutonomousMintDrops(bucket: R2Bucket | undefined, db: 
   .map(row => ({...row.drop,publishedProjectId:row.projectId}));
 }
 
+export async function readRadarSnapshotTime(bucket:R2Bucket,now:number){
+ const row=await (await bucket.get(snapshotKey))?.json<{at?:number}>();
+ return typeof row?.at==='number'&&Number.isSafeInteger(row.at)&&row.at>0&&row.at<=now?row.at:null;
+}
+
 export function withAutonomousMintDrops(radar: Radar | null, drops: Drop[], now: number): Radar | null {
  if (!drops.length) return radar;
  const base = radar ?? {attempt:0,completeAt:0,retryAt:0,frames:[],status:'waiting',feedOk:0,detailOk:0,limit:null,quota:null};
@@ -154,8 +159,8 @@ async function screenCandidates(candidates:Candidate[],finalized:number){
 }
 
 export async function publishAutonomousMintRadar(bucket: R2Bucket, db: D1Database, radar: Radar, now: number, through: number, bootstrap?:string, rotation?:string) {
- const [prior, candidates, benchmark] = await Promise.all([bucket.get(snapshotKey), refreshPublicMintIntake(bucket,now),
-  benchmarkCoverage(bucket,through).catch(() => null)]);
+ const [prior, candidates, benchmark, activity] = await Promise.all([bucket.get(snapshotKey), refreshPublicMintIntake(bucket,now),
+  benchmarkCoverage(bucket,through).catch(() => null),replayDiscovery(bucket,'mints').catch(()=>null)]);
  const previous = await prior?.json<Snapshot>();
  if (previous && previous.at >= now) return {status:'recent'};
  const queued = candidates.filter(candidate => candidate.evidence.schedule &&
@@ -168,6 +173,10 @@ export async function publishAutonomousMintRadar(bucket: R2Bucket, db: D1Databas
  const enriched = enrichment?.status === 'read' ? enrichment.drop : null;
  const enrichmentCursor = candidate && enrichment && !['cooldown','missing-credential','rate-limited'].includes(enrichment.status)
   ? candidate.evidence.contract : previous?.enrichmentCursor;
+ const observed=new Map<string,number>();
+ for(const event of activity?.rows??[]){
+  if(event.kind==='mint')observed.set(event.contract,(observed.get(event.contract)??0)+1);
+ }
  const preferred=candidates.slice(0,30);
  const checked=await screenCandidates(preferred,through);
  const drops=preferred.flatMap((candidate,index)=>{
@@ -181,7 +190,10 @@ export async function publishAutonomousMintRadar(bucket: R2Bucket, db: D1Databas
   const matchingMarket=radar.frames.flatMap(frame=>frame.drops).find(row=>row.contract===contract);
   const marketSlug=contract===enriched?.contract?enriched.slug:matchingMarket?.slug??cached?.marketplaceSlug;
   // Marketplace metadata is optional and never substitutes for schedule evidence.
-  return [{...drop,marketplaceSlug:marketSlug}];
+  const count=observed.get(contract);
+  const mintActivity=count&&activity?.from!==null&&activity?.through!==null&&activity?.from!==undefined&&activity?.through!==undefined
+    ?{count,from:activity.from,through:activity.through}:undefined;
+  return [{...drop,marketplaceSlug:marketSlug,mintActivity}];
  });
  const outcome = enrichment?.status === 'read'
   ? {status:reconcileAutonomousDrop({...candidate!,collectionSlug:enrichment.drop.slug},

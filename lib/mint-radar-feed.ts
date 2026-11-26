@@ -1,16 +1,17 @@
+import type {CalendarEvent} from './calendar';
 import {publicMintDrops,publicMintKeys,publicMintState,type MintFinderRow,type PublicMintTerms} from './public-mint-finder';
 import {ethPrice} from './lammb-mint-wallet';
 import {mintAnnouncements} from './lammb-mint-announcements';
 import {collectionSlug,type RadarProfiles} from './radar-directory';
-import {currentPhase,priceEth,radarWatchlist,type Phase,type Radar} from './lammb-mint-radar';
+import {currentPhase,priceEth,radarWatchlist,type MintActivityEvidence,type Phase,type Radar} from './lammb-mint-radar';
 import {isWalletDrop,mutantHolderCheck,walletDrops} from './lammb-mint-wallet';
 
-export const feedFilters=['all','free','public','gtd','allowlist','fcfs','upcoming','wallet','lammb'] as const;
+export const feedFilters=['all','free','public','gtd','allowlist','fcfs','upcoming','wallet','holders','lammb'] as const;
 export type FeedFilter=typeof feedFilters[number];
 export type ConfirmedLammbAllocation={collection:string;source:string;startsAt:number;endsAt:number;terms:string;termsEs:string};
 // Only add reviewed creator terms here. Inbox drafts and requested spots are never evidence.
 const confirmedLammb:readonly ConfirmedLammbAllocation[]=[];
-export type FeedCard={id:string; name:string; at:number|null; ends:number|null; checked:number|null; status:'announced'|'upcoming'|'observed'|'stale'|'exhausted'|'unconfirmed'|'closed'; note:string; source:string|null; market:string|null; price:string|null; free:boolean; kinds:string[]; phases:Phase[]; artwork?:string; profile?:RadarProfiles[string]; walletKey?:string; remaining:number|null; conflict:boolean; lammb:ConfirmedLammbAllocation|null;contract?:string;chainIdentityBlock?:number;discoveryBlock?:number;onChain?:PublicMintTerms;announcementWindow?:[number,number]};
+export type FeedCard={id:string; name:string; at:number|null; ends:number|null; checked:number|null; status:'announced'|'upcoming'|'observed'|'stale'|'exhausted'|'unconfirmed'|'closed'; note:string; source:string|null; market:string|null; price:string|null; free:boolean; kinds:string[]; phases:Phase[]; artwork?:string; profile?:RadarProfiles[string]; walletKey?:string; remaining:number|null; conflict:boolean; lammb:ConfirmedLammbAllocation|null;contract?:string;chainIdentityBlock?:number;discoveryBlock?:number;onChain?:PublicMintTerms;announcementWindow?:[number,number];calendarEvent?:true;mintActivity?:MintActivityEvidence};
 export function feedRows(r:Radar|null,now:number,es:boolean,profiles:RadarProfiles):FeedCard[]{
  const seen=new Set<string>();
  const market=radarWatchlist(r?.frames??[],now).filter(({drop})=>{if(seen.has(drop.contract))return false;seen.add(drop.contract);return true;});
@@ -20,10 +21,10 @@ export function feedRows(r:Radar|null,now:number,es:boolean,profiles:RadarProfil
   const a=marketSlug?notes.get(marketSlug):undefined;if(marketSlug)notes.delete(marketSlug);
   const state=currentPhase(d,now),p=state.phase;
   const savedProfile=marketSlug&&Object.hasOwn(profiles,marketSlug)?profiles[marketSlug]:undefined;
-  const profile=savedProfile??(d.publishedProjectId===d.slug&&d.chainIdentityBlock?{id:d.slug,slug:d.slug,name:d.name}:undefined);
+  const profile=(Object.hasOwn(profiles,d.slug)?profiles[d.slug]:undefined)??savedProfile??(d.publishedProjectId===d.slug&&d.chainIdentityBlock?{id:d.slug,slug:d.slug,name:d.name}:undefined);
   const w=isWalletDrop(d.slug)&&walletDrops[d.slug].address===d.contract?d.slug:d.slug==='officialmutantape'&&a?.accessKind==='holders'?mutantHolderCheck:undefined;
   const phaseFresh=state.kind==='observed'||state.kind==='upcoming';
-  return {id:d.slug,chainIdentityBlock:d.chainIdentityBlock,discoveryBlock:d.discoveryBlock,contract:d.contract.toLowerCase(),name:d.name,at:a?.windowEnd?a.startsAt:p?.start??null,ends:a?.windowEnd??p?.end??null,checked:d.at,status:state.kind,note:a?(es?a.es.description:a.description):'',source:a?.sourceUrl??null,market:marketSlug?'https://opensea.io/collection/'+marketSlug+'/overview':null,price:p?priceEth(p):null,free:phaseFresh&&p?.wei==='0'&&p.currency!==null,kinds:phaseFresh?d.phases.filter(x=>x.end>now&&(x.start>=now||x.id===d.active)).map(x=>x.kind):[],phases:d.phases,artwork:profile?.artwork,profile,walletKey:w,remaining:state.remaining,conflict:!!a?.windowEnd,lammb:null};
+  return {id:d.slug,mintActivity:d.mintActivity,chainIdentityBlock:d.chainIdentityBlock,discoveryBlock:d.discoveryBlock,contract:d.contract.toLowerCase(),name:d.name,at:a?.windowEnd?a.startsAt:p?.start??null,ends:a?.windowEnd??p?.end??null,checked:d.at,status:state.kind,note:a?(es?a.es.description:a.description):'',source:a?.sourceUrl??null,market:marketSlug?'https://opensea.io/collection/'+marketSlug+'/overview':null,price:p?priceEth(p):null,free:phaseFresh&&p?.wei==='0'&&p.currency!==null,kinds:phaseFresh?d.phases.filter(x=>x.end>now&&(x.start>=now||x.id===d.active)).map(x=>x.kind):[],phases:d.phases,artwork:profile?.artwork,profile,walletKey:w,remaining:state.remaining,conflict:!!a?.windowEnd,lammb:null};
  });
  for(const [id,a] of notes){
   const profile=Object.hasOwn(profiles,id)?profiles[id]:undefined;
@@ -88,4 +89,22 @@ export function filterFeed(rows:FeedCard[],q:string,filter:FeedFilter,room:strin
  const query=normalized(q);
  return rows.filter(row=>(!query||normalized(row.name+' '+(row.profile?.name??'')).includes(query))&&(
  filter==='all'||(filter==='free'?row.free&&(row.checked===null||now-row.checked<=7_200_000):filter==='upcoming'?row.at!==null&&row.at>now&&(row.status==='announced'||row.status==='upcoming'):filter==='lammb'?!!row.lammb&&row.lammb.endsAt>now:filter==='wallet'?!!row.walletKey&&room.includes(row.walletKey):(row.checked===null||now-row.checked<=7_200_000)&&row.kinds.includes(filter))));
+}
+
+
+export function joinRadarCalendar(rows:FeedCard[],events:CalendarEvent[],es:boolean){
+ const merged=[...rows];
+ for(const event of events){
+  if(!event.hasPublished||event.status!=='published'||event.typeId!=='nft')continue;
+  const slug=collectionSlug(event.destination);
+  if(merged.some(row=>row.at!==null&&Math.abs(row.at-event.startsAt)<60_000&&
+   (row.profile?.id===event.projectId||!!slug&&!!row.market&&collectionSlug(row.market)===slug)))continue;
+  const source=(es?'/es':'')+'/events/'+encodeURIComponent(event.id);
+  merged.push({id:'calendar:'+event.id,name:(es?event.es?.title:undefined)??event.title,at:event.startsAt,ends:event.endsAt,
+   checked:null,status:'announced',note:(es?event.es?.access:undefined)??event.access,source,market:null,
+   price:null,free:false,kinds:[],phases:[],remaining:null,conflict:false,lammb:null,calendarEvent:true,
+   artwork:/^\/(?:projects|media)\/[A-Za-z0-9/_\-.]+$/.test(event.artwork)?event.artwork:undefined,
+   profile:{id:event.projectId,name:event.projectName,slug:event.projectSlug}});
+ }
+ return merged;
 }

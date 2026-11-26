@@ -75,3 +75,13 @@ export function recentProjects(projects: readonly Project[], limit = HOME_ARRIVA
   const count = Number.isFinite(limit) ? Math.max(0, Math.min(MAX_PAGE_SIZE, Math.floor(limit))) : HOME_ARRIVALS_LIMIT;
   return projects.filter(project => listingTime(project) !== null).sort(byRecent).slice(0, count);
 }
+
+
+export const HOME_ARRIVALS_WINDOW_MS = 48 * 60 * 60 * 1000;
+/** Homepage placement uses the immutable initial listing time, including for enrichments. */
+export function homepageRecentProjects(projects: readonly Project[], now: number): Project[] {
+  return recentProjects(projects.filter(project => {
+    const first = listingTime(project);
+    return first !== null && first <= now && now - first < HOME_ARRIVALS_WINDOW_MS;
+  }));
+}
