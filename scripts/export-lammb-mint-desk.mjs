@@ -1,0 +1,15 @@
+import {createRequire} from 'node:module';
+import {readFileSync,writeFileSync} from 'node:fs';
+import {build} from 'esbuild';
+const target=process.argv[2];
+if(!target)throw Error('Pass the absolute HTML destination');
+const {outputFiles:[bundle]}=await build({stdin:{contents:"export {renderToStaticMarkup} from 'react-dom/server';export {createElement} from 'react';export {LammbMintDesk} from './components/LammbMintDesk';",resolveDir:process.cwd()},bundle:true,platform:'node',format:'cjs',write:false,jsx:'automatic',define:{'process.env.NODE_ENV':'"production"'}});
+const pkg={exports:{}};new Function('module','exports','require',bundle.text)(pkg,pkg.exports,createRequire(import.meta.url));
+const {renderToStaticMarkup,createElement,LammbMintDesk}=pkg.exports;
+const assets=[['/icons/rmt-mark-v5.png','png'],['/projects/hood-vandalz-v2.webp','webp']];
+const images=Object.fromEntries(assets.map(([path,mime])=>[path,'data:image/'+mime+';base64,'+readFileSync('public'+path).toString('base64')]));
+const style=readFileSync('components/lammb-mint-desk.css','utf8');
+const tokens=readFileSync('app/globals.css','utf8').match(/:root\{[^}]+\}/)?.[0];if(!tokens)throw Error('RMT tokens not found');
+const shell='*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text)}h1,h2,h3,p{margin:0}a{color:inherit;text-decoration:none}a:focus-visible{outline:2px solid var(--lime);outline-offset:3px}svg{flex-shrink:0}';
+const html=renderToStaticMarkup(createElement(LammbMintDesk,{portable:true,images}));
+writeFileSync(target,'<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; img-src data:; script-src \'none\'; connect-src \'none\'; base-uri \'none\'; form-action \'none\'"><title>Mint Desk | RMT</title><style>'+tokens+shell+style+'</style></head><body>'+html+'</body></html>');

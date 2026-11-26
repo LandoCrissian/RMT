@@ -19,6 +19,7 @@ export function publicPageAlternates(page: PublicSurface, language: PublicLangua
 export function publicRouteLanguage(pathname: string): PublicLanguage {
   let path: string;
   try {path = decodeURIComponent(pathname).replace(/\/$/, '') || '/';} catch {return 'en';}
+  if (path === '/es/lammb-vault/mint-desk') return 'es';
   return Object.values(localizedPublicPaths).some(pair => pair.es === path) || /^\/es\/(?:projects|events)\/[A-Za-z0-9_-]+$/.test(path) ? 'es' : 'en';
 }
 
