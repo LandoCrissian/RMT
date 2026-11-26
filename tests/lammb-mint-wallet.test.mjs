@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {build} from 'esbuild';
 import {readFileSync} from 'node:fs';
-const {outputFiles:[bundle]}=await build({stdin:{contents:"export * from './lib/lammb-mint-wallet';export {codeMatches,walletMintRead} from './lib/server/lammb-mint-wallet';",resolveDir:process.cwd()},bundle:true,platform:'node',format:'esm',write:false});
-const {walletDrops,isWalletDrop,publicWalletCheck,ethPrice,codeMatches,walletMintRead}=await import('data:text/javascript;base64,'+Buffer.from(bundle.text).toString('base64'));
+const {outputFiles:[bundle]}=await build({stdin:{contents:"export * from './lib/lammb-mint-wallet';export {codeMatches,walletMintRead,suitedApeHolderRead} from './lib/server/lammb-mint-wallet';",resolveDir:process.cwd()},bundle:true,platform:'node',format:'esm',write:false});
+const {mutantHolderCheck,originalSuitedApeContract,walletDrops,isWalletDrop,publicWalletCheck,ethPrice,codeMatches,walletMintRead,suitedApeHolderRead}=await import('data:text/javascript;base64,'+Buffer.from(bundle.text).toString('base64'));
 const enc=(...x)=>'0x'+x.map(n=>BigInt(n).toString(16).padStart(64,'0')).join('');
 const terms=enc(100000000000000n,1000,2000,10,1000,1), stats=enc(3,94,100);
 test('public check reconciles wallet and collection caps, exact ETH and block evidence',()=>{
@@ -38,4 +38,15 @@ test('browser request is explicit POST with no wallet sign, connect, credential 
  assert.match(component,/method:'POST'/);assert.match(component,/credentials:'omit'/);
  assert.doesNotMatch(component,/eth_send|personal_sign|window\.ethereum|localStorage/);
  assert.match(route,/readMutation\(request\)/);assert.doesNotMatch(route,/console\.|sessionStorage|eth_send/);
+});
+
+test('Mutant holder prerequisite reads only the pinned collection at the verified block',async()=>{
+ const wallet='0x'+'ab'.repeat(20),calls=[];
+ const chain=async fn=>fn(async(method,args)=>{calls.push([method,args]);return enc(3);},{number:345,timestamp:1500});
+ assert.equal(isWalletDrop(mutantHolderCheck),false);
+ const result=await suitedApeHolderRead(wallet,chain);
+ assert.deepEqual(result,{kind:'holder-balance',holdings:3,block:345,timestamp:1500});
+ assert.deepEqual(calls,[['eth_call',[{to:originalSuitedApeContract,data:'0x70a08231'+'0'.repeat(24)+wallet.slice(2),gas:'0x493e0'},'0x159']]]);
+ assert.equal(Object.hasOwn(result,'eligible'),false);
+ await assert.rejects(suitedApeHolderRead(wallet,async fn=>fn(async()=>null,{number:345,timestamp:1500})));
 });

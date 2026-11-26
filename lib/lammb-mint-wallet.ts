@@ -6,6 +6,9 @@ export type WalletDrop=keyof typeof walletDrops;
 export function isWalletDrop(value:unknown):value is WalletDrop {
  return typeof value==='string'&&Object.hasOwn(walletDrops,value);
 }
+export const mutantHolderCheck='mutant-broker-apes-holder' as const;
+export const originalSuitedApeContract='0xe638f58c87258ece6c0eddc46f70327663635c69';
+export type HolderCheck={kind:'holder-balance';holdings:number;block:number;timestamp:number};
 export type WalletCheck={
  block:number;timestamp:number;
  nativePriceWei:string;open:number;close:number;

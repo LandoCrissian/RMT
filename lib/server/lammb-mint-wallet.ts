@@ -1,7 +1,7 @@
 import {keccak_256} from '@noble/hashes/sha3';
 import {bytesToHex,hexToBytes} from '@noble/hashes/utils';
-import {addressWord,chainUnavailable,tag,vaultChain,type VaultRpc} from './lammb-rpc';
-import {publicWalletCheck,walletDrops,type WalletDrop} from '../lammb-mint-wallet';
+import {addressWord,chainUnavailable,safeNumber,tag,vaultChain,wordValue,type VaultRpc} from './lammb-rpc';
+import {originalSuitedApeContract,publicWalletCheck,walletDrops,type HolderCheck,type WalletDrop} from '../lammb-mint-wallet';
 
 const seaDrop='0x00005ea00ac477b1030ce78506496e8c2de24bf5';
 const seaHash='53e4b9339cf624803c9a7d0195576cca5b917920813508d86b3eb93dcbabeb5c';
@@ -34,5 +34,13 @@ export async function walletMintRead(slug:WalletDrop,wallet:string,chain=vaultCh
   const verified=publicWalletCheck(terms,stats,head.number,head.timestamp);
   if(!verified)throw chainUnavailable();
   return {...verified,blockHash:head.hash};
+ });
+}
+
+// Holdings are a public prerequisite signal only, not a snapshot or an OpenSea allocation.
+export async function suitedApeHolderRead(wallet:string,chain=vaultChain):Promise<HolderCheck>{
+ return chain(async(rpc,head)=>{
+  const raw=await rpc('eth_call',[{to:originalSuitedApeContract,data:'0x70a08231'+addressWord(wallet),gas:'0x493e0'},tag(head.number)]);
+  return {kind:'holder-balance',holdings:safeNumber(wordValue(raw)),block:head.number,timestamp:head.timestamp};
  });
 }

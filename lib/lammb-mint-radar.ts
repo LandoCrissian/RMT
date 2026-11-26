@@ -1,5 +1,5 @@
 export const hour=3_600_000, freshness=2*hour, retention=24*hour;
-export const radarPins=['wearers','8bitshood','hoodvandalz'];
+export const radarPins=['officialmutantape','wearers','8bitshood','outlawsxnft'];
 const chains=new Set(['robinhood','robinhood_chain','robinhood-chain']);
 const address=/^0x[0-9a-f]{40}$/i, slugPattern=/^[a-z0-9][a-z0-9-]{0,79}$/;
 const zero='0x'+'0'.repeat(40);
@@ -14,6 +14,23 @@ export type Radar={frames:RadarFrame[];attempt:number;completeAt:number;retryAt:
 export function discoverySlugs(raw:unknown){
  const r=radarObject(raw);if(!Array.isArray(r.drops)||r.drops.length>30)return null;
  return r.drops.flatMap(x=>{const d=radarObject(x);return typeof d.chain==='string'&&chains.has(d.chain)&&typeof d.collection_slug==='string'&&slugPattern.test(d.collection_slug)?[d.collection_slug]:[];});
+}
+// Display-only union. Prior observations never re-enter the paper execution frame.
+export function radarWatchlist(frames:RadarFrame[],now:number){
+ const found=new Map<string,{drop:Drop;previous:boolean}>();
+ for(const [i,frame] of frames.entries()){
+  if(frame.at>now||now-frame.at>=retention)continue;
+  for(const d of frame.drops)if(!found.has(d.slug))found.set(d.slug,{drop:d,previous:i>0});
+ }
+ return [...found.values()].slice(0,24);
+}
+export function radarDetailCandidates(slugs:Iterable<string>,now:number){
+ const unique=[...new Set(slugs)].filter(s=>!radarPins.includes(s));
+ const hourIndex=Math.floor(now/hour),at=unique.length?(hourIndex*2)%unique.length:0;
+ // Advance by two per scan; each of the scheduled feed candidates gets a turn.
+ const rotating=[...unique.slice(at),...unique.slice(0,at)].slice(0,2);
+ const fallback=radarPins.slice(1),shift=hourIndex%fallback.length;
+ return [...rotating,radarPins[0],...fallback.slice(shift),...fallback.slice(0,shift)].slice(0,4);
 }
 export function parseRadarDrop(raw:unknown,slug:string,at:number):Drop|null{
  const d=radarObject(raw);

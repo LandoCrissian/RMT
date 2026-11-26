@@ -2,7 +2,7 @@ import {holdOpenSea,openSeaCooldown,openSeaRetryAfter} from './opensea-cooldown'
 import {advanceNftPaper} from './lammb-nft-paper';
 import {boundedBody} from './bounded-market-body';
 import {readOpenSeaCredential} from './opensea-rotation';
-import {discoverySlugs,hour,parseRadarDrop,radarPins,retention,type Drop,type Radar} from '../lammb-mint-radar';
+import {discoverySlugs,hour,parseRadarDrop,radarDetailCandidates,retention,type Drop,type Radar} from '../lammb-mint-radar';
 const key='intelligence/lammb-mint-radar-v1.json';
 const blank=():Radar=>({attempt:0,completeAt:0,retryAt:0,frames:[],status:'waiting',feedOk:0,detailOk:0,limit:null,quota:null});
 export async function readMintRadar(bucket:R2Bucket|undefined,now:number){
@@ -42,12 +42,10 @@ export async function refreshMintRadar(bucket:R2Bucket|undefined,bootstrap:strin
  }
  const found=new Set<string>();
  for(const type of ['upcoming','featured']){
-  const z=discoverySlugs(await get('?chains=robinhood&limit=12&type='+type));
+  const z=discoverySlugs(await get('?chains=robinhood&limit=20&type='+type));
   if(z){state.feedOk++;z.forEach(x=>found.add(x));}
  }
- const newSlugs=[...found].filter(s=>!radarPins.includes(s));
- const rotationIndex=newSlugs.length?Math.floor(now/hour)%newSlugs.length:0;
- const candidates=[...newSlugs.slice(rotationIndex),...newSlugs.slice(0,rotationIndex)].slice(0,2).concat(radarPins).slice(0,4);
+ const candidates=radarDetailCandidates(found,now);
  const latest:Drop[]=[];
  for(const slug of candidates){
   const drop=parseRadarDrop(await get('/'+slug),slug,now);
@@ -55,10 +53,8 @@ export async function refreshMintRadar(bucket:R2Bucket|undefined,bootstrap:strin
  }
  if(latest.length||state.feedOk){
   state.completeAt=now;state.status=latest.length?'observed':'no-verified-records';
-  // History uses only records still confirmed in the latest successful detail fetch.
-  // Keep at most 8 frames; disappearances are not persisted as currently mintable.
-  const pins=new Set(latest.map(d=>d.slug+':'+d.contract));
-  state.frames=[{at:now,drops:latest},...r.frames.map(f=>({...f,drops:f.drops.filter(d=>pins.has(d.slug+':'+d.contract))})).filter(f=>f.drops.length)].slice(0,8);
+  // Preserve distinct observations for display, but only the new frame feeds the paper bot.
+  state.frames=[{at:now,drops:latest},...r.frames].slice(0,8);
  }else state.status=code;
  const saved=await bucket.put(key,JSON.stringify(state),{onlyIf:{etagMatches:lease.etag}});
  if(saved&&['observed','no-verified-records'].includes(state.status))await advanceNftPaper(bucket,state,bootstrap,rotation).catch(()=>undefined);
