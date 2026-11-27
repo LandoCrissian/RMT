@@ -9,3 +9,5 @@ Use the actual RMT build in a browser, not just a render or static screenshot. C
 - **Data and release continuity:** Keep quote source, currency, and freshness visible. Never turn unavailable data into a zero or a live claim. Check affected APIs and adjacent journeys. Verify latest production source before publishing and recheck the live deployment without seeding accounts, drafts or events.
 
 A release report should distinguish visual inspection, browser measurements, automated tests, and production checks. Record any unresolved issue and which context still needs verification.
+
+Use the [public experience contracts](product-experience-v1.md) when changing navigation, storefront entry, carousel or project actions.

@@ -5,9 +5,8 @@ import {
   ArrowDownToLine, ArrowRight, ArrowUpRight, Bookmark, Check, ChevronRight,
   Compass, Gamepad2, Grid2X2, LayoutGrid, Library, ListFilter, Menu,
   Music2, Plus, Search, ShieldCheck, Terminal, Wrench, X, Copy, Share2, Layers3,
-  UserRound, Cloud, LoaderCircle, RefreshCw, AlertCircle, List, ChevronLeft, ChevronDown, Megaphone, Radio,
+  UserRound, Cloud, LoaderCircle, RefreshCw, AlertCircle, List, ChevronLeft, ChevronDown, Megaphone, Radar, Radio,
 } from 'lucide-react';
-import {RmtOperationsLink} from './RmtPublicOperations';
 import ProjectIntelligence from './ProjectIntelligence';
 import {useDirectoryFloors} from './use-directory-floors';
 import {formatFloorUsd} from '@/lib/directory-floor-label';
@@ -58,6 +57,7 @@ import './navigation.css';
 import './platform.css';
 import './project-art-direction.css';
 import './mobile-refinement.css';
+import './product-experience.css';
 import DiscoveryWidgets, {useDiscoveryWidgetOrder} from './DiscoveryWidgets';
 import DiscoveryCarousel from './DiscoveryCarousel';
 import {radarReferenceFromLocation,storefrontReady} from '@/lib/storefront-readiness';
@@ -650,7 +650,7 @@ function HubContent({ initialNow,publishedEvents,marketEnabled,initialProjectId,
   const connections=selected?projects.filter(p=>p.id!==selected.id&&[p.website,p.launchUrl,...(p.collections??[]).map(c=>c.url)]
     .some(url=>url&&reviewedDestinations.has(url.replace(/\/$/,'')))).slice(0,3):[];
   const titles: Record<string, { eyebrow: string; title: string; description: string }> = {
-    discover: { eyebrow: 'LESS SEARCHING. MORE EXPLORING.', title: 'Your ecosystem. All together.', description: 'Discover what communities are building. Keep your favorites one tap away.' },
+    discover: { eyebrow: 'LESS SEARCHING. MORE EXPLORING.', title: 'Your ecosystem. All together.', description: 'Explore Robinhood Chain projects, games, and apps. Save your favorites to your library.' },
     library: { eyebrow: 'MAKE YOURSELF AT HOME', title: 'Your library', description: 'Your projects, games, and tools. Ready when you are.' },
     games: { eyebrow: 'FIND YOUR NEXT SESSION', title: 'Press play. Meet a new world.', description: 'Games from independent communities, launched from one place.' },
     music: { eyebrow: 'A SPACE FOR CREATORS', title: 'Something worth listening to.', description: 'A home for music experiences from independent creators.' },
@@ -679,12 +679,13 @@ function HubContent({ initialNow,publishedEvents,marketEnabled,initialProjectId,
           {selected.classification && selected.classification.secondary.length > 0 && <ul className="showcase-secondary-categories" aria-label={t("Additional project categories")}>{projectCategoryLabels(selected).slice(1).map(label => <li key={label}>{t(label)}</li>)}</ul>}
           <div className="showcase-actionbar">
             <a className="button button-lime showcase-launch" href={selected.launchUrl} target="_top" rel="noopener noreferrer">{t(selected.presentation?.labels?.[selected.launchUrl] || (selected.launchUrl === selected.officialXProfile ? 'Visit on X' : selected.launchLabel))} <ArrowUpRight size={18} /></a>
-            <LinkOptions href={selected.launchUrl} label={selected.name + ' launch destination'} onOpen={setDestination} />
+            <LinkOptions href={selected.launchUrl} label={t('Link to {project}').replace('{project}',selected.name)} onOpen={setDestination} />
             <button className={'button button-outline detail-save ' + (saved.includes(selected.id) ? 'is-saved' : '')} disabled={!library.canSave} onClick={() => void toggleSave(selected)} aria-pressed={saved.includes(selected.id)}>{saved.includes(selected.id) ? <Check size={16} /> : <Bookmark size={16} />}{saved.includes(selected.id) ? t("In your library") : t("Save project")}</button>
             {selected.id==='lammbs'&&<a className="button button-outline" href={VAULT_PATH}><ShieldCheck size={16}/> LAMMB Vault</a>}
             <button className="button button-outline showcase-share" onClick={() => void shareProject(selected)}><Share2 size={16} /><span>{t("Share")}</span></button>
           </div>
 
+          <p className="showcase-launch-context"><ArrowUpRight size={13} aria-hidden="true"/>{t('Opens on')} <span>{domain(selected.launchUrl)}</span></p>
           <ProjectFollow key={JSON.stringify([selected.id,followAccount])} id={selected.id} account={followAccount} canSignIn={sessionStatus==='ready'&&!session.authenticated} signIn={signInHref(projectUrl(selected))}/>
           <div className="showcase-columns">
             <div className="showcase-main">
@@ -718,7 +719,7 @@ function HubContent({ initialNow,publishedEvents,marketEnabled,initialProjectId,
             </aside>
           </div>
           <div className="detail-note"><ArrowUpRight size={15} /><p>{t("Experiences open on their creators’ sites. Access requirements vary.")} {selected.claimed ? t("Project ownership has been reviewed by RMT.") : t("This listing uses public project pages and is waiting for its builder to claim it.")}</p></div>
-          <div className="detail-claim-row"><div className="showcase-builder-icon"><Terminal size={21} /></div><div><strong>{selected.claimed ? t("Project management") : 'Do you build ' + selected.name + '?'}</strong><p>{selected.claimed ? t("Manage your listing and share project updates in Builder Studio.") : t("Claim this page for free. Bring your links, collections, and experiences together.")}</p></div><button className="button button-outline" onClick={() => selected.claimed ? openProjectManagement(selected.id) : startClaim(selected)}>{selected.claimed ? t("Builder Studio") : t("Claim this project")} <ArrowUpRight size={15} /></button></div>
+          <div className="detail-claim-row"><div className="showcase-builder-icon"><Terminal size={21} /></div><div><strong>{selected.claimed ? t("Project management") : t('Do you build {project}?').replace('{project}',selected.name)}</strong><p>{selected.claimed ? t("Manage your listing and share project updates in Builder Studio.") : t("Claim this page for free. Bring your links, collections, and experiences together.")}</p></div><button className="button button-outline" onClick={() => selected.claimed ? openProjectManagement(selected.id) : startClaim(selected)}>{selected.claimed ? t("Builder Studio") : t("Claim this project")} <ArrowUpRight size={15} /></button></div>
           {relatedProjects.length > 0 && <section className="showcase-related" aria-labelledby="related-heading"><div className="showcase-section-heading"><h3 id="related-heading">{t("Keep exploring")}</h3><Compass size={15} /></div><div className="related-projects">{relatedProjects.map(project => <a className="related-project" key={project.id} href={projectUrl(project)} onClick={event => followPublicLink(event, () => openProject(project))}><span className="related-project-art"><Cover project={project} /></span><span><strong>{project.name}</strong><small>{t(projectCategoryLabels(project)[0])}</small></span><ArrowUpRight size={15} /></a>)}</div></section>}
         </div>
         {toastNode}
@@ -739,6 +740,7 @@ function HubContent({ initialNow,publishedEvents,marketEnabled,initialProjectId,
           <Icon size={19} strokeWidth={1.8} /><span>{t(label)}</span>
           {id === 'library' && savedProjects.length > 0 && <span className="nav-count">{savedProjects.length}</span>}
         </button>)}
+        <a className="nav-item" href={path('/mint-radar')}><Radar size={19} aria-hidden="true"/><span>{t("Mint Radar")}</span></a>
         <a className="nav-item" href={path('/operations')}><Radio size={19} strokeWidth={1.8}/><span>{language==='es'?'Operaciones RMT':'RMT Operations'}</span></a>
         <a className="nav-item" href={path('/calendar')}><Compass size={19} strokeWidth={1.8}/><span>{t("Ecosystem calendar")}</span></a>
         <button className={'nav-item ' + (section === 'account' || section === 'profile' ? 'nav-active' : '')} onClick={() => go('account')} aria-current={section === 'account' || section === 'profile' ? 'page' : undefined}><UserRound size={19} strokeWidth={1.8} /><span>{t("My account")}</span></button>
@@ -758,7 +760,7 @@ function HubContent({ initialNow,publishedEvents,marketEnabled,initialProjectId,
     <div className="workspace" inert={mobileMenu}>
       <header className={'topbar'+(!standaloneShowcase&&['account','profile','studio','review','control','claim'].includes(section)?' topbar-task':'')}>
         <div className="mobile-brand"><button ref={menuTrigger} aria-expanded={mobileMenu} aria-controls="main-navigation" className="icon-button" onClick={() => setMobileMenu(!mobileMenu)} aria-label={t("Open navigation")}><Menu size={21} /></button><button className="mobile-rmt-home" onClick={() => go('discover')} aria-label={t("RMT home")}><img src="/icons/rmt-mark-v5.png" alt="" width="29" height="29" /><span className="mobile-rmt-word">RMT<span>.</span></span></button></div>
-        <div className="search-box" role="search"><Search size={18} aria-hidden="true" /><label htmlFor="project-search" className="sr-only">{t("Search projects and experiences")}</label><input id="project-search" type="search" ref={searchRef} onFocus={()=>void refreshCatalog()} value={query} autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} enterKeyHint="search" onChange={event => { const value = event.target.value; if (!isDirectory) go('discover'); setQuery(value); }} placeholder={t("Search projects, games, tools…")} /><kbd>/</kbd>{query && <button type="button" className="search-clear" aria-label={t("Clear search")} onClick={() => { setQuery(''); searchRef.current?.focus(); }}><X size={15} /></button>}</div>
+        <div className="search-box" role="search"><Search size={18} aria-hidden="true" /><label htmlFor="project-search" className="sr-only">{t("Search projects and experiences")}</label><input id="project-search" type="search" ref={searchRef} onFocus={()=>void refreshCatalog()} value={query} autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} enterKeyHint="search" onChange={event => { const value = event.target.value; if (!isDirectory) go('discover'); setQuery(value); }} placeholder={t("Search projects…")} /><kbd>/</kbd>{query && <button type="button" className="search-clear" aria-label={t("Clear search")} onClick={() => { setQuery(''); searchRef.current?.focus(); }}><X size={15} /></button>}</div>
         <div className="topbar-actions"><PublicLanguageLink to={language==='es'?'en':'es'} currentPath={selected?projectUrl(selected):path('/')} /><button className="button button-small button-outline submit-project-topbar" onClick={openStudioApplication} aria-label={t("Submit a project")}><Plus size={16} /><span className="submit-label">{t("Submit a project")}</span></button>{sessionStatus === 'loading' ? <span className="topbar-account-loading" role="status" aria-label={t("Checking your account")}><LoaderCircle className="rmt-spin" size={17} /></span> : session.authenticated || sessionStatus === 'error' ? <button className="topbar-account" onClick={() => go('account')} aria-label={t("Open your RMT account")} title={session.displayName || t("My account")}><span className="topbar-account-avatar"><UserRound size={14} /></span><span>{session.displayName?.split(' ')[0] || t("Account")}</span></button> : <a className="topbar-signin" href={signInHref(returnTo)} target="_top"><UserRound size={15} /> {t("Sign in")}</a>}</div>
       </header>
       <FirebaseSessionBridge onChange={() => void refreshSession()} /><main id="main-content" tabIndex={-1} className={'main-content' + (isDirectory ? ' discovery-main' : '') + (hasSearch ? ' search-mode' : '') + (discoveryLanding&&!standaloneShowcase?' discovery-landing':'')}>
@@ -772,8 +774,15 @@ function HubContent({ initialNow,publishedEvents,marketEnabled,initialProjectId,
         {section==='studio'&&!site.settings.submissionsOpen&&<p className='site-intake-notice'>New project applications are temporarily paused. Your existing projects and saved work are still available.</p>}
         {section==='claim'&&!site.settings.claimsOpen&&<p className='site-intake-notice'>New ownership claims are temporarily paused. Your existing claim remains saved.</p>}
         {standaloneShowcase ? <article className="standalone-showcase" aria-labelledby="project-title">{showcase}</article> : publicPaused?<section className='site-pause'><Wrench size={34}/><h1>A little work behind the scenes.</h1><p>{site.settings.maintenance.message}</p><div className='site-pause-actions'><button className='button button-lime' onClick={()=>{void site.refresh();void refreshCatalog();}}>{t("Check again")} <RefreshCw size={16}/></button><button className='button button-outline' onClick={()=>go('account')}>{t("My account")} <UserRound size={16}/></button></div></section>:isDirectory ? <>
-          {section!=='library'&&!hasSearch && <div className="page-heading"><div><div className="eyebrow">{t(heading.eyebrow)}</div><h1>{t(heading.title)}</h1><p>{t(heading.description)}</p></div><button className="directory-jump" onClick={focusDirectory}>{t("Browse projects")} <span>{page.total}</span><ArrowRight size={15} /></button></div>}
-          {discoveryLanding&&<RmtOperationsLink es={language==='es'}/>}
+          {section!=='library'&&!hasSearch && (
+            <div className={'page-heading'+(discoveryLanding?' discovery-intro':'')}>
+              <div><div className="eyebrow">{t(heading.eyebrow)}</div><h1>{t(heading.title)}</h1><p>{t(heading.description)}</p></div>
+              <div className="discovery-intro-actions">
+                <button className="directory-jump" onClick={focusDirectory}>{t("Browse projects")} <span aria-hidden="true">{page.total}</span><ArrowRight size={15} aria-hidden="true"/></button>
+                {discoveryLanding&&<a className="fresh-radar-link" href={path('/mint-radar')}><Radar size={16} aria-hidden="true"/>{t("Mint Radar")}</a>}
+              </div>
+            </div>
+          )}
           {discoveryLanding&&<div className="fresh-discovery" aria-label={t('What’s new on RMT')}>
             {discoveryWidgets.primary.map(item=>item==='arrivals'
               ?<DiscoveryCarousel key={item} kind="arrivals" title={t("New to RMT")}
@@ -785,9 +794,6 @@ function HubContent({ initialNow,publishedEvents,marketEnabled,initialProjectId,
                 </a>}))}/>
               :<UpcomingProjectEvents key={item} projects={projects} widget initialNow={initialNow} published={publishedEvents}/>)}
           </div>}
-          {discoveryLanding&&<a className="fresh-radar-link" href={path('/mint-radar')}>
-            <Radio size={17} aria-hidden="true"/><span><strong>{t("Mint Radar")}</strong><small>{t("Track mints and early collection discoveries")}</small></span><ArrowRight size={16} aria-hidden="true"/>
-          </a>}
           {discoveryLanding&&featuredProjects.length>0&&<section className="mobile-refine-spotlight"><ProjectSpotlights projects={featuredProjects} saved={saved} canSave={library.canSave} onOpen={openProject} onSave={toggleSave}/></section>}
           {section === 'library' && <>
             {library.status==='ready'&&<section className="library-dashboard-shell"><LibraryDashboard visit={libraryVisit()} key={followAccount??'device'} projects={savedProjects} account={followAccount} ready query={query}
@@ -847,7 +853,10 @@ function HubContent({ initialNow,publishedEvents,marketEnabled,initialProjectId,
       </main>
     </div>
     <nav inert={mobileMenu} className="mobile-bottom" aria-label={t("Mobile navigation")}>
-      {[navItems[0], navItems[1], navItems[2], { id: 'studio' as Section, label: 'Build', icon: Terminal }, {id: 'account' as Section, label: 'Account', icon: UserRound}].map(({ id, label, icon: Icon }) => <button key={id} aria-current={section === id || (id === 'account' && (section === 'profile' || section === 'control')) ? 'page' : undefined} className={section === id || (id === 'account' && (section === 'profile'||section==='control')) ? 'active' : ''} onClick={() => go(id)}><Icon size={20} /><span>{t(label)}</span></button>)}
+      {[navItems[0],{id:'radar' as const,label:'Radar',icon:Radar},{...navItems[2],label:'Library'},navItems[1],{id:'studio' as Section,label:'Build',icon:Terminal}].map(({id,label,icon:Icon}) =>
+        id==='radar'?<a key={id} href={path('/mint-radar')} aria-label={t('Mint Radar')}><Icon size={20} aria-hidden="true"/><span>{t(label)}</span></a>:
+          <button key={id} aria-current={section===id?'page':undefined} className={section===id?'active':''} onClick={()=>go(id)}><Icon size={20} aria-hidden="true"/><span>{t(label)}</span></button>
+      )}
     </nav>
     <dialog ref={dialogRef} className="project-dialog showcase-dialog" aria-labelledby="project-title" onCancel={event=>{event.preventDefault();closeProject();}} onClick={event => { if (event.target === event.currentTarget) closeProject(); }}>
       {!standaloneShowcase && showcase}
