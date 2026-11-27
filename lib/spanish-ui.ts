@@ -1,4 +1,5 @@
 const messages: Record<string,string> = {
+  "The listing has no Robinhood Chain contract reference.": "La ficha no incluye una referencia a un contrato de Robinhood Chain.",
   "Proof link": "Enlace a la prueba",
   "FOR ROBINHOOD CHAIN BUILDERS": "PARA CREADORES DE ROBINHOOD CHAIN",
   "You build it. We help people discover it.": "Tú lo creas. Te ayudamos a darlo a conocer.",

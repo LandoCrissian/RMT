@@ -23,6 +23,7 @@ test('claim sign-in preserves the existing project and language without changing
  assert.match(view,/signInHref\(localized\("\/#claim\/" \+ encodeURIComponent\(project.id\)\)\)/);
  assert.match(view,/RMT ownership verification for \$\{project.name\}: \$\{claim.verificationCode\}/);
  assert.match(view,/path==="wallet"&&options\?\.walletContract&&session\.userId/);
+ for(const label of ['Create my proof code','Submit ownership proof']) assert.ok(view.includes('{t("'+label+'")}'));
  for(const language of ['en','es']){
   const claim=localizedPath('/#claim/1kiss',language);
   const href=new URL(signInHref(claim),'https://rmtlaunch.fun');
