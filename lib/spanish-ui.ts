@@ -1,4 +1,14 @@
 const messages: Record<string,string> = {
+  "About": "Acerca de",
+  "Experiences": "Experiencias",
+  "Project links": "Enlaces del proyecto",
+  "Collections": "Colecciones",
+  "On this profile": "En este perfil",
+  "Mint Radar discovery": "Hallazgo del radar de acuñación",
+  "No project description has been published.": "Aún no se ha publicado una descripción del proyecto.",
+  "Reviewed X attribution": "Cuenta de X revisada",
+  "Share card for {project}": "Tarjeta para compartir de {project}",
+
   "Best match": "Más relevantes",
   "Suggested projects": "Proyectos sugeridos",
   "Recent searches": "Búsquedas recientes",

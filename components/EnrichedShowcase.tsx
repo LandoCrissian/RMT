@@ -53,7 +53,7 @@ export function ShowcaseExperiences({items, intro, onOptions}: {
   const {t}=usePublicLocale();
   if (!items.length) return null;
   return <section className="showcase-destinations enriched-experiences" aria-labelledby="experience-heading">
-    <div className="showcase-section-heading"><h3 id="experience-heading">{t(items.length === 1 ? 'Project experience' : 'Explore the experiences')}</h3></div>
+    <div className="showcase-section-heading"><h3 id="experience-heading" tabIndex={-1}>{t(items.length === 1 ? 'Project experience' : 'Explore the experiences')}</h3></div>
     {intro && <p className="enriched-intro">{intro}</p>}
     <div className={'enriched-grid' + (items.length === 1 ? ' enriched-feature' : '')}>
       {items.map(link => <article className="enriched-stop experience-entry" key={link.url}>

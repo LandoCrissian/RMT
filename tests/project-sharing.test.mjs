@@ -239,3 +239,13 @@ test('Spanish sharing and X compose keep the locale and the open project tab',()
  assert.equal(intent.searchParams.get('url'),url);
  assert.equal(intent.searchParams.get('text'),'Explora LAMMBs en RMT.');
 });
+
+test('premium profile attribution uses the same reviewed account as metadata and the X draft',()=>{
+ const p=api.seedProjects.find(p=>p.id==='rektobear');
+ const handle=api.reviewedProjectHandle(p);
+ assert.equal(handle,'Diggy4crypt');
+ assert.equal(api.projectMetadata(p).twitter.creator,'@'+handle);
+ assert.match(new URL(api.projectXIntentUrl(p)).searchParams.get('text'),/@Diggy4crypt/);
+ assert.equal(api.reviewedProjectHandle({...p,officialXProfile:'https://x.com/RMTLaunch'}),'');
+ assert.equal(api.reviewedProjectHandle({...p,officialXProfile:'https://x.com/creator/status/7'}),'');
+});

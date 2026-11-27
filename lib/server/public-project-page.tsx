@@ -5,7 +5,7 @@ import type { Metadata } from 'next';
 import Hub from '@/components/Hub';
 import {projectAlternates, type PublicLanguage} from '@/lib/public-locales';
 import {projectCopy} from '@/lib/spanish-project-copy';
-import { projectMetadata } from '@/lib/project-sharing';
+import { projectMetadata, shareCardPlan } from '@/lib/project-sharing';
 import { projectShowcase } from '@/lib/server/project-showcase';
 import { database } from '@/lib/server/runtime';
 
@@ -20,12 +20,15 @@ export async function projectPageMetadata({params}: ProjectPageProps, language: 
   const showcase = await loadShowcase(slug);
   if (!showcase) return {title: language==='es'?'Proyecto no disponible | RMT':'Project unavailable | RMT', robots: {index: false, follow: false}};
   const project=showcase.project;
-  const localized=projectCopy(project,'description',language);
+  const localized=projectCopy(project,'description',language).trim().slice(0,200);
   const base=projectMetadata(project);
   if(!storefrontReady(project))base.robots={index:false,follow:true};
   const alternates=projectAlternates(slug,language);
   if(language==='en')return {...base,alternates};
-  return {...base,description:localized,alternates,openGraph:{...base.openGraph,url:alternates.canonical,description:localized},twitter:{...base.twitter,description:localized}};
+  const imageAlt=shareCardPlan(project).kind==='fallback'
+    ? 'RMT — descubre proyectos, videojuegos y herramientas creativas' : `Arte de ${project.name} en su tarjeta de RMT`;
+  const images=(items:unknown)=>Array.isArray(items)?items.map(item=>item&&typeof item==='object'?{...item,alt:imageAlt}:item):[];
+  return {...base,description:localized,alternates,openGraph:{...base.openGraph,url:alternates.canonical,description:localized,images:images(base.openGraph?.images)},twitter:{...base.twitter,description:localized,images:images(base.twitter?.images)}};
 }
 
 export async function renderProjectPage({params}: ProjectPageProps, language: PublicLanguage) {

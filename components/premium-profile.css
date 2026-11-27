@@ -1,0 +1,15 @@
+.hub .profile-jumps{display:flex;flex-wrap:wrap;gap:5px;margin:0 0 12px}
+.hub .profile-jumps button,.hub .profile-attribution{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:5px 9px;border:1px solid #40514a;border-radius:8px;background:#182420;color:#d5e9d2;font-size:.77rem;text-align:start;overflow-wrap:anywhere}
+.hub .profile-jumps button:hover,.hub .profile-attribution:hover{border-color:#a6c96b;color:#e9ffcb}
+.hub .profile-attribution{margin-top:8px;flex-wrap:wrap}
+.hub .profile-attribution strong{color:#e5f8c8}
+.hub .showcase-panel :is(#project-about,#experience-heading,#destination-heading,#collection-heading){scroll-margin-top:16px}
+.hub .showcase-panel :is(#project-about,#experience-heading,#destination-heading,#collection-heading):focus-visible{outline:2px solid var(--lime);outline-offset:4px}
+.hub .showcase-panel .pi{margin-top:14px}
+@media(max-width:700px){
+ .hub .project-hero{min-height:clamp(250px,73vw,324px)}
+ .hub .project-hero-heading{padding-bottom:16px}
+ .hub .project-hero-preserve .project-hero-image{height:calc(100% - 123px)}
+ .hub .project-hero-gallery .project-hero-image{height:13%}
+ .hub .project-hero-none{min-height:192px}
+}

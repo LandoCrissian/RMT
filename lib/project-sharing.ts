@@ -78,7 +78,7 @@ export function projectSocialImageUrl(project: ShareArtworkProject): string {
   return RMT_PUBLIC_ORIGIN + projectSocialImagePath(project);
 }
 
-function shareHandle(project: Pick<Project,'officialXProfile'>) {
+export function reviewedProjectHandle(project: Pick<Project,'officialXProfile'>) {
   try {
     const profile=optionalXProfile(project.officialXProfile);
     const handle=profile?new URL(profile).pathname.slice(1):'';
@@ -87,7 +87,7 @@ function shareHandle(project: Pick<Project,'officialXProfile'>) {
 }
 
 export function projectXIntentUrl(project: Pick<Project, 'slug' | 'name' | 'officialXProfile'>, language: PublicLanguage = 'en', tab: 'overview' | 'updates' = 'overview'): string {
-  const handle=shareHandle(project);
+  const handle=reviewedProjectHandle(project);
   // A project name can originate with a submitter. Only the reviewed profile
   // field should create a mention in a generated draft.
   const name=project.name.replace(/@(?=[a-z0-9_])/gi,'');
@@ -100,7 +100,7 @@ export function projectMetadata(project: Project): Metadata {
   const title = `${project.name} | RMT`;
   const description = enrichProject(project).shortDescription.trim().slice(0, 200);
   const image = projectSocialImageUrl(project);
-  const handle = shareHandle(project);
+  const handle = reviewedProjectHandle(project);
   const plan=shareCardPlan(project);
   const imageAlt=plan.kind==='fallback'?'RMT — discover projects, games, and creative tools':`${project.name} artwork with its name on an RMT project card`;
   return {
