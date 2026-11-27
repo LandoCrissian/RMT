@@ -1,13 +1,13 @@
 import type {Metadata} from 'next';
-import {ArrowLeft,ArrowRight,ArrowUpRight,Check,ChevronRight,Layers,ShieldCheck} from 'lucide-react';
+import {ArrowLeft,ArrowRight,ArrowUpRight,ChevronRight,Layers,ShieldCheck} from 'lucide-react';
 import {notFound} from 'next/navigation';
-import {appCategories,appCenterPath,findApp,listApps,parseAppCategory,reviewedExternalHref} from '@/lib/app-center';
+import {appCategories,appCenterPath,findApp,listApps,parseAppCategory,reviewedAppStopHref,reviewedExternalHref} from '@/lib/app-center';
 import {appPageAlternates,localizedPath,type PublicLanguage} from '@/lib/public-locales';
 import './app-center.css';
 
 const labels={
- en:{title:'App Center',tag:'INDEPENDENT APPS',lead:'Discover tools built by the Robinhood Chain community.',all:'All applications',filter:'Browse by category',featured:'Featured app',explore:'View app profile',external:'Opens on MultiSea',empty:'No apps in this category yet.',back:'All apps',discover:'Discover',library:'My Library',studio:'Builder Studio',overview:'What you can do',about:'About this app',handoff:'External launch',open:'Open MultiSea',ref:'Referral option',openRef:'Open with referral',attribution:'The optional link sends ref=bude to MultiSea. Any referral benefit is unverified.',boundary:'Links open in a new tab. RMT doesn’t share your account or connect to your wallet.',independent:'Independent app · No partnership implied',builderTitle:'Building an app?',builderCopy:'List your project for free or manage a project you already own.',emptyFoot:'Browse all apps'},
- es:{title:'Centro de apps',tag:'APPS INDEPENDIENTES',lead:'Descubre herramientas creadas por la comunidad de Robinhood Chain.',all:'Todas las apps',filter:'Explorar por categoría',featured:'App destacada',explore:'Ver ficha de la app',external:'Se abre en MultiSea',empty:'Aún no hay apps en esta categoría.',back:'Todas las apps',discover:'Descubrir',library:'Mi biblioteca',studio:'Estudio de creadores',overview:'Qué puedes hacer',about:'Sobre esta app',handoff:'Sitio externo',open:'Abrir MultiSea',ref:'Opción de referido',openRef:'Abrir con referido',attribution:'El enlace opcional envía ref=bude a MultiSea. No se verificó ningún beneficio.',boundary:'Los enlaces se abren en otra pestaña. RMT no comparte tu cuenta ni conecta tu cartera.',independent:'App independiente · No implica una asociación',builderTitle:'¿Creas una app?',builderCopy:'Publica tu proyecto gratis o gestiona uno del que ya eres titular.',emptyFoot:'Explorar todas las apps'},
+ en:{title:'App Center',tag:'INDEPENDENT APPS',lead:'A closer look at the apps you can use on Robinhood Chain.',all:'All applications',filter:'Browse by category',featured:'Featured app',explore:'View app profile',external:'Opens on MultiSea',empty:'No apps in this category yet.',back:'All apps',discover:'Discover',library:'My Library',studio:'Builder Studio',overview:'Where to start',about:'The RMT guide',provider:'Provided by MultiSea',opens:'opens in a new tab',spotTitle:'Two places to look',handoff:'Official site',open:'Open MultiSea',ref:'Referral option',openRef:'Open with referral',attribution:'The optional link sends ref=bude to MultiSea. Any referral benefit is unverified.',boundary:'Links open in a new tab. RMT doesn’t share your account or connect to your wallet.',independent:'Independent app · No partnership implied',builderTitle:'Building an app?',builderCopy:'List your project for free or manage a project you already own.',emptyFoot:'Browse all apps'},
+ es:{title:'Centro de apps',tag:'APPS INDEPENDIENTES',lead:'Conoce las apps que puedes usar en Robinhood Chain.',all:'Todas las apps',filter:'Explorar por categoría',featured:'App destacada',explore:'Ver ficha de la app',external:'Se abre en MultiSea',empty:'Aún no hay apps en esta categoría.',back:'Todas las apps',discover:'Descubrir',library:'Mi biblioteca',studio:'Estudio de creadores',overview:'Por dónde empezar',about:'La guía de RMT',provider:'Servicio de MultiSea',opens:'se abre en otra pestaña',spotTitle:'Dos lugares para explorar',handoff:'Sitio oficial',open:'Abrir MultiSea',ref:'Opción de referido',openRef:'Abrir con referido',attribution:'El enlace opcional envía ref=bude a MultiSea. No se verificó ningún beneficio.',boundary:'Los enlaces se abren en otra pestaña. RMT no comparte tu cuenta ni conecta tu cartera.',independent:'App independiente · No implica una asociación',builderTitle:'¿Creas una app?',builderCopy:'Publica tu proyecto gratis o gestiona uno del que ya eres titular.',emptyFoot:'Explorar todas las apps'},
 } as const;
 
 export function appCenterMetadata(lang:PublicLanguage,slug?:string):Metadata{
@@ -31,8 +31,24 @@ function AppNav({lang,slug,category}:{lang:PublicLanguage;slug?:string;category?
  </div></header>;
 }
 
-function Features({app,lang}:{app:NonNullable<ReturnType<typeof findApp>>;lang:PublicLanguage}){
- return <><h3>{labels[lang].overview}</h3><ul className="ac-features">{app.features.map(f=><li key={f.en}><Check size={15} aria-hidden="true"/>{f[lang]}</li>)}</ul></>;
+type ListedApp=NonNullable<ReturnType<typeof findApp>>;
+
+function AppStops({app,lang}:{app:ListedApp;lang:PublicLanguage}){
+ const t=labels[lang];
+ const stops=app.stops.flatMap(stop=>{
+  const href=reviewedAppStopHref(app,stop.id);
+  return href?[{...stop,href}]:[];
+ });
+ if(!stops.length)return null;
+ return <section className="ac-stops" aria-labelledby="ac-stops-title">
+  <h3 id="ac-stops-title">{t.overview}</h3>
+  <ol>{stops.map((stop,i)=><li key={stop.id}><a href={stop.href} target="_blank" rel="noopener noreferrer" className="ac-stop"
+    aria-label={stop.title[lang]+' · '+t.opens} aria-describedby={'ac-stop-'+stop.id}>
+    <span className="ac-stop-number" aria-hidden="true">0{i+1}</span>
+    <div><strong>{stop.title[lang]}</strong><p id={'ac-stop-'+stop.id}>{stop.description[lang]}</p></div>
+    <ArrowUpRight size={15} aria-hidden="true"/>
+  </a></li>)}</ol>
+ </section>;
 }
 
 export function AppCenter({lang,slug,query}:{lang:PublicLanguage;slug?:string;query?:unknown}){
@@ -59,7 +75,11 @@ export function AppCenter({lang,slug,query}:{lang:PublicLanguage;slug?:string;qu
       {ref&&<details className="ac-ref"><summary>{t.ref}</summary><p>{t.attribution}</p><a className="button button-outline ac-cta" href={ref} target="_blank" rel="noopener noreferrer">{t.openRef}<ArrowUpRight size={15} aria-hidden="true"/></a></details>}
      </div>
     </section>
-    <section className="ac-panel ac-about" aria-labelledby="ac-about-title"><div><h2 id="ac-about-title">{t.about}</h2><p>{app.about[lang]}</p></div><div><Features app={app} lang={lang}/></div></section>
+    <section className="ac-panel ac-guide" aria-labelledby="ac-about-title">
+     <div className="ac-guide-copy"><p className="ac-eyebrow">{t.about}</p><h2 id="ac-about-title">{lang==='es'?'Explora a tu ritmo':'Browse at your own pace'}</h2>
+      <p>{app.about[lang]}</p><p className="ac-credit">{t.provider}</p>
+     </div><AppStops app={app} lang={lang}/>
+    </section>
    </>:<>
     <section className="ac-intro"><p className="ac-eyebrow"><Layers size={15} aria-hidden="true"/>{t.tag}</p><h1>{t.title}</h1><p className="ac-lead">{t.lead}</p></section>
     <section className="ac-catalog" aria-label={t.filter}>
@@ -67,13 +87,18 @@ export function AppCenter({lang,slug,query}:{lang:PublicLanguage;slug?:string;qu
      {featured&&<article className="ac-hero" aria-labelledby="ac-featured">
       <div className="ac-hero-copy"><p className="ac-eyebrow">{t.featured} <span aria-hidden="true">/</span> {appCategories[featured.category][lang]}</p><h2 id="ac-featured">{featured.name}</h2><p className="ac-lead">{featured.subtitle[lang]}</p>
        <a className="button button-lime ac-cta" href={appCenterPath(lang,featured.slug)}>{t.explore}<ArrowRight size={17} aria-hidden="true"/></a>
-      </div><div className="ac-feature-summary"><Features app={featured} lang={lang}/></div>
+      </div><div className="ac-feature-summary">
+       <h3>{t.spotTitle}</h3>
+       <dl className="ac-brief">
+        {featured.stops.map(stop=><div key={stop.id}><dt>{stop.title[lang]}</dt><dd>{stop.teaser[lang]}</dd></div>)}
+       </dl>
+      </div>
      </article>}
      {shown.length>0&&<ul className="ac-list">{shown.map(a=><li key={a.slug}><a href={appCenterPath(lang,a.slug)} className="ac-card"><div><strong>{a.name}</strong><p>{a.subtitle[lang]}</p><small>{appCategories[a.category][lang]} · {t.external.replace('MultiSea',a.name)}</small></div><ChevronRight size={17} aria-hidden="true"/></a></li>)}</ul>}
      {!apps.length&&<div className="ac-panel"><p>{t.empty}</p><a className="ac-back" href={home}>{t.emptyFoot}</a></div>}
     </section>
    </>}
-   <aside className="ac-builder"><div><h2>{t.builderTitle}</h2><p>{t.builderCopy}</p></div><a className="button button-outline ac-cta" href={localizedPath('/',lang)+'#studio'}>{t.studio}<ArrowRight size={16} aria-hidden="true"/></a></aside>
+   {!app&&<aside className="ac-builder"><div><h2>{t.builderTitle}</h2><p>{t.builderCopy}</p></div><a className="button button-outline ac-cta" href={localizedPath('/',lang)+'#studio'}>{t.studio}<ArrowRight size={16} aria-hidden="true"/></a></aside>}
   </main>
  </div>;
 }

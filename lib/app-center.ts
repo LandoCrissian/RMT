@@ -7,19 +7,23 @@ export const appCategories = {
 } as const;
 export type AppCategory=keyof typeof appCategories;
 type Localized=Record<PublicLanguage,string>;
+export type AppStop=Readonly<{id:'collections'|'launchpad'; title:Localized; teaser:Localized; description:Localized}>;
 type EditorialApp=Readonly<{
  slug:string; name:string; category:AppCategory; status:'listed'|'disabled'; mode:'external';
  origin:string; launchUrl:string; referral?:{code:string;url:string};
- subtitle:Localized; about:Localized; features:readonly Localized[];
+ subtitle:Localized; about:Localized; stops:readonly AppStop[];
  /** A binding is reviewed separately. Null never creates a synthetic project. */
  binding:{projectId:string; state:'approved'|'pending'|'revoked'}|null;
 }>;
 const catalog:readonly EditorialApp[]=[{
  slug:'multisea',name:'MultiSea',category:'marketplaces',status:'listed',mode:'external',
  origin:'https://multisea.io',launchUrl:'https://multisea.io/',referral:{code:'bude',url:'https://multisea.io/?ref=bude'},
- subtitle:{en:'Discover NFT collections across networks, including Robinhood Chain.',es:'Descubre colecciones NFT en varias redes, incluida Robinhood Chain.'},
- about:{en:'MultiSea is an independent NFT marketplace. Its collection browser has a Robinhood Chain filter, and its Launchpad lists mints. Explore the site directly without sharing your RMT account.',es:'MultiSea es un mercado de NFT independiente. Su explorador de colecciones incluye un filtro de Robinhood Chain y su Launchpad muestra acuñaciones. Explora el sitio directamente sin compartir tu cuenta de RMT.'},
- features:[{en:'Browse multichain collections',es:'Explorar colecciones multicadena'},{en:'Filter by Robinhood Chain',es:'Filtrar por Robinhood Chain'},{en:'Explore the MultiSea Launchpad',es:'Explorar el Launchpad de MultiSea'}],
+ subtitle:{en:'Browse NFT collections across chains, then narrow the view to Robinhood.',es:'Explora colecciones NFT de distintas redes y filtra por Robinhood.'},
+ about:{en:'Collections is where you look for an existing project. Launchpad is where you check the schedule for new mints. MultiSea keeps those views separate, so you can look around before deciding whether to connect a wallet.',es:'En Colecciones puedes buscar proyectos existentes. En Launchpad puedes consultar el calendario de nuevas acuñaciones. MultiSea separa esas vistas para que puedas explorar antes de decidir si conectas una cartera.'},
+ stops:[
+  {id:'collections',title:{en:'Collections',es:'Colecciones'},teaser:{en:'Browse by chain. Start with the Robinhood filter.',es:'Busca por red. Empieza con el filtro Robinhood.'},description:{en:'Choose Robinhood in the chain filters to narrow the catalog. Change the sort to see what’s newest or compare by floor.',es:'Elige Robinhood en el filtro de redes. Cambia el orden para ver las novedades o comparar por precio mínimo.'}},
+  {id:'launchpad',title:{en:'Launchpad',es:'Launchpad'},teaser:{en:'Find upcoming mints and spot demo listings.',es:'Consulta próximas acuñaciones y distingue las fichas Demo.'},description:{en:'Find the Live, Upcoming and Ended tabs. A listing marked Demo is an example, even if it appears under Live.',es:'Consulta las pestañas Live, Upcoming y Ended. Una ficha marcada Demo es un ejemplo, aunque aparezca en Live.'}},
+ ],
  binding:null,
 }];
 
@@ -31,6 +35,13 @@ export function reviewedExternalHref(value:string,approvedOrigin:string,referral
   if(!/^[a-zA-Z0-9_-]{1,40}$/.test(referralCode)||u.search!=='?ref='+referralCode)return null;
   return u.href;
  }catch{return null;}
+}
+
+/** Exact first-party public entry points reviewed for this provider only. */
+const multiSeaStops={collections:'https://multisea.io/#collections',launchpad:'https://multisea.io/launchpad/'} as const;
+export function reviewedAppStopHref(app:Pick<EditorialApp,'slug'|'origin'|'status'|'stops'>,id:unknown){
+ if(app.status!=='listed'||app.slug!=='multisea'||app.origin!=='https://multisea.io'||(id!=='collections'&&id!=='launchpad'))return null;
+ return app.stops.some(stop=>stop.id===id)?multiSeaStops[id]:null;
 }
 
 export function listApps(category?:AppCategory){
