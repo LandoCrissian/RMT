@@ -18,9 +18,9 @@ const routes=[
  'M640 266C621 298 590 298 557 315',
 ] as const;
 
-const cortex='M54 226C48 212 54 188 64 173C57 153 72 130 91 121C95 104 114 90 133 87C137 66 161 56 178 58C195 39 218 33 239 39C253 24 283 21 303 31C325 20 350 20 370 31C392 25 414 29 431 39C454 29 485 35 501 49C532 41 557 50 575 65C599 58 629 67 642 84C663 84 683 96 692 115C713 125 724 141 725 160C741 179 735 200 726 214C729 234 712 252 694 260C675 284 645 291 620 284C596 305 571 303 550 290C527 312 499 321 466 310C447 319 416 310 394 299C363 315 330 312 306 297C279 307 257 300 235 291C210 303 172 295 157 282C131 287 106 277 95 265C74 263 55 246 54 226Z';
-const cerebellum='M535 277C568 256 626 246 671 254C701 261 699 282 685 296C685 313 666 324 649 325C631 341 609 341 593 337C576 352 548 351 531 339C510 336 499 318 507 302C509 292 520 284 535 277Z';
-const stem='M417 278C446 287 464 287 475 281C498 271 519 272 535 282C539 297 524 312 512 321C498 334 500 357 508 379C496 388 470 386 465 376C462 350 452 338 440 322Z';
+export const cortex='M54 226C48 212 54 188 64 173C57 153 72 130 91 121C95 104 114 90 133 87C137 66 161 56 178 58C195 39 218 33 239 39C253 24 283 21 303 31C325 20 350 20 370 31C392 25 414 29 431 39C454 29 485 35 501 49C532 41 557 50 575 65C599 58 629 67 642 84C663 84 683 96 692 115C713 125 724 141 725 160C741 179 735 200 726 214C729 234 712 252 694 260C675 284 645 291 620 284C596 305 571 303 550 290C527 312 499 321 466 310C447 319 416 310 394 299C363 315 330 312 306 297C279 307 257 300 235 291C210 303 172 295 157 282C131 287 106 277 95 265C74 263 55 246 54 226Z';
+export const cerebellum='M535 277C568 256 626 246 671 254C701 261 699 282 685 296C685 313 666 324 649 325C631 341 609 341 593 337C576 352 548 351 531 339C510 336 499 318 507 302C509 292 520 284 535 277Z';
+export const stem='M417 278C446 287 464 287 475 281C498 271 519 272 535 282C539 297 524 312 512 321C498 334 500 357 508 379C496 388 470 386 465 376C462 350 452 338 440 322Z';
 const folds=[
  'M63 208C101 169 136 177 160 145S183 94 240 82S288 63 306 34',
  'M92 127C119 133 142 124 156 99S188 64 223 61',
@@ -67,13 +67,12 @@ const dendrites=anchors.map(([x,y],i)=>[0,1,2,3,4].map(j=>{
  return {d:`M${x} ${y}Q${bx} ${by} ${cx} ${cy}T${tx} ${ty}M${bx} ${by}Q${sx} ${sy} ${rx} ${ry}`,tx,ty};
 }));
 
-/** Fixed anatomy provides context; only an advancing replay triggers excitation. */
-export function SignalLattice({step,outcome='continue',pulse=false,preview=false}:{
- step:number;outcome?:SignalOutcome;pulse?:boolean;preview?:boolean;
+/** Fixed anatomy, with an independently rendered event overlay in Neural Core. */
+export function SignalLattice({step,outcome='continue',preview=false}:{
+ step:number;outcome?:SignalOutcome;preview?:boolean;
 }){
  const id=useId(), active=Math.max(0,Math.min(step,signalNodes.length-1)), route=routes[active-1];
  const beam=outcome==='reject'?'reject':outcome==='allow-paper'?'pass':channels[signalNodes[active]];
- const [x,y]=anchors[active];
  const pool=(key:keyof typeof poolColors)=>`url(#${id}-pool-${key})`;
  return <svg className="sig-lattice" viewBox={preview?'44 20 698 368':'0 0 760 408'} aria-hidden="true" focusable="false" data-beam={beam}>
   <defs>
@@ -113,16 +112,6 @@ export function SignalLattice({step,outcome='continue',pulse=false,preview=false
     {i===active&&<path className="sig-brackets" d="M-23 -13v-9h9m28 0h9v9m0 26v9h-9m-28 0h-9v-9"/>}
    </g>;
   })}
-  {!preview&&pulse&&route&&<g className="sig-excitation" data-replay-pulse="true">
-   {[0,.12,.24].map((delay,i)=><g key={delay} opacity="0">
-    <circle className="sig-travel-halo" r={i===0?8:5}/><circle className="sig-travel" r={i===0?3.4:2}/>
-    <animateMotion path={route} dur="0.62s" begin={delay+'s'} repeatCount="1" fill="freeze"/>
-    <animate attributeName="opacity" values="0;1;1;0" keyTimes="0;0.11;0.81;1" dur="0.62s" begin={delay+'s'} repeatCount="1" fill="freeze"/>
-   </g>)}
-   <circle className="sig-arrival" cx={x} cy={y} r="12" opacity="0">
-    <animate attributeName="r" values="12;31" dur="0.42s" begin="0.55s" repeatCount="1" fill="freeze"/>
-    <animate attributeName="opacity" values="0;0.8;0" keyTimes="0;0.22;1" dur="0.42s" begin="0.55s" repeatCount="1" fill="freeze"/>
-   </circle>
-  </g>}
+
  </svg>;
 }

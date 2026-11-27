@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {transformSync} from 'esbuild';
+import {transformSync,buildSync} from 'esbuild';
 const file=p=>readFileSync(p,'utf8');
 const load=async p=>import('data:text/javascript;base64,'+Buffer.from(transformSync(file(p),{loader:'ts',format:'esm'}).code).toString('base64'));
 const {buildReplay,replayCases,signalNodes,policy,boundedStep}=await load('lib/signal-replay.ts');
@@ -43,11 +43,45 @@ test('local-only display, motion and navigation boundaries are preserved',()=>{
  assert.doesNotMatch(component+data,/\b(?:fetch|WebSocket|EventSource|sendBeacon|localStorage|sessionStorage)\b/);
  assert.match(component,/prefers-reduced-motion: reduce/);
  assert.match(component,/document\.hidden/);
- assert.match(svg,/!preview&&pulse&&route/);
- assert.match(svg,/repeatCount="1"/);
- assert.doesNotMatch(svg,/repeatCount="indefinite"/);
- assert.match(svg,/data-replay-pulse="true"/);
- assert.match(svg,/outcome==='reject'\?'reject':outcome==='allow-paper'\?'pass'/);
- assert.match(file('components/signal-room.css'),/@media\(prefers-reduced-motion:reduce\)\{\.sig-excitation\{display:none\}\}/);
+ const canvas=file('components/NeuralCanvas.tsx');
+ assert.doesNotMatch(svg+canvas,/\b(?:fetch|WebSocket|EventSource)\b/);
+ assert.match(canvas,/if\(enabled&&visible\)raf=requestAnimationFrame/);
+ assert.match(canvas,/cancelAnimationFrame/);
+ assert.match(component,/useState\(false\),\[visible/);
+ assert.match(component,/motion&&!reduceByChoice&&!paused/);
+ assert.match(file('components/signal-room.css'),/prefers-reduced-motion:reduce/);
  assert.match(file('components/RmtPublicOperations.tsx'),/<SignalLattice step=\{6\} outcome="reject" preview\/>/);
+});
+
+const engine=buildSync({entryPoints:['lib/neural-core.ts'],bundle:true,format:'esm',write:false}).outputFiles[0].text;
+const {sampleSimulation,createNeuralIngestor,effectMs}=await import('data:text/javascript;base64,'+Buffer.from(engine).toString('base64'));
+
+test('deterministic auto simulation renders concurrent fixture-derived events through successive cycles',()=>{
+ const events=Object.fromEntries(replayCases.map(id=>[id,buildReplay(id,'en').events]));
+ const sample=sampleSimulation(events,9000);
+ assert.equal(new Set(sample.frames.map(f=>f.fixture)).size,3);
+ assert.equal(sample.recent.length,5);
+ for(let time=8080;time<48_000;time+=137){
+  const {frames}=sampleSimulation(events,time,false);
+  assert.ok(frames.length>=2&&frames.length<=6);
+  for(const frame of frames){
+   assert.ok(events[frame.fixture].includes(frame.event));
+   assert.ok(frame.age>=0&&frame.age<effectMs);
+  }
+ }
+ assert.notEqual(sampleSimulation(events,9000).frames[0].key,sampleSimulation(events,21000).frames[0].key);
+});
+
+test('authorized traces are bounded, mode-separated, ordered per source and stripped of extra fields',()=>{
+ const ingest=createNeuralIngestor('live-observation');
+ const event={streamId:'trace',eventId:'evt',sequence:4,occurredAt:12,node:'decision',outcome:'reject',evidenceRefs:['public:rule'],wallet:'discard'};
+ const batch={schemaVersion:1,mode:'live-observation',source:'lammb-scout',events:[event]};
+ assert.deepEqual(ingest({...batch,mode:'historical-replay'}),[]);
+ assert.deepEqual(ingest({...batch,events:Array(33).fill(event)}),[]);
+ assert.deepEqual(ingest({...batch,events:[{...event,evidenceRefs:['secret markup<>']}]}),[]);
+ assert.equal(ingest(batch)[0].wallet,undefined);
+ assert.deepEqual(ingest(batch),[]);
+ assert.deepEqual(ingest({...batch,events:[{...event,sequence:2}]}),[]);
+ assert.equal(ingest({...batch,source:'market-agents'}).length,1);
+ assert.equal(ingest({...batch,events:[{...event,streamId:'parallel'}]}).length,1);
 });

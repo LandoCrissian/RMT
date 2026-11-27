@@ -71,7 +71,6 @@
 .sig-soma[data-current=true] .sig-soma-ring{stroke-width:1.65}
 .sig-soma[data-current=true] .sig-soma-core,.sig-travel{fill:#f4fff3}
 .sig-brackets,.sig-arrival{fill:none;stroke:var(--sig-beam);stroke-width:1.25}
-.sig-travel-halo{fill:var(--sig-beam);opacity:.55}
 .sig-legend{display:flex;flex-wrap:wrap;align-items:center;gap:3px 13px;margin:0;padding:5px 9px;list-style:none;border-bottom:1px solid var(--sig-line);font-size:.67rem;color:#c4cfca}
 .sig-legend li{display:flex;align-items:center;gap:5px}
 .sig-legend li::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--sig-channel);flex:none}
@@ -134,4 +133,35 @@
  .sig-room[data-showcase=true] .sig-facts{grid-template-columns:minmax(0,1fr)}
  .sig-entry{grid-template-columns:minmax(0,1fr) auto}.sig-entry-art{display:none}
 }
-@media(prefers-reduced-motion:reduce){.sig-excitation{display:none}}
+
+/* Neural Core keeps the observatory, not the archive, above the fold. */
+.sig-room{--sig-line:#35413e}
+.sig-room .sig-workspace{grid-template-columns:minmax(0,2.45fr) minmax(15rem,1fr)}
+.sig-room .sig-visual{border-color:#485854;overflow:hidden;background:#121818}
+.sig-room .sig-map{background:#0a0e13}
+.sig-room .sig-map::before{background:radial-gradient(ellipse at 50% 43%,#27394388,transparent 73%),radial-gradient(circle,#506451 1px,transparent 1.25px);background-size:auto,20px 20px}
+.nc-canvas,.nc-canvas canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.sig-room .sig-map-nodes button span{top:calc(100% - 4px);right:auto;white-space:nowrap;z-index:1;opacity:0;padding:4px 6px}
+.sig-room .sig-map-nodes button:is(:hover,:focus-visible,[aria-current]) span{opacity:1}
+.sig-room .sig-map-label{background:#0d1519b8;border-radius:4px}
+.nc-tools{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+.nc-state{font-size:.7rem;color:#dbf5a5}
+.nc-state::before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:currentColor;margin-inline-end:5px}
+.nc-state[data-paused=true]{color:#c6cec8}
+.sig-room .nc-pause{min-height:44px;border:0;background:transparent;font-size:.75rem;color:#dce8de}
+.sig-room .nc-pause:hover{background:#26322c}
+[data-channel=memory]{--sig-channel:#fd6bc5}
+[data-channel=veto]{--sig-channel:#ff8456}
+.nc-feed{margin-top:9px}
+.nc-feed ul{list-style:none;margin:0;padding:5px;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:3px}
+.nc-feed button{width:100%;height:100%;text-align:start;display:grid;gap:3px;background:#202924;border:1px solid transparent;border-radius:6px;padding:6px 8px;min-height:55px;cursor:pointer;overflow-wrap:anywhere}
+.nc-feed button:hover{border-color:#8f9d80}
+.nc-feed button span{font-size:.65rem;color:var(--sig-muted)}
+.nc-feed button strong{font-size:.74rem;line-height:1.25}
+.sig-room .nc-follow{font-size:.73rem;margin:4px 0 6px}
+.nc-archive .sig-transport{padding-inline:0}
+.sig-room[data-showcase=true] .sig-workspace{grid-template-columns:minmax(0,1fr)}
+.sig-room[data-showcase=true] .sig-map{width:min(100%,990px)}
+@media(max-width:830px){.sig-room .sig-workspace{grid-template-columns:minmax(0,1fr)}.nc-feed ul{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+@media(prefers-reduced-motion:reduce){.nc-canvas canvas+canvas{display:none}}
