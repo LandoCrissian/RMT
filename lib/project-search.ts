@@ -77,17 +77,24 @@ export function projectMatchesSearch(project: Project, query:string,language='en
   return projectSearchScore(project,query,language)>0;
 }
 
-export function searchProjects(projects: readonly Project[], { query = '', category = 'All projects', categories = [], savedIds, language }: {
+export type SearchOptions = {
   query?: string;
-  language?: string;
   category?: string;
   categories?: readonly string[];
   savedIds?: readonly string[];
-} = {}): Project[] {
-  return projects.filter(project =>
-    (savedIds === undefined || savedIds.includes(project.id)) &&
-    projectMatchesCategory(project, category) &&
-    (!categories.length || categories.some(id => matchesDirectoryCategory(project, id))) &&
-    projectMatchesSearch(project, query, language)
-  );
+  language?: string;
+};
+export function scoreSearchProjects(projects: readonly Project[], {query='',category='All projects',categories=[],savedIds,language}: SearchOptions = {}) {
+  const saved=savedIds===undefined?null:new Set(savedIds);
+  const result:{project:Project;score:number}[]=[];
+  for(const project of projects){
+    if((saved&&!saved.has(project.id))||!projectMatchesCategory(project,category)||
+      (categories.length&&!categories.some(id=>matchesDirectoryCategory(project,id))))continue;
+    const score=projectSearchScore(project,query,language);
+    if(score>0)result.push({project,score});
+  }
+  return result;
+}
+export function searchProjects(projects: readonly Project[], options: SearchOptions = {}): Project[] {
+  return scoreSearchProjects(projects,options).map(item=>item.project);
 }

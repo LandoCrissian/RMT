@@ -7,9 +7,10 @@ for (const [engine,width,height] of [[webkit,320,568],[webkit,375,812],[webkit,3
   const browser = await engine.launch(engine===chromium && process.env.CHROME_CHANNEL ? {channel:process.env.CHROME_CHANNEL} : {});
   try {
     const page = await browser.newPage({viewport:{width,height},extraHTTPHeaders:{DNT:'1'}});
-    const catalogResponse = page.waitForResponse(response=>new URL(response.url()).pathname==='/api/catalog');
+    const catalogResponse = await page.request.get(new URL('/api/catalog',origin).href);
+    assert.ok(catalogResponse.ok());
     await page.goto(origin,{waitUntil:'domcontentloaded'});
-    const {categories,projects} = await (await catalogResponse).json();
+    const {categories,projects} = await catalogResponse.json();
     const trigger = page.getByRole('button',{name:'Filters',exact:true});
     const dialog = page.getByRole('dialog',{name:'Categories'});
     const count = page.locator('.directory-heading .count-pill');

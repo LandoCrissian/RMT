@@ -4,6 +4,7 @@ import {usePublicLocale} from './PublicLocaleContext';
 import {type CSSProperties} from 'react';
 import {ArrowUpRight, Bookmark, Check} from 'lucide-react';
 import type {Project} from '@/lib/catalog';
+import {responsiveProjectArt} from '@/lib/responsive-project-art';
 import {spotlightFor, spotlightImage} from '@/lib/spotlight';
 import './spotlight.css';
 import {projectCopy} from '@/lib/spanish-project-copy';
@@ -31,8 +32,8 @@ export default function ProjectSpotlights({projects, saved, canSave, onOpen, onS
           <article className={'hero-card spot-card' + (flock ? ' spot-flock' : '')}
             style={{'--spot-accent':settings.accent} as CSSProperties}>
             {image.startsWith('/')&&!image.startsWith('//') && <img className={'spot-background' + (settings.artwork === 'logo' || (settings.artwork === 'cover' && project.coverFit === 'contain') ? ' spot-contain' : '')}
-              src={image} alt="" loading={at === 0 ? 'eager' : 'lazy'} fetchPriority={at === 0 ? 'high' : undefined} decoding="async" onError={e=>{e.currentTarget.hidden=true;}} />}
-            {flock && <img className="spot-character" src="/projects/lammb-character.webp" alt="" loading="lazy" decoding="async" />}
+              src={image} {...responsiveProjectArt(image,'(max-width: 760px) calc(100vw - 28px), (max-width: 1000px) calc(100vw - 40px), min(1100px, calc(100vw - 280px))')} alt="" loading={at === 0 ? 'eager' : 'lazy'} fetchPriority={at === 0 ? 'high' : undefined} decoding="async" onError={e=>{e.currentTarget.hidden=true;}} />}
+            {flock && <img className="spot-character" src="/projects/lammb-character.webp" {...responsiveProjectArt('/projects/lammb-character.webp','(max-width: 700px) 42vw, 350px')} alt="" loading="lazy" decoding="async" />}
             <div className="spot-shade" />
             <div className="spot-copy">
               <span className="spot-label">{project.name}</span>

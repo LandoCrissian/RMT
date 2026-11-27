@@ -1,5 +1,5 @@
 import type { Project } from './catalog';
-import { projectSearchScore, searchProjects } from './project-search';
+import { scoreSearchProjects } from './project-search';
 import {storefrontReady} from './storefront-readiness';
 
 export type DirectorySort = 'name' | 'recent' | 'relevance';
@@ -52,16 +52,23 @@ function byRecent(a: Project, b: Project): number {
   return left !== null && right !== null && left !== right ? right - left : byName(a, b);
 }
 
+export function rankDiscoveryProjects(projects:readonly Project[],options:DiscoveryOptions={}):Project[]{
+  const matches=scoreSearchProjects(projects,options);
+  const by=options.sort==='recent'?byRecent:byName;
+  const relevance=options.query?.trim()&&(!options.sort||options.sort==='relevance');
+  matches.sort((a,b)=>(relevance?b.score-a.score:0)||by(a.project,b.project));
+  return matches.map(item=>item.project);
+}
+export function sortDiscoveryMatches(matches:readonly Project[],sort:Exclude<DirectorySort,'relevance'>):Project[]{
+  return [...matches].sort(sort==='recent'?byRecent:byName);
+}
 export function discoverProjects(projects: readonly Project[], options: DiscoveryOptions = {}): ProjectPage {
+  return paginateDiscoveryProjects(rankDiscoveryProjects(projects,options),options);
+}
+export function paginateDiscoveryProjects(matches:readonly Project[],options:Pick<DiscoveryOptions,'page'|'pageSize'>={}):ProjectPage{
   const requestedSize = options.pageSize;
   const pageSize = typeof requestedSize === 'number' && Number.isFinite(requestedSize) && requestedSize > 0
     ? Math.max(1, Math.min(MAX_PAGE_SIZE, Math.floor(requestedSize))) : DIRECTORY_PAGE_SIZE;
-  const matches = searchProjects(projects, options);
-  const query=options.query?.trim();
-  if(query&&(!options.sort||options.sort==='relevance')){
-    const scores=new Map(matches.map(p=>[p.id,projectSearchScore(p,query,options.language)]));
-    matches.sort((a,b)=>(scores.get(b.id)!-scores.get(a.id)!)||byName(a,b));
-  }else matches.sort(options.sort==='recent'?byRecent:byName);
   const total = matches.length;
   const pageCount = Math.max(1, Math.ceil(total / pageSize));
   const requestedPage = options.page;

@@ -1,0 +1,26 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>RMT test lab</title><style>body{margin:0;background:#111;color:white;font:14px system-ui}button{padding:.35rem}iframe{display:block;border:0;height:850px}pre{margin:3px;white-space:pre-wrap}</style>
+<div id="tools"></div><pre id="report" aria-live="polite"></pre><iframe title="Performance fixture"></iframe>
+<script>
+const f=document.querySelector('iframe'), report=document.querySelector('#report'), controls=document.querySelector('#tools');
+let width=390, key='Home', count=0, tick, current, layoutObserver;
+const paths={Home:'/',Profile:'/projects/rektobear',Library:'/#library',Studio:'/?studio=add#studio',Radar:'/mint-radar',Operations:'/operations',Spanish:'/es'};
+const button=(n,fn)=>{const b=document.createElement('button');b.textContent=n;b.onclick=fn;controls.appendChild(b)};
+const round=x=>Math.round(x);
+function measure(){
+ const w=f.contentWindow,d=f.contentDocument,p=w.performance, n=p.getEntriesByType('navigation')[0], r=p.getEntriesByType('resource');
+ const by=fn=>r.filter(fn);const api=by(t=>new URL(t.name).pathname.startsWith('/api/')), images=by(t=>t.initiatorType==='img');
+ const cache=p.getEntriesByType('paint');
+ report.textContent=JSON.stringify({label:key,width,inner:w.innerWidth,client:d.documentElement.clientWidth,scroll:d.documentElement.scrollWidth,lang:d.documentElement.lang,nav:n&&round(n.responseStart),html:n?.encodedBodySize,paint:cache.map(t=>[t.name,round(t.startTime)]),layoutShifts:+(current?.shifts||0).toFixed(4),imageRequests:images.length,imageBody:images.reduce((s,t)=>s+t.encodedBodySize,0),api:api.reduce((a,t)=>{const k=new URL(t.name).pathname;a[k]=(a[k]||0)+1;return a},{}),search:current?.search??null},null,1)
+}
+f.onload=()=>{
+ setTimeout(()=>report.dataset.ready=String(count),1500);
+ const w=f.contentWindow,d=f.contentDocument;current={shifts:0,search:null};w.performance.setResourceTimingBufferSize(4000);
+ layoutObserver?.disconnect();layoutObserver=new w.PerformanceObserver(list=>{for(const e of list.getEntries())if(!e.hadRecentInput)current.shifts+=e.value;});layoutObserver.observe({type:'layout-shift',buffered:true});
+ d.addEventListener('input',e=>{if(e.target?.id!=='project-search'||e.target.value.toLowerCase()!=='rekt')return;const start=w.performance.now();const scan=()=>{const h=d.querySelector('#directory-heading');const option=d.querySelector('[role=option]');if(h?.textContent.includes('Search results')&&option?.textContent?.includes('Rektobear')){w.requestAnimationFrame(()=>{current.search=round(w.performance.now()-start);measure()});return;}if(w.performance.now()-start<2000)w.requestAnimationFrame(scan);};w.requestAnimationFrame(scan);},true);
+ clearInterval(tick);tick=setInterval(measure,350);measure();
+};
+function launch(path){report.dataset.ready='';const u=new URL(path,location.origin);u.searchParams.set('bench',String(++count));f.width=width;f.src=u.pathname+u.search+u.hash;}
+for(const n of [320,375,390,430,1280])button(n,()=>{width=n;f.width=n;measure();});
+for(const [name,path] of Object.entries(paths))button(name,()=>{key=name;launch(path);});
+launch('/');
+</script></html>

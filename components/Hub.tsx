@@ -21,7 +21,7 @@ import {PUBLIC_SPONSORSHIPS_ENABLED} from '@/lib/rmt-commercial';
 import {legacyPrimary, type TaxonomyCategory} from '@/lib/taxonomy';
 import { normalizeProjectQuery, projectSearchMode, projectCategoryLabels, searchProjects } from '@/lib/project-search';
 import { listenForCatalogChanges } from '@/lib/client/catalog-changes';
-import { discoverProjects, homepageRecentProjects, type DirectorySort } from '@/lib/project-discovery';
+import { rankDiscoveryProjects, sortDiscoveryMatches, paginateDiscoveryProjects, homepageRecentProjects, type DirectorySort } from '@/lib/project-discovery';
 import { followPublicLink } from "./public-link";
 import { projectPath, projectShareUrl, projectSocialImagePath, projectXIntentUrl, reviewedProjectHandle } from '@/lib/project-sharing';
 import {ProjectFollow,FollowingLibrary} from './Following';
@@ -30,6 +30,7 @@ import DirectoryFilters from './DirectoryFilters';
 import ProjectSearchBox from './ProjectSearchBox';
 import ProjectSpotlights from './ProjectSpotlights';
 import {orderedSpotlights} from '@/lib/spotlight';
+import {responsiveProjectArt} from '@/lib/responsive-project-art';
 import thumbnails from '@/lib/project-thumbnails.json';
 import dynamic from 'next/dynamic';
 import {enrichProject, isExperience} from '@/lib/project-enrichment';
@@ -37,14 +38,16 @@ import {ShowcaseHero, ShowcaseExperiences} from './EnrichedShowcase';
 import {projectAccent} from '@/lib/showcase-artwork';
 import { FirebaseSessionBridge } from './FirebaseAccount';
 import {observeRmtSession} from '@/lib/firebase-client';
-import Account, { LibrarySyncStatus, signInHref } from './Account';
+import {LibrarySyncStatus} from './LibrarySyncStatus';
+import {signInHref} from '@/lib/account-navigation';
+import './account.css';
 import type {LibraryVisit} from './LibraryDashboard';
 import {useRecentProjects} from './use-recent-projects';
 import { useProjectLibrary, type SessionStatus } from './use-project-library';
 import { DestinationDialog, type DestinationLink, LinkOptions, ManualCopyDialog } from './LinkOptions';
 import ProjectUpdates from './ProjectUpdates';
 import DiscoveryEntry from './DiscoveryEntry';
-import {UpcomingProjectEvents,ProjectMomentumRail,MarketMomentumRail} from './DiscoveryPulse';
+import {UpcomingProjectEvents,DiscoveryMomentum} from './DiscoveryPulse';
 import type {View as ActivityView} from './ActivityFeed';
 import PublicProfilePage from './PublicProfilePage';
 import ProjectBuilders from './ProjectBuilders';
@@ -74,6 +77,7 @@ function WorkspaceLoading() {
 const ControlCenter = dynamic(() => import('./ControlCenter'), {loading: WorkspaceLoading});
 const LibraryDashboard = dynamic(() => import('./LibraryDashboard'), {loading: WorkspaceLoading});
 const ActivityFeed = dynamic(() => import('./ActivityFeed'), {loading: WorkspaceLoading});
+const Account = dynamic(() => import('./Account'), {loading: WorkspaceLoading});
 const Studio = dynamic(() => import('./Studio'), {loading: WorkspaceLoading});
 const ReviewQueue = dynamic(() => import('./ReviewQueue'), {loading: WorkspaceLoading});
 const ClaimProject = dynamic(() => import('./ClaimProject'), {loading: WorkspaceLoading});
@@ -114,7 +118,7 @@ function Cover({ project, className = '', thumbnail = false, priority = false }:
   const complete = !!logo || project.coverFit === 'contain' || panoramic;
   return <div className={'project-art art-' + (approvedCover ? 'owner-upload' : logo ? 'thumbnail' : project.slug) + (complete ? ' art-contained' : '') + (panoramic ? ' art-panoramic' : '') + (coverBackground ? ' art-branded' : '') + ' ' + className} style={{ '--accent': projectAccent(project), '--art-background': coverBackground } as React.CSSProperties}>
     {source.startsWith('/') && !failed
-      ? <><span className="art-ambient" aria-hidden="true" /><img className="art-foreground" src={source} alt="" onError={() => setFailed(true)} loading={priority ? "eager" : "lazy"} fetchPriority={priority ? "high" : undefined} decoding="async" /></>
+      ? <><span className="art-ambient" aria-hidden="true" /><img className="art-foreground" src={source} {...(!priority&&className==='directory-art'&&!logo?responsiveProjectArt(source,'(max-width: 760px) 46vw, 310px'):{})} alt="" onError={() => setFailed(true)} loading={priority ? "eager" : "lazy"} fetchPriority={priority ? "high" : undefined} decoding="async" /></>
       : <span className="art-monogram">{project.initials}</span>}
   </div>;
 }
@@ -134,14 +138,14 @@ function ProjectLogo({project}: {project: Project}) {
   return <img className="approved-project-logo" src={source} alt="" width="58" height="58" loading="lazy" decoding="async" onError={() => setFailed(true)} />;
 }
 
-type HubProps = { publishedEvents?:{id:string;title:string;projectName:string;startsAt:number}[];marketEnabled?:boolean;initialNow?:number;initialProjectId?: string; initialProjects?: Project[]; initialCategories?: TaxonomyCategory[]; initialProfileHandle?: string; initialPublicProfile?: PublicProfile; initialSiteSettings?:PublicSiteSettings; initialCatalogError?:boolean ; language?: PublicLanguage };
+type HubProps = { publishedEvents?:{id:string;title:string;projectName:string;startsAt:number}[];marketEnabled?:boolean;initialNow?:number;initialProjectId?: string; initialProjects?: Project[]; initialCategories?: TaxonomyCategory[]; initialProfileHandle?: string; initialPublicProfile?: PublicProfile; initialSiteSettings?:PublicSiteSettings; initialCatalogError?:boolean; catalogSeeded?:boolean; initialStudioEntry?:boolean; language?: PublicLanguage };
 export default function Hub(props: HubProps = {}) {
   return <PublicLocale.Provider value={props.language ?? 'en'}><HubContent {...props} /></PublicLocale.Provider>;
 }
-function HubContent({ initialNow,publishedEvents,marketEnabled,initialProjectId, initialProjects = [], initialCategories, initialProfileHandle, initialPublicProfile, initialSiteSettings, initialCatalogError=false }: HubProps = {}) {
+function HubContent({ initialNow,publishedEvents,marketEnabled,initialProjectId, initialProjects = [], initialCategories, initialProfileHandle, initialPublicProfile, initialSiteSettings, initialCatalogError=false,catalogSeeded=false,initialStudioEntry=false }: HubProps = {}) {
   const {language,t,path} = usePublicLocale();
   const projectUrl = (project: Pick<Project,'slug'>) => path(projectPath(project));
-  const [section, setSection] = useState<Section>(initialProfileHandle ? 'member' : 'discover');
+  const [section, setSection] = useState<Section>(initialProfileHandle ? 'member' : initialStudioEntry ? 'studio' : 'discover');
   const [memberHandle, setMemberHandle] = useState(initialProfileHandle ?? '');
   const [profileSeed, setProfileSeed] = useState(initialPublicProfile);
   const [categoryIds, setCategoryIds] = useState<string[]>([]);
@@ -292,6 +296,8 @@ function HubContent({ initialNow,publishedEvents,marketEnabled,initialProjectId,
       setSession(value); setSessionStatus('ready');
     } catch {
       if (!controller.signal.aborted) { setSession(emptySession); setSessionStatus('error'); }
+    } finally {
+      if(sessionRequest.current===controller)sessionRequest.current=null;
     }
   }
 
@@ -306,7 +312,10 @@ function HubContent({ initialNow,publishedEvents,marketEnabled,initialProjectId,
   useEffect(() => {
     if (window.self !== window.top) setFramedOrigin(window.location.origin);
     void refreshSession();
-    void refreshCatalog();
+    // Hydrate the uncached route snapshot. Deep links, failures, invalidation
+    // and the existing visible-directory polling schedule still revalidate.
+    if(catalogSeeded&&!radarReferenceFromLocation(location.pathname,location.hash,location.search)){catalogFetchedAt.current=Date.now();setCatalogLoaded(true);}
+    else void refreshCatalog();
     const changed=()=>{void refreshCatalog(true);void refreshSession();};
     const stopCatalogListener=listenForCatalogChanges(()=>{if(document.visibilityState==='visible')void refreshCatalog(true);});
     window.addEventListener('rmt-control-changed',changed);
@@ -318,7 +327,7 @@ function HubContent({ initialNow,publishedEvents,marketEnabled,initialProjectId,
       }
     };
     const onInstall = (event: Event) => { event.preventDefault(); setInstallPrompt(event); };
-    const recheckAccount = () => { if (document.visibilityState === 'visible') {void refreshSession();void refreshCatalog();} };
+    const recheckAccount = () => { if (document.visibilityState === 'visible') {if(!sessionRequest.current)void refreshSession();void refreshCatalog();} };
     const restoreAccount = (event: PageTransitionEvent) => { if (event.persisted) {void refreshSession();void refreshCatalog(true);} };
     const hideAccount = () => { sessionRequest.current?.abort(); setSessionStatus('loading'); };
     window.addEventListener('keydown', onShortcut);
@@ -388,7 +397,8 @@ function HubContent({ initialNow,publishedEvents,marketEnabled,initialProjectId,
       if (['discover', 'activity', 'library', 'games', 'music', 'tools', 'studio', 'review', 'account', 'profile', 'control'].includes(hash)) {
         setSection(hash as Section); setSelected(null); setClaimProject(null);
       } else if (!hash) {
-        setSection('discover'); setSelected(null); setClaimProject(null);
+        const studio=new URLSearchParams(window.location.search).get('studio');
+        setSection(studio==='add'||studio==='projects'||studio==='claims'?'studio':'discover'); setSelected(null); setClaimProject(null);
       }
     };
     let frame=0;
@@ -582,7 +592,11 @@ function HubContent({ initialNow,publishedEvents,marketEnabled,initialProjectId,
   const directoryKey = [section, activeCategories.join(','), query.trim().toLowerCase(), directorySort].join('|');
   const pageSize=directoryPageSize(density,directoryView);
   const storefront = useMemo(()=>projects.filter(storefrontReady),[projects]);
-  const page = useMemo(()=>discoverProjects(storefront, { query, language, categories: activeCategories, savedIds: section === 'library' ? saved : undefined, sort: directorySort, page: directoryPaging.key === directoryKey ? directoryPaging.page : 1,pageSize }),[storefront,query,language,directoryKey,directorySort,directoryPaging,pageSize,section==='library'?saved:null]);
+  const scopeSaved=section==='library'?saved:undefined;
+  const relevance=useMemo(()=>rankDiscoveryProjects(storefront,{query,language,categories:activeCategories,savedIds:scopeSaved,sort:'relevance'}),[storefront,query,language,activeCategories.join(','),scopeSaved]);
+  const ranked=useMemo(()=>directorySort==='relevance'?relevance:sortDiscoveryMatches(relevance,directorySort),[relevance,directorySort]);
+  const page=paginateDiscoveryProjects(ranked,{page:directoryPaging.key===directoryKey?directoryPaging.page:1,pageSize});
+
   const [arrivalClock,setArrivalClock] = useState(initialNow??0);
   useEffect(()=>{
     const clock=()=>setArrivalClock(Date.now());
@@ -590,12 +604,10 @@ function HubContent({ initialNow,publishedEvents,marketEnabled,initialProjectId,
     window.addEventListener('focus',clock);
     return()=>{clearInterval(interval);window.removeEventListener('focus',clock);};
   },[]);
-  const latest = homepageRecentProjects(storefront,arrivalClock);
+  const latest = useMemo(()=>homepageRecentProjects(storefront,arrivalClock),[storefront,arrivalClock]);
   const isSearchScoped = section === 'library' || activeCategories.length > 0;
   const searchScope = scopeNames || t(section === 'library' ? 'your library' : 'all projects');
-  const suggestions=useMemo(()=>hasSearch&&!maintenance?discoverProjects(storefront,{
-    query,language,categories:activeCategories,savedIds:section==='library'?saved:undefined,sort:'relevance',pageSize:5
-  }).items:[],[storefront,query,language,directoryKey,section==='library'?saved:null,maintenance]);
+  const suggestions=hasSearch&&!maintenance?relevance.slice(0,5):[];
   const matchesOutsideScope = hasSearch && isSearchScoped ? searchProjects(storefront, { query, language }).length - page.total : 0;
   const isDirectory = !['studio', 'review', 'claim', 'account', 'activity', 'profile', 'member', 'control'].includes(section);
   useEffect(()=>{
@@ -603,7 +615,7 @@ function HubContent({ initialNow,publishedEvents,marketEnabled,initialProjectId,
     const timer=window.setInterval(()=>{if(document.visibilityState==='visible')void refreshCatalog();},60_000);
     return()=>window.clearInterval(timer);
   },[isDirectory]);
-  const featuredProjects = orderedSpotlights(storefront);
+  const featuredProjects = useMemo(()=>orderedSpotlights(storefront),[storefront]);
   const discoveryLanding=section==='discover'&&!hasSearch&&!activeCategories.length;
   const discoveryWidgets=useDiscoveryWidgetOrder();
   const publicPaused=maintenance&&!['account','control'].includes(section);
@@ -811,7 +823,7 @@ function HubContent({ initialNow,publishedEvents,marketEnabled,initialProjectId,
         {session.suspended&&<div className='site-intake-notice' role='alert'><strong>Your account access is paused.</strong> You can browse the public directory. Contact RMT if you believe this is a mistake.</div>}
         {section==='studio'&&!site.settings.submissionsOpen&&<p className='site-intake-notice'>New project applications are temporarily paused. Your existing projects and saved work are still available.</p>}
         {section==='claim'&&!site.settings.claimsOpen&&<p className='site-intake-notice'>New ownership claims are temporarily paused. Your existing claim remains saved.</p>}
-        {standaloneShowcase ? <article className="standalone-showcase" aria-labelledby="project-title">{showcase}</article> : publicPaused?<section className='site-pause'><Wrench size={34}/><h1>A little work behind the scenes.</h1><p>{site.settings.maintenance.message}</p><div className='site-pause-actions'><button className='button button-lime' onClick={()=>{void site.refresh();void refreshCatalog();}}>{t("Check again")} <RefreshCw size={16}/></button><button className='button button-outline' onClick={()=>go('account')}>{t("My account")} <UserRound size={16}/></button></div></section>:isDirectory ? <>
+        {standaloneShowcase ? <article className="standalone-showcase" aria-labelledby="project-title">{showcase}</article> : publicPaused?<section className='site-pause'><Wrench size={34}/><h1>A little work behind the scenes.</h1><p>{site.settings.maintenance.message}</p><div className='site-pause-actions'><button className='button button-lime' onClick={()=>{void site.refresh();void refreshCatalog(true);}}>{t("Check again")} <RefreshCw size={16}/></button><button className='button button-outline' onClick={()=>go('account')}>{t("My account")} <UserRound size={16}/></button></div></section>:isDirectory ? <>
           {section!=='library'&&!hasSearch && (
             <div className={'page-heading'+(discoveryLanding?' discovery-intro':'')}>
               <div><div className="eyebrow">{t(heading.eyebrow)}</div><h1>{t(heading.title)}</h1><p>{t(heading.description)}</p></div>
@@ -883,8 +895,7 @@ function HubContent({ initialNow,publishedEvents,marketEnabled,initialProjectId,
                   </a></li>;
                 })}</ul>
               </section>}
-              <ProjectMomentumRail projects={storefront}/>
-              {marketEnabled&&<MarketMomentumRail projects={storefront}/>}
+              <DiscoveryMomentum projects={storefront} marketEnabled={marketEnabled}/>
             </div>
             {PUBLIC_SPONSORSHIPS_ENABLED && <SponsoredPlacements/>}
           </>}
@@ -894,7 +905,7 @@ function HubContent({ initialNow,publishedEvents,marketEnabled,initialProjectId,
         : section === 'member' && memberHandle ? <PublicProfilePage key={memberHandle} handle={memberHandle} initialProfile={profileSeed} onHome={() => go('discover')} onCopy={copyLink} />
         : section === 'account' ? <Account session={sessionStatus === 'ready' ? session : emptySession} sessionStatus={sessionStatus} library={library} onRetrySession={() => void refreshSession()} onToast={notify} onReview={() => go('review')} onProfile={() => go('profile')} onControl={()=>go('control')} /> : section==='control'?null:<>
           {sessionStatus !== 'ready' && <div className={'library-load-state ' + (sessionStatus === 'error' ? 'library-load-error' : '')} role="status">{sessionStatus === 'loading' ? <LoaderCircle className="rmt-spin" size={18} /> : <AlertCircle size={18} />}<div><strong>{sessionStatus === 'loading' ? t("Checking your account…") : 'Your account needs a reconnect.'}</strong><p>Your private workspace opens after your account is checked.</p></div>{sessionStatus === 'error' && <button className="button button-outline" onClick={() => void refreshSession()}><RefreshCw size={14} /> {t("Try again")}</button>}</div>}
-          <div className="private-workspace" key={session.userId || 'guest'} hidden={sessionStatus !== 'ready'} inert={sessionStatus !== 'ready'}>{section === 'profile' ? <ProfileEditor session={session} onToast={notify} onRetrySession={() => void refreshSession()} /> : section === 'studio' ? <Studio session={session} onToast={notify} /> : section === 'claim' && claimProject ? <ClaimProject key={claimProject.id} project={claimProject} session={session} onToast={notify} onClose={() => { go('discover'); openProject(claimProject); }} /> : <ReviewQueue session={session} onToast={notify} />}</div>
+          <div className="private-workspace" key={session.userId || 'guest'} hidden={sessionStatus !== 'ready'} inert={sessionStatus !== 'ready'}>{section === 'profile' ? <ProfileEditor session={session} onToast={notify} onRetrySession={() => void refreshSession()} /> : section === 'studio' ? <Studio catalogCategories={catalogCategories===legacyCategories?undefined:catalogCategories} session={session} onToast={notify} /> : section === 'claim' && claimProject ? <ClaimProject key={claimProject.id} project={claimProject} session={session} onToast={notify} onClose={() => { go('discover'); openProject(claimProject); }} /> : <ReviewQueue session={session} onToast={notify} />}</div>
         </>}
 
         {(controlOpened||section==='control')&&<div className='admin-workspace' key={'control-'+(session.userId||'guest')} hidden={section!=='control'||sessionStatus!=='ready'} inert={section!=='control'||sessionStatus!=='ready'}><ControlCenter spotlights={featuredProjects} session={session} onToast={notify} onRetrySession={()=>void refreshSession()} onReview={()=>go('review')} onProject={(id:string)=>{const project=projects.find(p=>p.id===id);if(project)openProject(project);else notify('This project is hidden from the public directory. Manage it in Projects.');}}/></div>}

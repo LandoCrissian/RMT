@@ -1,7 +1,7 @@
 "use client";
 import {usePublicLocale} from './PublicLocaleContext';
 import CategoryFields from './CategoryFields';
-import {defaultCategories,legacyCategory,legacyPrimary} from '@/lib/taxonomy';
+import {defaultCategories,legacyCategory,legacyPrimary,type TaxonomyCategory} from '@/lib/taxonomy';
 import ProjectLinkInput from "./ProjectLinkInput";
 import {applicationIssue,applicationFieldSteps,type ApplicationStep} from "@/lib/studio-application";
 
@@ -23,7 +23,7 @@ export type { StudioProps, StudioSession, Submission } from "./studio-shared";
 const applicationSteps = ["Project details", "Links and ownership", "Review and submit"] as const;
 const emptyForm: SubmissionForm = { name: "", summary: "", category: "Games", stage: "building", website: "", launchUrl: "", xProfile: "", contactEmail: "", ownershipEvidence: "", companyFax: "" };
 
-export default function Studio({ session, onToast }: StudioProps) {
+export default function Studio({ session, onToast, catalogCategories }: StudioProps & {catalogCategories?:TaxonomyCategory[]}) {
   const {t,path,language}=usePublicLocale();
   const [section, setSection] = useState<"add" | "projects" | "claims">("add");
   useEffect(() => {
@@ -35,8 +35,7 @@ export default function Studio({ session, onToast }: StudioProps) {
     setSection(next);
     window.history.replaceState(window.history.state,'',path('/?studio='+next+'#studio'));
   }
-  const [choices,setChoices]=useState(defaultCategories);
-  useEffect(()=>{const c=new AbortController();fetch('/api/catalog',{signal:c.signal}).then(r=>r.json() as Promise<{categories?:import('@/lib/taxonomy').TaxonomyCategory[]}>).then(data=>{if(Array.isArray(data.categories))setChoices(data.categories);}).catch(()=>{});return()=>c.abort();},[]);
+  const choices=catalogCategories?.length?catalogCategories:defaultCategories;
   const historyRef=useRef<HTMLDetailsElement>(null);
   const [draftState,setDraftState]=useState<'tab'|'memory'|'restored'|null>(null);
   const [step,setStep]=useState<ApplicationStep>(0);

@@ -1,5 +1,5 @@
 'use client';
-import {useEffect,useState} from 'react';
+import {useEffect,useRef,useState} from 'react';
 import {ArrowUpRight,CalendarDays,TrendingUp} from 'lucide-react';
 import type {Project} from '@/lib/catalog';
 import {editorialCalendar} from '@/lib/editorial-events';
@@ -90,4 +90,20 @@ export function MarketMomentumRail({projects}:{projects:Project[]}){
     <p>{t('Verified OpenSea sales on Robinhood Chain over the past 24 hours. Covers selected collections only.')}</p>
     <ul>{entries.map(({project,sales,volumeEth})=><li key={project.id}><a href={path('/projects/'+encodeURIComponent(project.slug))}><span>{number.format(sales)} {t('sales')} · {number.format(volumeEth)} ETH</span><strong>{project.name}</strong><ArrowUpRight size={15}/></a></li>)}</ul>
   </section>;
+}
+
+/** Optional discovery reads start near the rail, not while the user is moving to another workspace. */
+export function DiscoveryMomentum({projects,marketEnabled}:{projects:Project[];marketEnabled?:boolean}){
+ const marker=useRef<HTMLDivElement>(null);
+ const [near,setNear]=useState(false);
+ useEffect(()=>{
+  const el=marker.current;
+  if(!el||typeof IntersectionObserver==='undefined'){setNear(true);return;}
+  const observer=new IntersectionObserver(entries=>{
+   if(entries.some(entry=>entry.isIntersecting)){observer.disconnect();setNear(true);}
+  },{rootMargin:'240px 0px'});
+  observer.observe(el);
+  return ()=>observer.disconnect();
+ },[]);
+ return <div ref={marker} style={{minHeight:1}}>{near&&<><ProjectMomentumRail projects={projects}/>{marketEnabled&&<MarketMomentumRail projects={projects}/>}</>}</div>;
 }

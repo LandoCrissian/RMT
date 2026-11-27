@@ -1,0 +1,82 @@
+{
+  "/projects/vamps-scene.webp": {
+    "width": 1280,
+    "height": 720,
+    "variants": [
+      [
+        "/projects/responsive/vamps-scene-640.webp",
+        640
+      ],
+      [
+        "/projects/responsive/vamps-scene-960.webp",
+        960
+      ]
+    ]
+  },
+  "/projects/lammb-skyline.webp": {
+    "width": 1280,
+    "height": 713,
+    "variants": [
+      [
+        "/projects/responsive/lammb-skyline-640.webp",
+        640
+      ],
+      [
+        "/projects/responsive/lammb-skyline-960.webp",
+        960
+      ]
+    ]
+  },
+  "/projects/lammb-character.webp": {
+    "width": 500,
+    "height": 500,
+    "variants": [
+      [
+        "/projects/responsive/lammb-character-256.webp",
+        256
+      ],
+      [
+        "/projects/responsive/lammb-character-384.webp",
+        384
+      ]
+    ]
+  },
+  "/projects/animal-pharm-71884901.webp": {
+    "width": 500,
+    "height": 125,
+    "variants": [
+      [
+        "/projects/responsive/animal-pharm-71884901-360.webp",
+        360
+      ]
+    ]
+  },
+  "/projects/cubist-hoods-banner.webp": {
+    "width": 1200,
+    "height": 800,
+    "variants": [
+      [
+        "/projects/responsive/cubist-hoods-banner-360.webp",
+        360
+      ],
+      [
+        "/projects/responsive/cubist-hoods-banner-640.webp",
+        640
+      ]
+    ]
+  },
+  "/projects/apex-rising-44ac45fd.webp": {
+    "width": 1600,
+    "height": 900,
+    "variants": [
+      [
+        "/projects/responsive/apex-rising-44ac45fd-360.webp",
+        360
+      ],
+      [
+        "/projects/responsive/apex-rising-44ac45fd-640.webp",
+        640
+      ]
+    ]
+  }
+}

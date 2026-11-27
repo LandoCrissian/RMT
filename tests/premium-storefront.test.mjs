@@ -6,8 +6,10 @@ test('Featured leads the compact shelves, all discovery rails get the gated cata
  const hub=read('components/Hub.tsx');
  assert.ok(hub.indexOf('<ProjectSpotlights projects={featuredProjects}')<hub.indexOf('kind="arrivals"'));
  assert.match(hub,/orderedSpotlights\(storefront\)/);
- assert.match(hub,/<ProjectMomentumRail projects=\{storefront\}/);
- assert.match(hub,/<MarketMomentumRail projects=\{storefront\}/);
+ assert.match(hub,/<DiscoveryMomentum projects=\{storefront\}/);
+ const rails=read('components/DiscoveryPulse.tsx');
+ assert.match(rails,/<ProjectMomentumRail projects=\{projects\}/);
+ assert.match(rails,/marketEnabled&&<MarketMomentumRail projects=\{projects\}/);
  assert.match(hub,/latest.length\?<DiscoveryCarousel/);
 });
 test('the storefront snapshots require recent evidence and suppress empty rails',()=>{

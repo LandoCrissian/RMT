@@ -7,4 +7,7 @@ export async function generateMetadata() {
   try{return homepageMetadata((await siteSettings(database())).homepageArtwork,'es');}
   catch{return homepageMetadata(flagship,'es');}
 }
-export default function Home() {return renderHome('es');}
+export default async function Home({searchParams}:{searchParams:Promise<{studio?:string|string[]}>}) {
+  const {studio}=await searchParams;
+  return renderHome('es',studio==='add'||studio==='projects'||studio==='claims');
+}

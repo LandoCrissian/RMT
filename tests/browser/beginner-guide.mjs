@@ -8,7 +8,7 @@ for(const [engine,width,height] of [[webkit,320,568],[webkit,375,812],[webkit,39
  const browser=await engine.launch(engine===chromium&&process.env.CHROME_CHANNEL?{channel:process.env.CHROME_CHANNEL}:{});
  try{
   const page=await browser.newPage({viewport:{width,height},extraHTTPHeaders:{DNT:'1'}});
-  const guideResponse=page.waitForResponse(r=>r.url().includes('/api/catalog'));await page.goto(origin);await guideResponse;const trigger=page.locator('.guide-entry-button'),directory=page.locator('.directory-heading').first();
+  await page.goto(origin);const trigger=page.locator('.guide-entry-button'),directory=page.locator('.directory-heading').first();
   await trigger.scrollIntoViewIfNeeded();
   const offset=()=>page.evaluate(()=>window.scrollY);
   const dirTop=()=>directory.evaluate(el=>el.getBoundingClientRect().top+window.scrollY);
