@@ -45,3 +45,17 @@
 .ld .following-library{margin:0;padding:.55rem .75rem;border:1px solid #344047;border-radius:11px;background:#161c21}
 .ld .following-library ul{gap:.25rem .6rem}.ld .following-library button{min-height:44px;overflow-wrap:anywhere}
 @media(max-width:620px){.ld-insights,.ld-projects{grid-template-columns:minmax(0,1fr)}.ld-controls{grid-template-columns:minmax(0,1fr)}}
+
+/* A short return path to existing activity, without replacing Saved as the default. */
+.ld-update-jump{display:grid;grid-template-columns:17px minmax(0,1fr) 16px;align-items:center;gap:8px;min-height:var(--rmt-touch-target,44px);width:100%;padding:7px 11px;text-align:left;border:1px solid #405540;border-radius:9px;color:#e6f2df;background:#1b2924}
+.ld-update-jump:hover{border-color:#738d56;background:#233429}
+.ld-update-jump svg,.ld-recent li a>svg{color:#c8e9a7}
+.ld-update-jump span{display:grid;min-width:0;gap:2px;overflow-wrap:anywhere}
+.ld-update-jump strong{font-size:.84rem}
+.ld-update-jump small{line-height:1.35}
+.ld-recent header,.ld-recent li a{display:flex;align-items:center;justify-content:space-between;gap:4px 12px}
+.ld-recent header{flex-wrap:wrap;padding-bottom:4px}
+.ld-recent header .text-link{flex:none;text-align:start}
+.ld-recent li a span{min-width:0;display:grid}
+.ld-recent ul{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 1rem}
+@media(max-width:560px){.ld-recent ul{grid-template-columns:minmax(0,1fr)}}

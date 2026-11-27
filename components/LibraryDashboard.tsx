@@ -1,6 +1,6 @@
 'use client';
 import {useEffect,useMemo,useRef,useState} from 'react';
-import {ArrowRight,ArrowUpRight,CalendarDays,ChevronDown,FolderPlus,Pin,Radio,SlidersHorizontal,TrendingUp} from 'lucide-react';
+import {ArrowRight,ArrowUpRight,CalendarDays,ChevronDown,Clock3,FolderPlus,Pin,Radio,SlidersHorizontal,TrendingUp} from 'lucide-react';
 import type {Project} from '@/lib/catalog';
 import {defaultLibraryPreferences,libraryPreferences,type LibraryDashboardData,type LibraryPreferences} from '@/lib/library-dashboard';
 import {directoryCardUsd,formatFloorEth,formatFloorUsd,lastKnownFloorAge,validFloorPoint} from '@/lib/directory-floor-label';
@@ -20,15 +20,21 @@ function localDocument(){
 }
 export type LibraryVisit={anchor?:number|null; marked:boolean};
 type Props={visit:LibraryVisit;projects:Project[];account:string|null;ready:boolean;query:string;onOpen:(project:Project,updates?:boolean)=>void;
- onBrowse:()=>void;onPulse:()=>void;onRemove:(p:Project)=>void;canRemove:boolean;onLaunch:(p:Project)=>void;status:React.ReactNode;following?:React.ReactNode};
-export default function LibraryDashboard({visit,projects,account,ready,query,onOpen,onBrowse,onPulse,onRemove,canRemove,onLaunch,status,following}:Props){
+ onBrowse:()=>void;onPulse:()=>void;onRemove:(p:Project)=>void;canRemove:boolean;onLaunch:(p:Project)=>void;status:React.ReactNode;following?:React.ReactNode;recentProjects:Project[];onClearRecent:()=>boolean};
+export default function LibraryDashboard({visit,projects,account,ready,query,onOpen,onBrowse,onPulse,onRemove,canRemove,onLaunch,status,following,recentProjects,onClearRecent}:Props){
  const {t,path,language}=usePublicLocale();
+ const activityAnchor=useRef<HTMLHeadingElement>(null);
+ const requestedActivity=useRef(false);
+ const [clearError,setClearError]=useState(false);
  const [tab,setTab]=useState<'saved'|'following'|'activity'>('saved');
  const view=query.trim()||(tab==='following'&&!following)?'saved':tab;
  const [prefs,setPrefs]=useState(defaultLibraryPreferences),[data,setData]=useState<LibraryDashboardData|null>(null);
  const [collection,setCollection]=useState(''),[name,setName]=useState(''),[editing,setEditing]=useState(false);
  const [error,setError]=useState(''),[saveError,setSaveError]=useState(''),[busy,setBusy]=useState(false),[refresh,setRefresh]=useState(0),[visible,setVisible]=useState(12);
  const [clock,setClock]=useState(0),[localReady,setLocalReady]=useState(false);
+ useEffect(()=>{
+  if(tab==='activity'&&requestedActivity.current){requestedActivity.current=false;activityAnchor.current?.focus();}
+ },[tab]);
  const revision=useRef(0),saving=useRef(false),live=useRef(false),request=useRef<AbortController|null>(null);
  const ids=projects.map(p=>p.id).sort().join(',');
  const scope=account?'':ids;
@@ -105,6 +111,11 @@ export default function LibraryDashboard({visit,projects,account,ready,query,onO
  const now=Math.max(clock,Date.now());
  const market=data?.market&&data.market.expiresAt>now?data.market:null;
  const events=data?.events.filter(e=>e.startsAt>=now)??[];
+ const changeCount=data?.changes.length??0;
+ const highlights=[
+  changeCount?data?.moreChanges?t('New updates from your projects'):t(changeCount===1?'{count} verified change':'{count} verified changes').replace('{count}',String(changeCount)):'',
+  events.length?t('Upcoming events'):''
+ ].filter(Boolean);
  const date=(at:number,withTime=false)=>new Intl.DateTimeFormat(language,withTime?{month:'short',day:'numeric',hour:'numeric',minute:'2-digit',timeZoneName:'short'}:{month:'short',day:'numeric'}).format(at);
  const num=new Intl.NumberFormat(language,{maximumFractionDigits:4});
  function launch(p:Project){
@@ -119,7 +130,7 @@ export default function LibraryDashboard({visit,projects,account,ready,query,onO
  function pin(id:string){return save({...prefs,pinned:pinSet.has(id)?prefs.pinned.filter(p=>p!==id):[...prefs.pinned,id]});}
  const locked=busy||!ready||!localReady||!!account&&!data?.sync;
  return <div className="ld">
-  <header className="ld-heading"><h1 className="workspace-title">{t('My library')}</h1><div className="ld-sync">{status}</div></header>
+  <header className="ld-heading"><h1 className="workspace-title" id="ld-title" tabIndex={-1}>{t('My library')}</h1><div className="ld-sync">{status}</div></header>
   <nav className="workspace-tabs ld-tabs" aria-label={t('Library sections')}>
    <button type="button" aria-pressed={view==='saved'} onClick={()=>setTab('saved')}>{t('Saved')} <span>{num.format(projects.length)}</span></button>
    {following&&<button type="button" aria-pressed={view==='following'} onClick={()=>setTab('following')}>{t('Following')}</button>}
@@ -129,7 +140,7 @@ export default function LibraryDashboard({visit,projects,account,ready,query,onO
   {ready&&view==='activity'&&<div className="ld-activity">
    <div className="ld-activity-actions"><button type="button" className="text-link" onClick={onPulse}>{t('Saved in RMT Pulse')} <ArrowRight size={15}/></button><button type="button" className="text-link" onClick={()=>setRefresh(v=>v+1)}>{t('Refresh')}</button></div>
    <div className="ld-insights">
-   <section className="ld-panel"><h2><Radio size={17}/> {t('What’s new')}</h2>
+   <section className="ld-panel"><h2 ref={activityAnchor} tabIndex={-1}><Radio size={17} aria-hidden="true"/> {t('What’s new')}</h2>
     {data&&<small>{data.seenAt===null?t('Recent verified activity · past 7 days'):t('Since your previous visit')+' · '+date(data.seenAt,true)}</small>}
     {!data?(error?null:<p role="status">{t('Loading library activity…')}</p>):!data?.changes.length?<p>{t('No verified changes in this view.')}</p>:<ul>{data.changes.map(item=><li key={item.id}>
       <a href={path('/projects/'+encodeURIComponent(item.slug)+(item.update?'#updates':''))} onClick={e=>{const p=projects.find(x=>x.slug===item.slug);if(p)followPublicLink(e,()=>onOpen(p,item.update));}}><strong>{item.name}</strong><small>{item.update?item.title:t('New to RMT')} · <time dateTime={new Date(item.at).toISOString()}>{date(item.at)}</time></small></a>
@@ -149,7 +160,11 @@ export default function LibraryDashboard({visit,projects,account,ready,query,onO
    {error&&<p role="alert" className="ld-notice">{t(error)} <button type="button" className="text-link" onClick={()=>setRefresh(v=>v+1)}>{t('Try again')}</button></p>}
   </div>}
   {ready&&view==='saved'&&<section className="ld-saved" aria-label={t('Saved projects')}>
-   <details className="ld-filter">
+   {!query.trim()&&highlights.length>0&&<button type="button" className="ld-update-jump" onClick={()=>{requestedActivity.current=true;setTab('activity');}}>
+    <Radio size={17} aria-hidden="true"/><span><strong>{t('From your projects')}</strong><small>{highlights.join(' · ')}</small></span>
+    <ArrowRight size={16} aria-hidden="true"/>
+   </button>}
+   {projects.length>0&&<details className="ld-filter">
     <summary><SlidersHorizontal size={16}/><span>{t('Filters and display')}{chosen&&<small> · {chosen.name}</small>}</span><ChevronDown size={15}/></summary>
     <div className="ld-controls">
      <label>{t('Collection')} <select aria-label={t('Collection')} value={chosen?.id??''} onChange={e=>{setCollection(e.target.value);setVisible(12);setEditing(false);setName('');}}><option value="">{t('All saved projects')}</option>{prefs.collections.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
@@ -163,7 +178,7 @@ export default function LibraryDashboard({visit,projects,account,ready,query,onO
     {editing&&<button type="button" className="text-link" onClick={()=>{setEditing(false);setName('');}}>{t('Cancel')}</button>}
     </form>{chosen&&<details><summary>{t('Remove this collection')}</summary><p>{t('Projects stay in your library.')}</p><button className="button button-outline" type="button" disabled={locked} onClick={async()=>{if(await save({...prefs,collections:prefs.collections.filter(c=>c.id!==chosen.id)})){setCollection('');setName('');setEditing(false);}}}>{t('Remove collection')}</button></details>}
    </details>
-   </details>
+   </details>}
    {!!saveError&&<p role="status" className="ld-notice">{t(saveError)} {account&&<button type="button" className="text-link" onClick={()=>{setSaveError('');setRefresh(v=>v+1);}}>{t('Refresh')}</button>}</p>}
    {!selected.length?<div className="ld-panel"><p>{t(query.trim()?'No matching saved projects.':chosen?'No projects in this collection yet.':'Save a project to start your library.')}</p><button type="button" className="button button-outline" onClick={chosen?()=>setCollection(''):onBrowse}>{t(chosen?'All saved projects':'Browse projects')}</button></div>:<div className="ld-projects" data-layout={prefs.display}>{selected.slice(0,visible).map(p=>{
     const quote=data?.floors[p.id];const valid=validFloorPoint(quote,now)&&now-quote.observedAt<lastKnownFloorAge?quote:null;
@@ -184,6 +199,12 @@ export default function LibraryDashboard({visit,projects,account,ready,query,onO
     </article>;
    })}</div>}
    {selected.length>visible&&<button type="button" className="button button-outline ld-more" onClick={()=>setVisible(v=>v+12)}>{t('Show more projects')}</button>}
+   {!query.trim()&&recentProjects.length>0&&<section className="ld-panel ld-recent" aria-labelledby="ld-recent-title">
+    <header><div><h2 id="ld-recent-title"><Clock3 size={17} aria-hidden="true"/> {t('Recently viewed')}</h2><small>{t('Only in this browser')}</small></div>
+     <button type="button" className="text-link" onClick={()=>{if(onClearRecent())document.getElementById('ld-title')?.focus();else setClearError(true);}}>{t('Clear history')}</button></header>
+    {clearError&&<p role="alert">{t('This browser could not clear your history.')}</p>}
+    <ul>{recentProjects.map(p=><li key={p.id}><a href={path(projectPath(p))} onClick={e=>followPublicLink(e,()=>onOpen(p))}><span><strong>{p.name}</strong><small>{t(projectCategoryLabels(p)[0])}</small></span><ArrowRight size={15} aria-hidden="true"/></a></li>)}</ul>
+   </section>}
   </section>}
  </div>;
 }
