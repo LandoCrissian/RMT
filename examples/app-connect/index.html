@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>RMT App Connect · MultiSea pilot</title>
+<style>
+:root{color-scheme:dark;--bg:#111314;--panel:#191d1c;--line:#343d37;--lime:#ccee89;--txt:#f0f1ec;--muted:#b6c1b6;font:16px/1.5 system-ui,sans-serif;background:var(--bg);color:var(--txt)}*{box-sizing:border-box}body{margin:0}a{color:inherit}header{border-bottom:1px solid var(--line)}.nav,main{width:min(100% - 32px,1000px);margin:auto}.nav{display:flex;align-items:center;justify-content:space-between;min-height:62px;gap:12px}.nav strong{font-size:1.35rem}.nav strong span,.tag{color:var(--lime)}button,a.cta,summary{min-height:44px}button,a.cta{font-family:inherit;font-size:.85rem;line-height:1.2;font-weight:670;display:inline-flex;gap:8px;align-items:center;justify-content:center;padding:9px 14px;border:1px solid #556350;border-radius:7px;background:#242c24;color:var(--txt);cursor:pointer;text-decoration:none}.cta.secondary{background:#202622}.cta.primary{background:var(--lime);color:#151d11;border-color:var(--lime)}a:hover,button:hover{filter:brightness(1.13)}:focus-visible{outline:2px solid var(--lime);outline-offset:3px}main{padding:32px 0 44px}.tag{font:700 .7rem/1.4 ui-monospace,monospace;letter-spacing:.15em;text-transform:uppercase;margin:0 0 8px}.intro,h1,h2,p{margin:0}h1{font-size:clamp(2.2rem,6vw,4.2rem);letter-spacing:-.06em;line-height:1.02}.intro{margin:12px 0 22px;color:var(--muted);max-width:60ch}.preview-banner{border:1px dashed #64705d;color:#d7e5ce;padding:8px 11px;border-radius:7px;margin-bottom:12px;font-size:.82rem}.grid{display:grid;grid-template-columns:minmax(0,1.8fr) minmax(0,1fr);gap:12px}.panel{min-width:0;border-radius:12px;border:1px solid var(--line);padding:17px;background:var(--panel)}.hero{background:radial-gradient(ellipse at right top,#293529 0,transparent 66%),var(--panel)}.identity{display:flex;align-items:center;gap:11px;margin-bottom:10px}.mark{display:grid;place-content:center;flex:0 0 44px;height:44px;border:1px solid #586b51;border-radius:10px;color:var(--lime);font:700 13px ui-monospace,monospace;background:#212e22}.identity h2{font-size:1.45rem;line-height:1.2}.identity small,.note,dt,.subtitle,.flow p{color:var(--muted)}.subtitle{font-size:.95rem}.status{display:inline-block;border:1px solid #63785a;border-radius:5px;color:#e0f2cd;padding:2px 7px;font-size:.73rem;margin-top:13px}.actions{display:flex;flex-wrap:wrap;gap:7px;margin:13px 0 9px}.note{font-size:.8rem;max-width:56ch}.boundary h2,.flow h2{font-size:1rem;letter-spacing:.01em}.boundary dl{margin:.65rem 0 0}.boundary dl div{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;padding:7px 0;border-top:1px solid var(--line);font-size:.82rem}.boundary dd{margin:0;text-align:right}.flow{margin-top:12px}summary{cursor:pointer;display:flex;align-items:center;color:var(--lime);font-weight:680}ol{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;padding:0;list-style:none}.flow li{border:1px solid var(--line);padding:9px;border-radius:7px}.flow p{font-size:.82rem}.foot{margin:12px 0 0;min-height:1.3em}@media(max-width:650px){.grid,ol{grid-template-columns:minmax(0,1fr)}main{padding-top:22px}.panel{padding:13px}.actions>*{flex:1 1 155px}}
+</style></head><body>
+<header><div class="nav"><strong>RMT<span>.</span></strong><button id="locale" type="button" lang="es">Español</button></div></header>
+<main>
+ <p class="tag" data-t="identity"></p><h1>App Connect</h1><p class="intro" data-t="intro"></p>
+ <p class="preview-banner" data-t="preview"></p>
+ <div class="grid"><section class="panel hero" aria-labelledby="product">
+ <div class="identity"><span class="mark" aria-hidden="true">MS</span><div><h2 id="product">MultiSea</h2><small data-t="provider"></small></div></div>
+ <p class="subtitle" data-t="about"></p><span class="status" data-t="external"></span>
+ <div class="actions">
+ <a class="cta primary" href="https://multisea.io/" target="_blank" rel="noopener noreferrer" data-t="open"></a>
+ <a class="cta secondary" href="https://multisea.io/?ref=bude" target="_blank" rel="noopener noreferrer" data-t="ref"></a>
+ <button type="button" id="save" aria-pressed="false" data-t="save"></button>
+ </div>
+ <p class="note" data-t="disclosure"></p><p class="note foot" id="notice" role="status"></p>
+ </section><aside class="panel boundary" aria-labelledby="boundary"><h2 id="boundary" data-t="boundary"></h2>
+ <dl><div><dt data-t="embedded"></dt><dd data-t="pending"></dd></div><div><dt data-t="rmtAccount"></dt><dd data-t="notShared"></dd></div><div><dt data-t="wallet"></dt><dd data-t="externalOnly"></dd></div></dl>
+ <p class="note" data-t="noFrame"></p></aside></div>
+ <details class="panel flow"><summary data-t="review"></summary><ol><li><strong data-t="prove"></strong><p data-t="proveBody"></p></li><li><strong data-t="check"></strong><p data-t="checkBody"></p></li><li><strong data-t="approve"></strong><p data-t="approveBody"></p></li></ol></details>
+</main>
+<script>
+const copy={
+ en:{identity:'Independent apps / pilot',intro:'Discover independent tools from RMT. The people who build them keep control of their apps.',preview:'Review prototype · Not an official MultiSea integration',provider:'Independent provider · multisea.io',about:'Browse multichain NFT collections on MultiSea, including Robinhood Chain.',external:'Opens externally',open:'Open MultiSea ↗',ref:'Open with referral ↗',save:'Save to demo Library',saved:'Saved to demo Library',added:'Saved for this preview session only.',removed:'Removed from the demo Library.',disclosure:'Both links open a new tab. The optional referral sends the code “bude” to MultiSea. Any referral benefit is unverified.',boundary:'What stays separate',embedded:'In-RMT app',pending:'Not enabled',rmtAccount:'RMT account data',notShared:'Not shared',wallet:'Wallet activity',externalOnly:'Provider site only',noFrame:'This preview does not load MultiSea until you choose a link.',review:'How builder approval would work',prove:'01 · Verify control',proveBody:'Use the existing RMT ownership claim and prove control of the approved domain.',check:'02 · Review permissions',checkBody:'An RMT reviewer checks attribution, scope and provider permission.',approve:'03 · Approve or disable',approveBody:'Publish the reviewed mode only. Origin or scope changes require a new review.'},
+ es:{identity:'Apps independientes / piloto',intro:'Descubre herramientas independientes desde RMT. Cada equipo conserva el control de su aplicación.',preview:'Prototipo para revisión · Sin integración oficial con MultiSea',provider:'Proveedor independiente · multisea.io',about:'Explora colecciones NFT en MultiSea, incluida Robinhood Chain.',external:'Se abre fuera de RMT',open:'Abrir MultiSea ↗',ref:'Abrir con referido ↗',save:'Guardar en biblioteca de prueba',saved:'Guardado en biblioteca de prueba',added:'Guardado solo durante esta sesión de prueba.',removed:'Eliminado de la biblioteca de prueba.',disclosure:'Ambos enlaces abren otra pestaña. El referido opcional envía el código «bude» a MultiSea. No se verificó ningún beneficio.',boundary:'Qué se mantiene separado',embedded:'App dentro de RMT',pending:'No habilitada',rmtAccount:'Datos de cuenta RMT',notShared:'No se comparten',wallet:'Actividad de cartera',externalOnly:'Solo en el proveedor',noFrame:'Esta vista no carga MultiSea hasta que elijas un enlace.',review:'Cómo funcionaría la aprobación',prove:'01 · Verificar el control',proveBody:'Usar el reclamo de RMT y comprobar el control del dominio aprobado.',check:'02 · Revisar permisos',checkBody:'Un revisor de RMT comprueba la atribución, el alcance y el permiso del proveedor.',approve:'03 · Aprobar o desactivar',approveBody:'Publicar solo el modo revisado. Cambios de origen o alcance requieren otra revisión.'}
+};
+let lang='en',saved=false,changed=false;
+const locale=document.querySelector('#locale'), save=document.querySelector('#save'), notice=document.querySelector('#notice');
+function render(){
+ document.documentElement.lang=lang;
+ for(const el of document.querySelectorAll('[data-t]')) el.textContent=copy[lang][el.dataset.t];
+ locale.textContent=lang==='en'?'Español':'English';
+ locale.lang=lang==='en'?'es':'en';
+ save.textContent=copy[lang][saved?'saved':'save'];
+ save.setAttribute('aria-pressed',String(saved));
+ notice.textContent=changed?copy[lang][saved?'added':'removed']:'';
+}
+locale.onclick=()=>{lang=lang==='en'?'es':'en';render();};
+save.onclick=()=>{saved=!saved;changed=true;render();};
+render();
+</script></body></html>
