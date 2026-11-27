@@ -1,0 +1,11 @@
+# Mobile swipe-back
+
+This release precedes the V10 accessibility and usability work. On touch layouts, RMT offers a deliberate right swipe starting slightly inside the left edge (24–48 CSS pixels). On handheld Apple browsers RMT leaves the gesture to the browser. Installed apps without browser chrome may use RMT's fallback when they support the Navigation API. Older browsers that do not expose eligible navigation entries keep their native and visible controls.
+
+The fallback uses the immediately previous known same-origin browse entry, verifies the current and previous entry keys again at release, and does not call unqualified `history.back()`. It does not capture the browser's outermost edge, cancel scrolling, add swipe animation, or interfere with carousels, horizontal scrollers, interactive controls, other dialogs or zoomed pages. It is inactive on sign-in, submission, ownership claim and admin routes. If the visitor opened a direct detail link or came from outside RMT, it will not invent a previous page. Visible links and buttons remain available.
+
+Same-document transitions use the existing route/history and showcase close behavior. Returning to Discover restores its existing search, section filters and scroll behavior where RMT has a snapshot. Full-page returns use the browser's normal history restoration. Private forms and native swipe behavior are not rewritten by this change.
+
+Automated tests exercise route safety, platform choices and the swipe classifier. Browser QA uses synthetic touch events in an isolated narrow viewport to exercise the app gesture, not a physical device or native Safari edge gesture.
+
+The isolated Chromium preview verified the first-page no-op, the desktop-width no-op, interrupted and vertical movements, input and carousel exclusions, return from a Rektobear overlay to the typed search and focused search field, return from Discover to Library, the Builder Studio exclusion, and a full-page return from Spanish Mint Radar to Spanish Discover. The fixture is stored in `tests/browser/mobile-swipe-fixture.html`. For a repeat, copy it temporarily to `public/rmt-swipe-qa.html` in a local preview and remove that public copy before building. Physical iOS/Android edge behavior was not verified.

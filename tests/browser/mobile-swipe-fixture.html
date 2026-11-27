@@ -1,0 +1,33 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Swipe QA</title>
+<style>body{margin:0;background:#101213;color:white;font:16px system-ui}iframe{display:block;width:390px;height:820px;border:0}button{padding:.3rem}#out{white-space:pre-wrap}</style>
+<button id="en">English</button><button id="es">Español</button><button id="wide">Desktop width</button><button id="narrow">Phone width</button>
+<button id="swipe">Swipe right</button><button id="vertical">Vertical scroll</button><button id="carousel">Swipe on carousel</button><button id="cancel">Cancelled swipe</button><button id="form">Swipe from input</button>
+<pre id="out"></pre><iframe id="app" title="RMT under test" src="/?swipeqa=1"></iframe>
+<script>
+const frame=document.querySelector('#app'), out=document.querySelector('#out');
+function log(){
+ try{const w=frame.contentWindow,nav=w.navigation;out.textContent=JSON.stringify({path:w.location.pathname+w.location.hash,entries:nav?.entries().map(e=>new URL(e.url).pathname+new URL(e.url).hash),index:nav?.currentEntry?.index});}catch{}
+}
+function run(kind){
+ const w=frame.contentWindow,d=frame.contentDocument;
+ const target=kind==='carousel'?d.querySelector('.fresh-track'):kind==='form'?d.querySelector('input'):d.querySelector('dialog.showcase-dialog[open] .project-hero-art')??d.querySelector('main');
+ if(!target){out.textContent='Missing target';return;}
+ const edge={x:34,y:155},finish=kind==='vertical'?{x:127,y:260}:{x:180,y:165};
+ const send=(name,at,done=false)=>{
+   const touch=new w.Touch({identifier:9,target,clientX:at.x,clientY:at.y});
+   target.dispatchEvent(new w.TouchEvent(name,{bubbles:true,cancelable:true,composed:true,touches:done?[]:[touch],changedTouches:[touch]}));
+ };
+ send('touchstart',edge);
+ send('touchmove',finish);
+ if(kind==='cancel')send('touchcancel',finish,true);
+ send('touchend',finish,true);
+ setTimeout(log,300);
+}
+for(const [id,kind] of [['swipe','right'],['vertical','vertical'],['carousel','carousel'],['cancel','cancel'],['form','form']])document.getElementById(id).onclick=()=>run(kind);
+document.getElementById('en').onclick=()=>{frame.src='/?swipeqa=1';};
+document.getElementById('es').onclick=()=>{frame.src='/es?swipeqa=1';};
+document.getElementById('wide').onclick=()=>{frame.style.width='1280px';};
+document.getElementById('narrow').onclick=()=>{frame.style.width='390px';};
+frame.onload=log;
+</script>
+</html>

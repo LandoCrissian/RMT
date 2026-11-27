@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import {headers} from "next/headers";
 import {routeLanguageHeader} from "@/lib/public-locales";
+import MobileSwipeBack from "@/components/MobileSwipeBack";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -42,7 +43,7 @@ export default async function RootLayout({
   const language = (await headers()).get(routeLanguageHeader) === "es" ? "es" : "en";
   return (
     <html lang={language}>
-      <body className="antialiased">{children}</body>
+      <body className="antialiased">{children}<MobileSwipeBack /></body>
     </html>
   );
 }
