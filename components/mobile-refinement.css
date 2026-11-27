@@ -60,7 +60,7 @@
   .hub .discovery-landing .mobile-refine-spotlight{margin-bottom:5px}
   .hub .discovery-landing .spot-card{min-height:152px;padding:12px 14px;border-color:color-mix(in srgb,var(--spot-accent) 43%,#25272f);box-shadow:none}
   .hub .discovery-landing .spot-copy{width:min(88%,300px)}
-  .hub .discovery-landing .spot-copy h2{font-size:clamp(1.55rem,6vw,2.2rem);text-wrap:wrap;margin:4px 0;line-height:1.04}
+  .hub .discovery-landing .spot-copy :is(h2,h3){font-size:clamp(1.55rem,6vw,2.2rem);text-wrap:wrap;margin:4px 0;line-height:1.04}
   .hub .discovery-landing .spot-copy p{display:none}
   .hub .discovery-landing .spot-label{font-size:.64rem}
   .hub .discovery-landing .spot-actions{margin-top:7px;gap:5px}

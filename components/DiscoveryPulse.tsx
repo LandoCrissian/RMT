@@ -20,6 +20,7 @@ export function UpcomingProjectEvents({projects,compact=false,widget=false,initi
     ...(published??[]).filter(row=>row.startsAt>=(now??0)).map(row=>({...row,es:editorial.find(event=>event.id===row.id)?.es})),
   ];
   const events=combined.sort((a,b)=>a.startsAt-b.startsAt||a.id.localeCompare(b.id)).slice(0,3);
+  if(widget&&!events.length)return null;
   if(widget)return <DiscoveryCarousel kind="calendar" title={t('Coming up')}
     action={<a className="fresh-see-all" href={path('/calendar')}>{t('View calendar')}<ArrowUpRight size={13}/></a>}
     empty={<p className="discovery-shelf-note">{t('See what the ecosystem has planned.')}</p>}
@@ -37,15 +38,22 @@ export function UpcomingProjectEvents({projects,compact=false,widget=false,initi
 }
 export function ProjectMomentumRail({projects}:{projects:Project[]}){
   const {t,path}=usePublicLocale();
-  const [rows,setRows]=useState<{projectId:string}[]>([]);
+  const [snapshot,setSnapshot]=useState<{asOf:number;rows:{projectId:string;visitors:number}[]}|null>(null);
   useEffect(()=>{
     const controller=new AbortController();
-    void fetch('/api/discovery/momentum',{signal:controller.signal}).then(r=>r.ok?r.json<{rows?:unknown}>():null).then(value=>{
-      if(Array.isArray(value?.rows))setRows(value.rows.filter((row:unknown)=>row&&typeof (row as {projectId?:unknown}).projectId==='string').slice(0,3));
+    void fetch('/api/discovery/momentum',{signal:controller.signal}).then(r=>r.ok?r.json<{asOf?:unknown;rows?:unknown}>():null).then(value=>{
+      if(!controller.signal.aborted&&typeof value?.asOf==='number'&&Number.isSafeInteger(value.asOf)&&value.asOf<=Date.now()+60_000&&Date.now()-value.asOf<900_000&&Array.isArray(value.rows)){
+        setSnapshot({asOf:value.asOf,rows:value.rows.filter(row=>row&&typeof row.projectId==='string'&&Number.isSafeInteger(row.visitors)&&row.visitors>=8)});
+      }
     }).catch(()=>{});
     return()=>controller.abort();
   },[]);
-  const entries=rows.flatMap(row=>projects.find(p=>p.id===row.projectId)??[]);
+  useEffect(()=>{
+    if(!snapshot)return;
+    const timer=setTimeout(()=>setSnapshot(null),Math.max(0,snapshot.asOf+900_000-Date.now()));
+    return()=>clearTimeout(timer);
+  },[snapshot]);
+  const entries=[...new Set(snapshot?.rows.map(row=>row.projectId))].flatMap(id=>projects.find(p=>p.id===id)??[]).slice(0,3);
   if(!entries.length)return null;
   return <section className="discovery-pulse pulse-momentum" aria-label={t('Gaining attention on RMT')}>
     <div className="pulse-heading"><div><span><TrendingUp size={14}/>{t('Community discovery')}</span><h2>{t('Gaining attention on RMT')}</h2></div></div>
@@ -62,7 +70,7 @@ export function MarketMomentumRail({projects}:{projects:Project[]}){
     const controller=new AbortController();
     void fetch('/api/discovery/market',{signal:controller.signal}).then(r=>r.ok?r.json<{market?:Market}>():null).then(value=>{
       const data=value?.market;
-      if(typeof data?.asOf==='number'&&typeof data.expiresAt==='number'&&data.expiresAt>Date.now()&&Array.isArray(data.trends))setMarket(data);
+      if(!controller.signal.aborted&&typeof data?.asOf==='number'&&Number.isSafeInteger(data.asOf)&&data.asOf<=Date.now()+60_000&&typeof data.expiresAt==='number'&&Number.isFinite(data.expiresAt)&&data.expiresAt>Date.now()&&Array.isArray(data.trends))setMarket({...data,trends:data.trends.filter(row=>row&&typeof row.projectId==='string'&&Number.isSafeInteger(row.sales)&&row.sales>0&&Number.isFinite(row.volumeEth)&&row.volumeEth>=0)});
     }).catch(()=>{});
     return()=>controller.abort();
   },[]);

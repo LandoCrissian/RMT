@@ -1,0 +1,23 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
+test('Featured leads the compact shelves, all discovery rails get the gated catalog',()=>{
+ const hub=read('components/Hub.tsx');
+ assert.ok(hub.indexOf('<ProjectSpotlights projects={featuredProjects}')<hub.indexOf('kind="arrivals"'));
+ assert.match(hub,/orderedSpotlights\(storefront\)/);
+ assert.match(hub,/<ProjectMomentumRail projects=\{storefront\}/);
+ assert.match(hub,/<MarketMomentumRail projects=\{storefront\}/);
+ assert.match(hub,/latest.length\?<DiscoveryCarousel/);
+});
+test('the storefront snapshots require recent evidence and suppress empty rails',()=>{
+ const p=read('components/DiscoveryPulse.tsx');
+ assert.match(p,/Date.now\(\)-value.asOf<900_000/);
+ assert.match(p,/row.visitors>=8/);
+ assert.match(p,/row.sales>0/);
+ assert.match(p,/if\(!entries.length\)return null/);
+ const spot=read('components/ProjectSpotlights.tsx');
+ assert.match(spot,/kind="featured"/);
+ assert.match(spot,/RMT creator project/);
+ assert.match(spot,/spotlightImage\(project, settings.artwork\)/);
+});

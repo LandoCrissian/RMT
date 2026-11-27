@@ -1,0 +1,33 @@
+.hub .mobile-refine-spotlight{margin:0 0 12px}
+.hub .fresh-featured .fresh-carousel-heading h2{max-width:none}
+.hub .fresh-featured .fresh-viewport{border-radius:13px}
+.hub .fresh-featured .fresh-slide{display:flex}
+.hub .fresh-featured .spot-card{min-height:clamp(186px,24vw,304px);border-color:color-mix(in srgb,var(--spot-accent) 52%,#32383e);box-shadow:none}
+.hub .fresh-featured .spot-background[hidden]{display:none}
+.hub .fresh-featured .spot-copy h3{font-size:clamp(1.7rem,4.1vw,3.1rem)}
+.hub .fresh-featured .spot-shade{background:linear-gradient(90deg,#0d0f18f5 0%,#0e121be0 28%,#10132142 72%,#0f101817 95%)}
+.hub .discovery-intro .fresh-radar-link span{display:grid;gap:2px}
+.hub .discovery-intro .fresh-radar-link small{color:#bac6c6;font-size:.65rem;font-weight:500}
+.fresh-discovery:not(:has(> *)){display:none}
+.fresh-discovery>.fresh-carousel:only-child{grid-column:1/-1}
+.fresh-arrivals .fresh-art{border:1px solid #33423e}
+.storefront-discovery-signals{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,21rem),1fr));gap:8px}
+.storefront-discovery-signals .discovery-pulse{margin:0 0 8px;padding:10px 12px;background:#17201f}
+.storefront-discovery-signals .pulse-heading{margin-bottom:5px}
+.storefront-discovery-signals .pulse-heading h2{font-size:1rem}
+.storefront-discovery-signals .discovery-pulse ul{grid-template-columns:minmax(0,1fr);gap:4px}
+.storefront-discovery-signals .discovery-pulse li>a{min-height:44px;padding-block:6px}
+.storefront-discovery-signals .storefront-recs li>a{display:grid;grid-template-columns:36px minmax(0,1fr);align-items:center;gap:8px}
+.storefront-recs .fresh-art{width:36px;height:36px}
+.storefront-recs .project-art{width:100%;height:100%;min-height:0}
+.storefront-rec-label{display:grid;gap:2px}
+.storefront-rec-label small{font-size:.69rem;color:#bbc9be}
+@media(max-width:700px){
+ .hub .fresh-featured .spot-card{min-height:166px;padding:12px 13px}
+ .hub .fresh-featured .spot-copy h3{font-size:clamp(1.52rem,5.2vw,2.1rem);line-height:1.04;margin:4px 0}
+ .hub .discovery-intro .fresh-radar-link small{display:none}
+ .hub .fresh-featured .spot-copy{width:min(78%,300px)}
+}
+@media(min-width:901px){
+ .storefront-discovery-signals .discovery-pulse:only-child ul{grid-template-columns:repeat(auto-fit,minmax(min(100%,175px),1fr))}
+}

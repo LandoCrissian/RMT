@@ -20,3 +20,9 @@ test('saved preferences can move items only within the relevant homepage zone',(
   assert.deepEqual(moveHomepageWidget(existing,'calendar',1),['library','arrivals','explore','calendar']);
   assert.deepEqual(moveHomepageWidget(existing,'library',1),['explore','calendar','library','arrivals']);
 });
+
+test('V4 shares interaction guards without changing the arrivals cadence',()=>{
+ assert.equal(carouselInterval.arrivals,5500);
+ assert.equal(carouselInterval.featured,6000);
+ assert.equal(canAutoAdvance({count:2,visible:true,reducedMotion:true,paused:false,interacting:false}),false);
+});

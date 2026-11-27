@@ -60,6 +60,7 @@ import './platform.css';
 import './project-art-direction.css';
 import './mobile-refinement.css';
 import './product-experience.css';
+import './premium-storefront.css';
 import DiscoveryWidgets, {useDiscoveryWidgetOrder} from './DiscoveryWidgets';
 import DiscoveryCarousel from './DiscoveryCarousel';
 import {radarReferenceFromLocation,storefrontReady} from '@/lib/storefront-readiness';
@@ -789,22 +790,22 @@ function HubContent({ initialNow,publishedEvents,marketEnabled,initialProjectId,
               <div><div className="eyebrow">{t(heading.eyebrow)}</div><h1>{t(heading.title)}</h1><p>{t(heading.description)}</p></div>
               <div className="discovery-intro-actions">
                 <button className="directory-jump" onClick={focusDirectory}>{t("Browse projects")} <span aria-hidden="true">{page.total}</span><ArrowRight size={15} aria-hidden="true"/></button>
-                {discoveryLanding&&<a className="fresh-radar-link" href={path('/mint-radar')}><Radar size={16} aria-hidden="true"/>{t("Mint Radar")}</a>}
+                {discoveryLanding&&<a className="fresh-radar-link" href={path('/mint-radar')}><Radar size={16} aria-hidden="true"/><span><strong>{t("Mint Radar")}</strong><small>{t("Early discoveries and mint schedules")}</small></span></a>}
               </div>
             </div>
           )}
+          {discoveryLanding&&featuredProjects.length>0&&<section className="mobile-refine-spotlight"><ProjectSpotlights projects={featuredProjects} saved={saved} canSave={library.canSave} onOpen={openProject} onSave={toggleSave}/></section>}
           {discoveryLanding&&<div className="fresh-discovery" aria-label={t('What’s new on RMT')}>
             {discoveryWidgets.primary.map(item=>item==='arrivals'
-              ?<DiscoveryCarousel key={item} kind="arrivals" title={t("New to RMT")}
+              ?(latest.length?<DiscoveryCarousel key={item} kind="arrivals" title={t("New to RMT")}
                 action={<button className="fresh-see-all" type="button" onClick={browseNewest}>{t("See all")}<ArrowRight size={13}/></button>}
                 empty={<p className="discovery-shelf-note">{t("No recent additions yet.")}</p>}
                 slides={latest.map(project=>({id:project.id,content:<a className="fresh-card fresh-project" href={projectUrl(project)} aria-label={t("Explore")+' '+project.name} onClick={event=>followPublicLink(event,()=>openProject(project))}>
                   <div className="fresh-art" aria-hidden="true"><Cover project={project} thumbnail/></div>
                   <span className="fresh-card-copy"><strong>{project.name}</strong><small>{t(projectCategoryLabels(project)[0])}</small></span><ArrowUpRight size={14} aria-hidden="true"/>
-                </a>}))}/>
-              :<UpcomingProjectEvents key={item} projects={projects} widget initialNow={initialNow} published={publishedEvents}/>)}
+                </a>}))}/>:null)
+              :<UpcomingProjectEvents key={item} projects={storefront} widget initialNow={initialNow} published={publishedEvents}/>)}
           </div>}
-          {discoveryLanding&&featuredProjects.length>0&&<section className="mobile-refine-spotlight"><ProjectSpotlights projects={featuredProjects} saved={saved} canSave={library.canSave} onOpen={openProject} onSave={toggleSave}/></section>}
           {section === 'library' && <>
             {library.status==='ready'&&<section className="library-dashboard-shell"><LibraryDashboard visit={libraryVisit()} key={followAccount??'device'} projects={savedProjects} account={followAccount} ready query={query} recentProjects={recent.projects} onClearRecent={recent.clear}
               onOpen={(p,updates)=>navigateShowcase(p,updates)} onBrowse={()=>query?searchAllProjects():go('discover')}
@@ -844,9 +845,21 @@ function HubContent({ initialNow,publishedEvents,marketEnabled,initialProjectId,
               </section>,
               explore: <DiscoveryEntry key={followAccount??'visitor'} account={followAccount} onActivity={()=>go('activity')}/>,
             }}/>
-            {!!personalProjects.length&&<section className="pi-personal" aria-label={t('Based on your saves')}><h3>{t('Based on your saves')}</h3><p>{t('Projects that share categories with your library.')}</p><ul>{personalProjects.map(p=><li key={p.id}><a href={projectUrl(p)} onClick={event=>followPublicLink(event,()=>openProject(p))}>{p.name}</a></li>)}</ul></section>}
-            <ProjectMomentumRail projects={projects}/>
-            {marketEnabled&&<MarketMomentumRail projects={projects}/>}
+            <div className="storefront-discovery-signals">
+              {!!personalProjects.length&&<section className="discovery-pulse pulse-momentum storefront-recs" aria-label={t('Based on your saves')}>
+                <div className="pulse-heading"><h2>{t('Based on your saves')}</h2></div>
+                <ul>{personalProjects.map(p=>{
+                  const match=p.classification&&[p.classification.primary,...p.classification.secondary].find(id=>personalCategories.has(id));
+                  return <li key={p.id}><a href={projectUrl(p)} onClick={event=>followPublicLink(event,()=>openProject(p))}>
+                    <div className="fresh-art" aria-hidden="true"><Cover project={p} thumbnail/></div>
+                    <div className="storefront-rec-label"><strong>{p.name}</strong><small>{t(match?p.classification?.labels[match]??match:projectCategoryLabels(p)[0])}</small></div>
+                    <ArrowUpRight size={14} aria-hidden="true"/>
+                  </a></li>;
+                })}</ul>
+              </section>}
+              <ProjectMomentumRail projects={storefront}/>
+              {marketEnabled&&<MarketMomentumRail projects={storefront}/>}
+            </div>
             {PUBLIC_SPONSORSHIPS_ENABLED && <SponsoredPlacements/>}
           </>}
           {section === 'discover' && <section className="community-banner"><div className="community-banner-icon"><LayoutGrid size={26} /></div><div><h3>{t("Your community built it. Let people find it.")}</h3><p>{t("Games, creative tools, and projects deserve more than a buried link.")}</p></div><button className="button button-outline" onClick={openStudioApplication}>{t("Join the directory")} <ArrowUpRight size={16} /></button></section>}

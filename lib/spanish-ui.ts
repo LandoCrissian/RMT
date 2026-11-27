@@ -541,6 +541,8 @@ const messages: Record<string,string> = {
   "Find your people. Open something new.": "Encuentra tu comunidad. Descubre algo nuevo.",
   "Explore projects in this category.": "Explora proyectos de esta categoría.",
   "Browse projects": "Ver proyectos",
+  "Featured projects": "Proyectos destacados",
+  "Early discoveries and mint schedules": "Nuevos hallazgos y próximas acuñaciones",
   "Featured projects and recent additions": "Proyectos destacados y novedades",
   "Recently added projects": "Proyectos añadidos recientemente",
   "FRESH FINDS": "NOVEDADES",
