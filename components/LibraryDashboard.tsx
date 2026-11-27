@@ -26,8 +26,8 @@ function LibraryArtwork({project}:{project:Project}){
  return art?.startsWith('/')&&!art.startsWith('//')?<img className="ld-art" src={art} alt="" loading="lazy" decoding="async"/>:<span className="ld-monogram" aria-hidden="true">{project.initials}</span>;
 }
 type Props={visit:LibraryVisit;projects:Project[];account:string|null;ready:boolean;query:string;onOpen:(project:Project,updates?:boolean)=>void;
- onBrowse:()=>void;onPulse:()=>void;onRemove:(p:Project)=>void;canRemove:boolean;onLaunch:(p:Project)=>void;status:React.ReactNode;following?:React.ReactNode;recentProjects:Project[];recommendations:Recommendation[];onClearRecent:()=>boolean};
-export default function LibraryDashboard({visit,projects,account,ready,query,onOpen,onBrowse,onPulse,onRemove,canRemove,onLaunch,status,following,recentProjects,recommendations,onClearRecent}:Props){
+ onBrowse:()=>void;onPulse:()=>void;onRemove:(p:Project)=>void;canRemove:boolean;onLaunch:(p:Project)=>void;status:React.ReactNode;following?:React.ReactNode; guest:boolean; hasSavedReferences:boolean; installShortcut?:React.ReactNode;recentProjects:Project[];recommendations:Recommendation[];onClearRecent:()=>boolean};
+export default function LibraryDashboard({visit,projects,account,ready,query,onOpen,onBrowse,onPulse,onRemove,canRemove,onLaunch,status,following,guest,hasSavedReferences,installShortcut,recentProjects,recommendations,onClearRecent}:Props){
  const {t,path,language}=usePublicLocale();
  const activityAnchor=useRef<HTMLHeadingElement>(null);
  const requestedActivity=useRef(false);
@@ -145,9 +145,10 @@ export default function LibraryDashboard({visit,projects,account,ready,query,onO
   if(await save({...prefs,collections})){setCollection(id);setVisible(12);setName('');setEditing(false);}
  }
  function pin(id:string){return save({...prefs,pinned:pinSet.has(id)?prefs.pinned.filter(p=>p!==id):[...prefs.pinned,id]});}
+ const guestEmpty=guest&&!hasSavedReferences&&!query.trim();
  const locked=busy||!ready||!localReady||!!account&&!data?.sync;
  return <div className="ld">
-  <header className="ld-heading"><h1 className="workspace-title" id="ld-title" tabIndex={-1}>{t('My library')}</h1><div className="ld-sync">{status}</div></header>
+  <header className="ld-heading"><h1 className="workspace-title" id="ld-title" tabIndex={-1}>{t('My library')}</h1><div className="ld-sync">{status}{installShortcut}</div></header>
   <nav className="workspace-tabs ld-tabs" aria-label={t('Library sections')}>
    <button type="button" aria-pressed={view==='saved'} onClick={()=>setTab('saved')}>{t('Saved')} <span>{num.format(projects.length)}</span></button>
    {following&&<button type="button" aria-pressed={view==='following'} onClick={()=>setTab('following')}>{t('Following')}</button>}
@@ -177,7 +178,13 @@ export default function LibraryDashboard({visit,projects,account,ready,query,onO
    {error&&<p role="alert" className="ld-notice">{t(error)} <button type="button" className="text-link" onClick={()=>setRefresh(v=>v+1)}>{t('Try again')}</button></p>}
   </div>}
   {ready&&view==='saved'&&<section className="ld-saved" aria-label={t('Saved projects')}>
-   {!query.trim()&&<section className="ld-panel ld-briefing" aria-labelledby="ld-briefing-title" aria-busy={!data&&!error}>
+   {guestEmpty&&<div className="ld-panel ld-guest-empty">
+    <h2>{t('Save something worth coming back to')}</h2>
+    <p>{t('Tap a bookmark in the directory or choose Save project on a project page. No account needed.')}</p>
+    <div className="ld-guest-actions"><button type="button" className="button button-outline" onClick={onBrowse}>{t('Browse projects')} <ArrowRight size={15} aria-hidden="true"/></button>
+      <a href={path('/calendar')} className="text-link library-engagement-link">{t('View calendar')}</a></div>
+   </div>}
+   {!guestEmpty&&!query.trim()&&<section className="ld-panel ld-briefing" aria-labelledby="ld-briefing-title" aria-busy={!data&&!error}>
     <header className="ld-section-head"><h2 id="ld-briefing-title"><Radio size={17} aria-hidden="true"/> {t('Your ecosystem today')}</h2>
      <button type="button" className="text-link" onClick={openActivity}>{t('Review activity')} <ArrowRight size={15} aria-hidden="true"/></button></header>
     {error?<p role="alert">{t(error)} <button type="button" className="text-link" onClick={()=>setRefresh(v=>v+1)}>{t('Try again')}</button></p>:
@@ -214,7 +221,7 @@ export default function LibraryDashboard({visit,projects,account,ready,query,onO
    </details>
    </details>}
    {!!saveError&&<p role="status" className="ld-notice">{t(saveError)} {account&&<button type="button" className="text-link" onClick={()=>{setSaveError('');setRefresh(v=>v+1);}}>{t('Refresh')}</button>}</p>}
-   {!selected.length?<div className="ld-panel"><p>{t(query.trim()?'No matching saved projects.':pinnedOnly?'No pinned projects in this view.':chosen?'No projects in this collection yet.':'Save a project to start your library.')}</p><button type="button" className="button button-outline" onClick={hasFilters?resetFilters:onBrowse}>{t(hasFilters?'Reset filters':'Browse projects')}</button></div>:<div className="ld-projects" data-layout={prefs.display}>{selected.slice(0,visible).map(p=>{
+   {!selected.length?guestEmpty?null:<div className="ld-panel"><p>{t(query.trim()?'No matching saved projects.':pinnedOnly?'No pinned projects in this view.':chosen?'No projects in this collection yet.':'Save a project to start your library.')}</p><button type="button" className="button button-outline" onClick={hasFilters?resetFilters:onBrowse}>{t(hasFilters?'Reset filters':'Browse projects')}</button></div>:<div className="ld-projects" data-layout={prefs.display}>{selected.slice(0,visible).map(p=>{
     const quote=data?.floors[p.id];const valid=validFloorPoint(quote,now)&&now-quote.observedAt<lastKnownFloorAge?quote:null;
     const usd=valid&&data?directoryCardUsd(valid,data.usdRate,data.lastUsdRate,now):null;
     const dollars=valid&&usd?formatFloorUsd(valid.wei,usd.centsPerEth,language):null;

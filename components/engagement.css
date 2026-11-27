@@ -1,0 +1,19 @@
+.hub .guest-save-hint{
+ display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;
+ gap:8px;margin:0 0 12px;padding:4px 6px 4px 12px;border:1px solid #434b37;border-radius:12px;
+ background:#192017;color:#d9e0d0;font-size:.8125rem;line-height:1.4;
+}
+.guest-save-hint>svg{color:#caff36}
+.guest-save-hint p{margin:0;overflow-wrap:anywhere}
+.guest-save-hint strong{color:#f1f5eb}
+.guest-save-hint button{display:grid;place-items:center;width:44px;min-height:44px;background:transparent;border:0;border-radius:8px;color:inherit;cursor:pointer}
+.guest-save-hint button:hover{background:#2b3625}
+.hub .profile-library-link,.hub .library-engagement-link{display:inline-flex;align-items:center;gap:6px;min-height:44px;text-align:start}
+.hub .profile-library-link{max-width:100%;color:#d9ffa0;margin-inline-start:auto}
+.showcase-launch-context+.profile-library-link{margin-bottom:2px}
+.hub .follow-update-context{flex-basis:100%;color:#b7c0b2;font-size:.8125rem;margin:0}
+.hub .install-dialog .dialog-close{min-height:44px;min-width:44px}
+.ld-guest-empty h2{font-size:1rem;margin:0 0 4px}
+.ld-guest-empty p{margin:0 0 8px}
+.ld-guest-actions{display:flex;align-items:center;flex-wrap:wrap;gap:4px 12px}
+.ld-guest-actions .button{min-height:44px}

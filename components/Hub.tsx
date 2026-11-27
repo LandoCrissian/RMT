@@ -65,6 +65,9 @@ import './mobile-refinement.css';
 import './product-experience.css';
 import './premium-storefront.css';
 import './premium-profile.css';
+import './engagement.css';
+import {guestHintKey,shouldShowGuestHint} from '@/lib/guest-engagement';
+import {useHomeScreen} from './use-home-screen';
 import DiscoveryWidgets, {useDiscoveryWidgetOrder} from './DiscoveryWidgets';
 import DiscoveryCarousel from './DiscoveryCarousel';
 import {radarReferenceFromLocation,storefrontReady} from '@/lib/storefront-readiness';
@@ -180,7 +183,10 @@ function HubContent({ initialNow,publishedEvents,marketEnabled,initialProjectId,
   const [catalogLoaded, setCatalogLoaded] = useState(false);
   const [copyFallback, setCopyFallback] = useState<string | null>(null);
   const [framedOrigin, setFramedOrigin] = useState('');
-  const [installPrompt, setInstallPrompt] = useState<any>(null);
+  const homeScreen=useHomeScreen();
+  const installOpener=useRef<HTMLButtonElement|null>(null);
+  const [guestHintDismissed,setGuestHintDismissed]=useState<boolean|null>(null);
+  const guestHintFallback=useRef<HTMLHeadingElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const directoryRef = useRef<HTMLElement>(null);
   const returnFromShowcase=useRef<{href:string;left:number;top:number;focus:HTMLElement|null}|null>(null);
@@ -193,6 +199,18 @@ function HubContent({ initialNow,publishedEvents,marketEnabled,initialProjectId,
   const copyRequest = useRef(0);
   const library = useProjectLibrary(session, sessionStatus, () => { notify('Your account changed. Reconnecting your library.'); void refreshSession(); });
   const saved = library.saved;
+  const isGuest=sessionStatus==='ready'&&!session.authenticated;
+
+  useEffect(()=>{
+    try{setGuestHintDismissed(localStorage.getItem(guestHintKey)==='dismissed');}
+    catch{setGuestHintDismissed(false);}
+  },[]);
+
+  function dismissGuestHint(){
+    setGuestHintDismissed(true);
+    try{localStorage.setItem(guestHintKey,'dismissed');}catch{/* Dismissed for this visit. */}
+    guestHintFallback.current?.focus({preventScroll:true});
+  }
 
   // Use the request-fresh SSR profile once. Returning through browser history
   // must fetch again instead of resurrecting a profile its owner has hidden.
@@ -327,12 +345,10 @@ function HubContent({ initialNow,publishedEvents,marketEnabled,initialProjectId,
         else {go('discover');requestAnimationFrame(()=>searchRef.current?.focus());}
       }
     };
-    const onInstall = (event: Event) => { event.preventDefault(); setInstallPrompt(event); };
     const recheckAccount = () => { if (document.visibilityState === 'visible') {if(!sessionRequest.current)void refreshSession();void refreshCatalog();} };
     const restoreAccount = (event: PageTransitionEvent) => { if (event.persisted) {void refreshSession();void refreshCatalog(true);} };
     const hideAccount = () => { sessionRequest.current?.abort(); setSessionStatus('loading'); };
     window.addEventListener('keydown', onShortcut);
-    window.addEventListener('beforeinstallprompt', onInstall);
     window.addEventListener('focus', recheckAccount);
     window.addEventListener('pageshow', restoreAccount);
     window.addEventListener('pagehide', hideAccount);
@@ -340,7 +356,6 @@ function HubContent({ initialNow,publishedEvents,marketEnabled,initialProjectId,
     if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
     return () => {
       window.removeEventListener('keydown', onShortcut);
-      window.removeEventListener('beforeinstallprompt', onInstall);
       window.removeEventListener('focus', recheckAccount);
       window.removeEventListener('pageshow', restoreAccount);
       window.removeEventListener('pagehide', hideAccount);
@@ -547,8 +562,9 @@ function HubContent({ initialNow,publishedEvents,marketEnabled,initialProjectId,
     return () => document.body.classList.remove('project-is-open');
   }, [openProjectId, maintenance, standaloneShowcase]);
   useEffect(() => {
-    if (installOpen) installRef.current?.showModal();
-    else installRef.current?.close();
+    const dialog=installRef.current;
+    if(installOpen&&!dialog?.open)dialog?.showModal();
+    if(!installOpen&&dialog?.open)dialog.close();
   }, [installOpen]);
 
   async function toggleSave(project: Project) {
@@ -556,6 +572,7 @@ function HubContent({ initialNow,publishedEvents,marketEnabled,initialProjectId,
       const result = await library.toggle(project.id);
       if (!result) return;
       if (result.storage === 'visit') notify(result.removed ? 'Removed for this visit. Browser storage is unavailable.' : 'Saved for this visit. Browser storage is unavailable.');
+      else if(!result.removed&&result.storage==='device'&&saved.length===0) notify('First project saved on this device. Find it in My library.');
       else notify(t(result.removed ? '{project} removed from your library.' : result.storage === 'cloud' ? '{project} saved to your RMT account.' : '{project} saved on this device.').replace('{project}',project.name));
     } catch (error) { notify(error instanceof Error ? error.message : 'Your library could not be updated. Please try again.'); }
   }
@@ -575,12 +592,27 @@ function HubContent({ initialNow,publishedEvents,marketEnabled,initialProjectId,
     } catch (error) { notify(error instanceof Error ? error.message : 'That saved project could not be removed.'); }
   }
 
-  async function install() {
-    if (!installPrompt) { setInstallOpen(true); return; }
-    await installPrompt.prompt();
-    const result = await installPrompt.userChoice;
-    if (result.outcome === 'accepted') notify('RMT is being added to your home screen.');
-    setInstallPrompt(null);
+  async function install(opener:HTMLButtonElement) {
+    installOpener.current=opener;
+    const result=await homeScreen.request();
+    if(result==='help')setInstallOpen(true);
+    else if(result==='accepted')notify('RMT is being added to your home screen.');
+    else if(result==='unavailable')notify('Home-screen installation isn’t available right now.');
+  }
+
+  function restoreInstallFocus(){
+    setInstallOpen(false);
+    const opener=installOpener.current;
+    installOpener.current=null;
+    if(opener?.getClientRects().length&&opener.closest('.sidebar')===null){
+      opener.focus({preventScroll:true});
+    }else if(menuTrigger.current?.getClientRects().length){
+      menuTrigger.current.focus({preventScroll:true});
+    }else if(opener?.getClientRects().length){
+      opener.focus({preventScroll:true});
+    }else{
+      document.getElementById('main-content')?.focus({preventScroll:true});
+    }
   }
 
   const categoryOptions = catalogCategories.filter(item => !item.archived);
@@ -724,6 +756,7 @@ function HubContent({ initialNow,publishedEvents,marketEnabled,initialProjectId,
           </div>
 
           <p className="showcase-launch-context"><ArrowUpRight size={13} aria-hidden="true"/>{t('Opens on')} <span>{domain(selected.launchUrl)}</span></p>
+          {isGuest&&saved.includes(selected.id)&&<button type="button" className="text-link profile-library-link" onClick={()=>go('library')}>{t('Open my library')} <ArrowRight size={15} aria-hidden="true"/></button>}
           <ProjectFollow key={JSON.stringify([selected.id,followAccount])} id={selected.id} account={followAccount} canSignIn={sessionStatus==='ready'&&!session.authenticated} signIn={signInHref(projectUrl(selected))}/>
           <div className="showcase-columns">
             <div className="showcase-main">
@@ -768,7 +801,7 @@ function HubContent({ initialNow,publishedEvents,marketEnabled,initialProjectId,
             </aside>
           </div>
           <div className="detail-note"><ArrowUpRight size={15} /><p>{t("Experiences open on their creators’ sites. Access requirements vary.")} {selected.claimed ? t("Project ownership has been reviewed by RMT.") : t("This listing uses public project pages and is waiting for its builder to claim it.")}</p></div>
-          <div className="detail-claim-row"><div className="showcase-builder-icon"><Terminal size={21} /></div><div><strong>{selected.claimed ? t("Project management") : t('Do you build {project}?').replace('{project}',selected.name)}</strong><p>{selected.claimed ? t("Manage your listing and share project updates in Builder Studio.") : t("Claim this page for free. Bring your links, collections, and experiences together.")}</p></div><button className="button button-outline" onClick={() => selected.claimed ? openProjectManagement(selected.id) : startClaim(selected)}>{selected.claimed ? t("Builder Studio") : t("Claim this project")} <ArrowUpRight size={15} /></button></div>
+          <div className="detail-claim-row"><div className="showcase-builder-icon"><Terminal size={21} /></div><div><strong>{selected.claimed ? t("Project management") : t('Do you build {project}?').replace('{project}',selected.name)}</strong><p>{selected.claimed ? t("Manage your listing and share project updates in Builder Studio.") : t("Claim this listing for free. RMT reviews ownership before granting edit access.")}</p></div><button className="button button-outline" onClick={() => selected.claimed ? openProjectManagement(selected.id) : startClaim(selected)}>{selected.claimed ? t("Builder Studio") : t("Claim this project")} <ArrowUpRight size={15} /></button></div>
           {relatedProjects.length > 0 && <section className="showcase-related" aria-labelledby="related-heading"><div className="showcase-section-heading"><h3 id="related-heading">{t("Keep exploring")}</h3><Compass size={15} /></div><div className="related-projects">{relatedProjects.map(project => <a className="related-project" key={project.id} href={projectUrl(project)} onClick={event => followPublicLink(event, () => openProject(project))}><span className="related-project-art"><Cover project={project} /></span><span><strong>{project.name}</strong><small>{t(project.classification?.labels[overlap(project)[0]]??project.category)}</small></span><ArrowUpRight size={15} /></a>)}</div></section>}
         </div>
         {toastNode}
@@ -801,7 +834,7 @@ function HubContent({ initialNow,publishedEvents,marketEnabled,initialProjectId,
       {sessionStatus==='ready'&&session.isAdmin&&<button className={'nav-item '+(section==='control'?'nav-active':'')} onClick={()=>go('control')}><LayoutGrid size={19}/><span>{t("Control Center")}</span></button>}
       <div className="sidebar-bottom">
         <div className="ecosystem-card"><span className="ecosystem-orbit">r</span><div><span>{t("EXPLORING")}</span><strong>{t("Robinhood ecosystem")}</strong></div><span className="status-dot" /></div>
-        <button className="install-nav" onClick={() => {setMobileMenu(false); void install();}}><ArrowDownToLine size={17} /> {t("Add RMT to your phone")}</button>
+        {!maintenance&&homeScreen.canInstall&&<button type="button" className="install-nav" onClick={event=>{setMobileMenu(false);void install(event.currentTarget);}}><ArrowDownToLine size={17} aria-hidden="true"/> {t("Add to home screen")}</button>}
         <div className="sidebar-foot"><span>{t("Independent. Community built.")}</span></div>
       </div>
     </aside>
@@ -827,7 +860,7 @@ function HubContent({ initialNow,publishedEvents,marketEnabled,initialProjectId,
         {standaloneShowcase ? <article className="standalone-showcase" aria-labelledby="project-title">{showcase}</article> : publicPaused?<section className='site-pause'><Wrench size={34}/><h1>A little work behind the scenes.</h1><p>{site.settings.maintenance.message}</p><div className='site-pause-actions'><button className='button button-lime' onClick={()=>{void site.refresh();void refreshCatalog(true);}}>{t("Check again")} <RefreshCw size={16}/></button><button className='button button-outline' onClick={()=>go('account')}>{t("My account")} <UserRound size={16}/></button></div></section>:isDirectory ? <>
           {section!=='library'&&!hasSearch && (
             <div className={'page-heading'+(discoveryLanding?' discovery-intro':'')}>
-              <div><div className="eyebrow">{t(heading.eyebrow)}</div><h1>{t(heading.title)}</h1><p>{t(heading.description)}</p></div>
+              <div><div className="eyebrow">{t(heading.eyebrow)}</div><h1 ref={guestHintFallback} tabIndex={-1}>{t(heading.title)}</h1><p>{t(heading.description)}</p></div>
               <div className="discovery-intro-actions">
                 <button className="directory-jump" onClick={focusDirectory}>{t("Browse projects")} <span aria-hidden="true">{page.total}</span><ArrowRight size={15} aria-hidden="true"/></button>
                 {discoveryLanding&&<a className="fresh-radar-link" href={path('/mint-radar')}><Radar size={16} aria-hidden="true"/><span><strong>{t("Mint Radar")}</strong><small>{t("Early discoveries and mint schedules")}</small></span></a>}
@@ -846,9 +879,17 @@ function HubContent({ initialNow,publishedEvents,marketEnabled,initialProjectId,
                 </a>}))}/>:null)
               :<UpcomingProjectEvents key={item} projects={storefront} widget initialNow={initialNow} published={publishedEvents}/>)}
           </div>}
+          {discoveryLanding&&!selected&&page.total>0&&shouldShowGuestHint({dismissed:guestHintDismissed,guest:isGuest,savedCount:saved.length,canSave:library.canSave})&&
+            <aside className="guest-save-hint" aria-label={t('Getting started')}>
+              <Bookmark size={17} aria-hidden="true"/>
+              <p><strong>{t('No account needed to save.')}</strong> {t('Use the bookmark on a project to keep it in My library.')}</p>
+              <button type="button" onClick={dismissGuestHint} aria-label={t('Dismiss getting started tip')}><X size={17} aria-hidden="true"/></button>
+            </aside>}
           {section === 'library' && <>
             {library.status==='ready'&&<section className="library-dashboard-shell"><LibraryDashboard visit={libraryVisit()} key={followAccount??'device'} projects={savedProjects} account={followAccount} ready query={query} recentProjects={recent.projects} recommendations={recommendations} onClearRecent={recent.clear}
               onOpen={(p,updates)=>navigateShowcase(p,updates)} onBrowse={()=>query?searchAllProjects():go('discover')}
+              guest={isGuest} hasSavedReferences={saved.length>0}
+              installShortcut={isGuest&&savedProjects.length>0&&homeScreen.canInstall?<button type="button" className="text-link library-engagement-link" onClick={event=>void install(event.currentTarget)}><ArrowDownToLine size={15} aria-hidden="true"/> {t('Add to home screen')}</button>:null}
               onPulse={()=>{setActivityView('saved');go('activity');}} onRemove={p=>void toggleSave(p)} canRemove={library.canSave}
               onLaunch={p=>{if(!session.isAdmin&&!maintenance)recordSiteMetric('outbound',p.id,new URL(p.launchUrl).hostname);}}
               following={!hasSearch&&followAccount?<FollowingLibrary key={followAccount} account={followAccount} projects={projects} onOpen={openProject}/>:undefined}
@@ -900,7 +941,7 @@ function HubContent({ initialNow,publishedEvents,marketEnabled,initialProjectId,
             </div>
             {PUBLIC_SPONSORSHIPS_ENABLED && <SponsoredPlacements/>}
           </>}
-          {section === 'discover' && <section className="community-banner"><div className="community-banner-icon"><LayoutGrid size={26} /></div><div><h3>{t("Your community built it. Let people find it.")}</h3><p>{t("Games, creative tools, and projects deserve more than a buried link.")}</p></div><button className="button button-outline" onClick={openStudioApplication}>{t("Join the directory")} <ArrowUpRight size={16} /></button></section>}
+          {section === 'discover' && site.settings.submissionsOpen && <section className="community-banner"><div className="community-banner-icon"><LayoutGrid size={26} /></div><div><h3>{t("Your community built it. Let people find it.")}</h3><p>{t("Submit a new project for review. If it’s already listed, start an ownership claim from its project page.")}</p></div><button className="button button-outline" onClick={openStudioApplication}>{t("Join the directory")} <ArrowUpRight size={16} /></button></section>}
           <footer className="content-footer"><span>{t("RMT is an independent directory. Listings don’t imply a partnership.")}</span><button onClick={() => go('studio')}>{t("Built something? Let’s see it.")} <ArrowUpRight size={12} /></button></footer>
         </> : section === 'activity' ? <ActivityFeed deviceIds={followAccount?[]:saved} requestedView={activityView} onView={setActivityView} key={followAccount ?? 'visitor'} account={followAccount} signIn={signInHref(path('/#activity'))} onProject={openActivityProject} onBuilder={()=>openProjectManagement()} onProfile={() => go('profile')} />
         : section === 'member' && memberHandle ? <PublicProfilePage key={memberHandle} handle={memberHandle} initialProfile={profileSeed} onHome={() => go('discover')} onCopy={copyLink} />
@@ -922,7 +963,15 @@ function HubContent({ initialNow,publishedEvents,marketEnabled,initialProjectId,
     <dialog ref={dialogRef} className="project-dialog showcase-dialog" aria-labelledby="project-title" onCancel={event=>{event.preventDefault();closeProject();}} onClick={event => { if (event.target === event.currentTarget) closeProject(); }}>
       {!standaloneShowcase && showcase}
     </dialog>
-    <dialog ref={installRef} className="install-dialog" aria-labelledby="install-title" onCancel={() => setInstallOpen(false)} onClick={event => { if (event.target === event.currentTarget) setInstallOpen(false); }}><button className="dialog-close" onClick={() => setInstallOpen(false)} aria-label="Close install instructions"><X size={20} /></button><div className="install-app-icon install-app-image"><img src="/icons/rmt-mark-v5.png" alt="RMT" width="78" height="78" /></div><h2 id="install-title">{t("Add RMT to your home screen")}</h2><p>{t("Add RMT to your phone’s home screen for quick access to your library.")}</p><div className="install-step"><span>1</span><div><strong>{t("On iPhone")}</strong><p>{t("Open RMT in Safari. Tap Share, then “Add to Home Screen.”")}</p></div></div><div className="install-step"><span>2</span><div><strong>{t("On Android")}</strong><p>{t("Open RMT in Chrome. Open the browser menu and choose “Install app” or “Add to Home screen.”")}</p></div></div><p className="small-note">{t("Sign in to keep your library across devices. Guest favorites stay in this browser. Games and tools open on their creators’ websites.")}</p><button className="button button-lime" onClick={() => setInstallOpen(false)}>{t("Got it")} <Check size={16} /></button></dialog>
+    <dialog ref={installRef} className="install-dialog" aria-labelledby="install-title" onClose={restoreInstallFocus}
+      onClick={event=>{if(event.target===event.currentTarget){const r=event.currentTarget.getBoundingClientRect();if(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom)setInstallOpen(false);}}}>
+      <button type="button" className="dialog-close" onClick={()=>setInstallOpen(false)} aria-label={t('Close install instructions')}><X size={20} aria-hidden="true"/></button>
+      <h2 id="install-title">{t('Add RMT to your home screen')}</h2>
+      <p>{t('Add RMT to your phone’s home screen for quick access to your library.')}</p>
+      <p>{t(homeScreen.help==='ios'?'Open RMT in Safari. Tap Share, then “Add to Home Screen.”':'Open RMT in Chrome. Open the browser menu and choose “Install app” or “Add to Home screen.”')}</p>
+      {isGuest&&<p className="small-note">{t('Guest saves stay in this browser. Signing in is optional.')}</p>}
+      <button type="button" className="button button-lime" onClick={()=>setInstallOpen(false)}>{t('Got it')} <Check size={16} aria-hidden="true"/></button>
+    </dialog>
     <DestinationDialog link={destination} onNavigate={link=>{const id=destination?.projectId??selected?.id;if(id&&!session.isAdmin&&!maintenance)recordSiteMetric('outbound',id,new URL(link.href).hostname);}} onClose={() => setDestination(null)} onCopy={copyLink} />
     <ManualCopyDialog value={copyFallback} onClose={() => setCopyFallback(null)} />
     {!selected && toastNode}

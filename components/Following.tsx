@@ -42,6 +42,7 @@ export function ProjectFollow({id,account,signIn,canSignIn}:{id:string;account:s
     :account?<button type="button" className="button button-outline" aria-pressed={state?.following??false} disabled={!state||busy} onClick={()=>void toggle()}>{state?.following&&<Check size={15}/>}
     {t(busy?(state?.following?'Unfollowing…':'Following…'):state?.following?'Following':'Follow project')}</button>
     :canSignIn?<a className="button button-outline" href={signIn} target="_top">{t("Sign in to follow")}</a>:null}
+    {!error&&(account||canSignIn)&&<p className="follow-update-context">{t('Follow to see project updates in your personal Activity feed.')}</p>}
   </section>;
 }
 export function FollowingLibrary({account,projects,onOpen}:{account:string;projects:Project[];onOpen:(p:Project)=>void}){
