@@ -1,0 +1,47 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {build} from 'esbuild';
+const {outputFiles:[bundle]}=await build({stdin:{contents:"export * from './lib/studio-application'; export * from './lib/submission-draft'; export {statusLabel,claimStatusLabel} from './components/studio-shared';",resolveDir:process.cwd()},bundle:true,platform:'node',format:'esm',write:false});
+const v7=await import('data:text/javascript;base64,'+Buffer.from(bundle.text).toString('base64'));
+const form={name:'Fixture Project',summary:'A real description of this isolated test fixture.',category:'Games',stage:'building',website:'rmtlaunch.fun',launchUrl:'',xProfile:'',contactEmail:'',ownershipEvidence:'A description of the project representation.',companyFax:''};
+test('wizard validates normalized inputs in the right step and does not require optional fields',()=>{
+ assert.equal(v7.applicationIssue(form,2),null);
+ assert.equal(v7.applicationIssue({...form,name:' a '},0).field,'name');
+ assert.equal(v7.applicationIssue({...form,summary:' '.repeat(30)},0).field,'summary');
+ assert.equal(v7.applicationIssue({...form,categoryIds:['gaming','gaming']},0).field,'categoryIds');
+ assert.equal(v7.applicationIssue({...form,website:'http://notvalid.org'},2).field,'website');
+ assert.equal(v7.applicationIssue({...form,launchUrl:'not valid'},1).field,'launchUrl');
+ assert.equal(v7.applicationIssue({...form,xProfile:'https://x.com/rmt/status/4'},1).field,'xProfile');
+ assert.equal(v7.applicationIssue({...form,website:'',xProfile:''},1).field,'website');
+ assert.equal(v7.applicationIssue({...form,website:'',xProfile:'x.com/project'},1),null);
+ assert.equal(v7.applicationIssue({...form,contactEmail:'bad'},1).field,'contactEmail');
+ assert.equal(v7.applicationIssue({...form,ownershipEvidence:'  '},2).step,1);
+});
+test('tab drafts recover the step and revision without persisting review notes or honeypot values',()=>{
+ const entries=new Map();
+ globalThis.window={sessionStorage:{setItem:(k,v)=>entries.set(k,v),getItem:k=>entries.get(k),removeItem:k=>entries.delete(k)}};
+ const draft=v7.saveSubmissionDraft('builder',{...form,companyFax:'bot'},{id:'old',revision:4,reviewNote:'not stored'},2);
+ assert.equal(draft,'tab');
+ const restored=v7.restoreSubmissionDraft('builder');
+ assert.equal(restored.step,2);
+ assert.equal(restored.form.companyFax,'');
+ assert.deepEqual(restored.edit,{id:'old',revision:4});
+ assert.equal(v7.restoreSubmissionDraft('different-builder'),null);
+ assert.equal(entries.size,0);
+ globalThis.window.sessionStorage.setItem=()=>{throw Error('storage unavailable');};
+ assert.equal(v7.saveSubmissionDraft('builder',form,null,1),'memory');
+ assert.equal(v7.restoreSubmissionDraft('builder').step,1);
+ v7.forgetSubmissionDraft();delete globalThis.window;
+});
+test('admin decisions remain scoped to the selected record and revision, and claim approval is not publication',()=>{
+ const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
+ const queue=read('components/ReviewQueue.tsx'),studio=read('components/StudioProjectDesk.tsx'),es=read('lib/spanish-ui.ts');
+ assert.match(queue,/filtered.find\(item => item.id === selectedId\)/);
+ assert.match(queue,/activeReviewKey!==reviewKey/);
+ assert.match(queue,/expectedRevision: selected.revision/);
+ assert.match(studio,/projectShareUrl\(project,language\)/);
+ assert.equal(v7.claimStatusLabel('approved'),'Ownership confirmed');
+ assert.equal(v7.statusLabel('unrecognized'),'Unknown status');
+ for(const key of ['Draft restored','Private details for reviewers','Checks before publication','Copy public project link'])assert.ok(es.includes(JSON.stringify(key)));
+});

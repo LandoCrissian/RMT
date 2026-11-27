@@ -1,6 +1,7 @@
 "use client";
 import WalletClaimProof, {type WalletContract} from "./WalletClaimProof";
 import ProjectLinkInput from "./ProjectLinkInput";
+import {usePublicLocale} from "./PublicLocaleContext";
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { ArrowLeft, ArrowRight, ArrowUpRight, Check, CheckCircle2, Clock3, Copy, Globe2, KeyRound, LoaderCircle, MessageCircle, RefreshCw, ShieldCheck } from "lucide-react";
@@ -132,6 +133,7 @@ export function ClaimProject({ project, session, onToast, onClose, onComplete }:
 }
 
 export function MyClaims({ session, onToast }: StudioProps) {
+  const {t,path,language}=usePublicLocale();
   const [claims, setClaims] = useState<ProjectClaim[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -145,8 +147,16 @@ export function MyClaims({ session, onToast }: StudioProps) {
     finally { setLoading(false); }
   }, [session.authenticated]);
   useEffect(() => { void load(); }, [load]);
-  if (!session.authenticated) return <div className="st-panel st-signin"><div className="st-symbol"><KeyRound size={25} /></div><h2>Your projects, in your hands.</h2><p>Sign in to claim an existing project and keep track of your ownership review.</p><a className="st-button st-primary" href={signInHref("/?studio=claims#studio")} target="_top">Sign in <ArrowRight size={16} /></a></div>;
-  return <section className="st-panel st-form"><div className="st-section-heading"><div><h2>Your ownership claims</h2><span className="st-count">{claims.length}</span></div><button type="button" className="st-text-button" disabled={loading} onClick={() => void load()}>{loading ? "Refreshing…" : "Refresh"}</button></div>{error ? <p className="st-error" role="alert">{error}</p> : loading && !claims.length ? <p className="st-muted">Loading your claims…</p> : !claims.length ? <div className="st-review-empty"><div className="st-symbol"><KeyRound size={25} /></div><h2>Already on RMT?</h2><p>Find your project in Discover, open its page, and choose “Claim project.” You can submit official-channel evidence or use a wallet for supported contracts.</p><a className="st-button st-secondary" href="#discover">Find my project <ArrowRight size={16} /></a></div> : <div className="st-claim-list">{claims.map(item => { const status = claimExpired(item) ? "expired" : item.status; return <article className="st-claim-row" key={item.id}><div><span className="st-kicker">{item.proofMethod==="wallet"?"Wallet verification":methodNames[item.method]}</span><h3>{item.projectName}</h3><p>Started {formattedDate(item.createdAt)}</p>{item.reviewNote && <p className="st-feedback">{item.reviewNote}</p>}</div><div className="st-claim-row-actions"><span className={`st-status st-status-${status}`}>{claimStatusLabel(status)}</span><a className="st-text-button" href={`#claim/${encodeURIComponent(item.projectId)}`}>{status === "draft" ? "Continue proof" : "View claim"} <ArrowRight size={14} /></a></div></article>; })}</div>}</section>;
+  if (!session.authenticated) return <div className="st-panel st-signin"><div className="st-symbol"><KeyRound size={25} aria-hidden="true"/></div><h2>{t("Your projects, in your hands.")}</h2><p>{t("Sign in to claim an existing project and keep track of your ownership review.")}</p><a className="st-button st-primary" href={signInHref(path("/?studio=claims#studio"))} target="_top">{t("Sign in")} <ArrowRight size={16} /></a></div>;
+  return <section className="st-panel st-form" aria-labelledby="my-claims-title">
+    <div className="st-section-heading"><h2 id="my-claims-title">{t("Your ownership claims")}</h2><button type="button" className="st-text-button" disabled={loading} onClick={() => void load()}>{t(loading?"Refreshing…":"Refresh")}</button></div>
+    {error ? <p className="st-error" role="alert">{t(error)}</p> : loading && !claims.length ? <p className="st-muted" role="status">{t("Loading your claims…")}</p> : !claims.length ?
+    <div className="st-review-empty"><div className="st-symbol"><KeyRound size={25} aria-hidden="true"/></div><h3>{t("Already on RMT?")}</h3><p>{t("Find your project in Discover, open its page, and choose “Claim project.” You can submit official-channel evidence or use a wallet for supported contracts.")}</p><a className="st-button st-secondary" href={path("/#discover")}>{t("Find my project")} <ArrowRight size={16} /></a></div> :
+    <div className="st-claim-list">{claims.map(item => { const status = claimExpired(item) ? "expired" : item.status; return <article className="st-claim-row" key={item.id}>
+      <div><span className="st-kicker">{t(item.proofMethod==="wallet"?"Wallet verification":methodNames[item.method])}</span><h3>{item.projectName}</h3><p>{t("Started")} {formattedDate(item.createdAt,language)}</p>{item.reviewNote && <p className="st-feedback">{item.reviewNote}</p>}</div>
+      <div className="st-claim-row-actions"><span className={`st-status st-status-${status}`}>{t(claimStatusLabel(status))}</span><a className="st-text-button" href={path('/#claim/'+encodeURIComponent(item.projectId))}>{t(status === "draft" ? "Continue proof" : "View claim")} <ArrowRight size={14} /></a></div>
+    </article>; })}</div>}
+    </section>;
 }
 
 export default ClaimProject;

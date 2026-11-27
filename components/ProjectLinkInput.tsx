@@ -31,7 +31,7 @@ export default function ProjectLinkInput({ label, value, profile, missingHome, .
   return <>
     <input {...props} ref={input} type="text" inputMode="url" autoCapitalize="none" spellCheck={false}
       value={value} onBlur={() => setTouched(true)} onInvalid={() => setTouched(true)}
-      aria-invalid={showError || undefined} aria-describedby={showError ? errorId : undefined} />
-    {showError && <span id={errorId} className="st-error" role="alert">{localizedError}</span>}
+      aria-invalid={props['aria-invalid']||showError||undefined} aria-describedby={[props['aria-describedby'],showError&&!props['aria-describedby']?errorId:null].filter(Boolean).join(' ')||undefined} />
+    {showError && !props['aria-describedby'] && <span id={errorId} className="st-error" role="alert">{localizedError}</span>}
   </>;
 }

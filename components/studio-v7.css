@@ -1,0 +1,24 @@
+.st-workspace-intro{font-size:.86rem;color:#bac5c4;margin:.35rem 0 .55rem;line-height:1.5}
+.st-compact-studio .st-draft-state{font-size:.76rem;color:#cce5a7;text-align:start}
+.st-listing-preview,.st-review-followup{display:flex;gap:.72rem;align-items:center;border:1px solid #405240;border-radius:10px;background:#1a2622;padding:.65rem .75rem;min-width:0}
+.st-listing-preview{margin-bottom:.65rem}
+.st-listing-preview>div{display:grid;gap:.18rem;min-width:0;overflow-wrap:anywhere}
+.st-listing-preview small,.st-listing-preview div>span{color:#bac9bf;font-size:.78rem}
+.st-listing-placeholder{display:grid;place-items:center;width:46px;height:46px;border:1px dashed #587061;border-radius:8px;color:#a3baaa;flex:none}
+.st-private-preview{margin-top:.7rem;border-top:1px solid #303642}
+.st-private-preview summary{min-height:44px;padding:.65rem 0;cursor:pointer;color:#d9e6dd;font-size:.85rem}
+.st-review-followup{width:100%;min-height:44px;color:#d8efad;text-align:start;gap:.5rem;font-size:.84rem}
+.st-review-followup>span{flex:1;min-width:0;overflow-wrap:anywhere}
+.st-review-followup>svg{flex:none}
+.bsd .bsd-sharing{display:flex;flex-wrap:wrap;align-items:center;gap:.35rem .65rem}
+.bsd .bsd-sharing button{min-height:44px}
+.bsd .bsd-sharing input{min-width:0;flex:1;max-width:28rem;background:#151c21;color:#edf0ea;border:1px solid #526264;border-radius:7px;min-height:44px;padding:.45rem;font-size:16px}
+.bsd .bsd-pending{margin:0}
+.st-review-detail-title{min-width:0}
+.st-review-detail-title h2,.st-review-links dd,.st-evidence p{overflow-wrap:anywhere}
+.st-review-list-item[aria-pressed=true]{border-color:#8caa58}
+.st-review-checklist{display:grid;gap:.28rem;border:1px solid #52644b;border-radius:9px;padding:.35rem .65rem .55rem;min-width:0;margin:.65rem 0}
+.st-review-checklist legend{padding:0 .25rem;color:#d8efad;font-weight:650;font-size:.82rem}
+.st-review-checklist .st-check{min-height:44px}
+.st-page .st-review-filters button,.st-page .st-workspace-tabs button{min-height:44px}
+@media(max-width:550px){.st-review .st-workspace-tabs{gap:.35rem}.st-review-detail-title{flex-wrap:wrap}}

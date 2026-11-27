@@ -70,7 +70,7 @@ export type ClaimOption = {
 };
 
 export function statusLabel(status: string) {
-  return ({ pending: "In review", needs_changes: "Changes requested", changes_requested: "Changes requested", approved: "Published", rejected: "Not approved", suspended: "Suspended", draft: "Proof needed", revoked: "Access removed", expired: "Expired" } as Record<string, string>)[status] ?? "In review";
+  return ({ pending: "In review", needs_changes: "Changes requested", changes_requested: "Changes requested", approved: "Published", rejected: "Not approved", suspended: "Suspended", draft: "Proof needed", revoked: "Access removed", expired: "Expired" } as Record<string, string>)[status] ?? "Unknown status";
 }
 
 export function claimStatusLabel(status: string) {
@@ -81,9 +81,9 @@ export function stageLabel(stage?: string) {
   return ({ starting: "Starting out", building: "In development", beta: "Beta", live: "Live" } as Record<string, string>)[stage ?? "building"] ?? "In development";
 }
 
-export function formattedDate(value: string | number) {
+export function formattedDate(value: string | number, language?:string) {
   const date = new Date(typeof value === "number" && value < 1e12 ? value * 1000 : value);
-  return Number.isNaN(date.getTime()) ? "Recently" : date.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+  return Number.isNaN(date.getTime()) ? "Recently" : date.toLocaleDateString(language, { month: "short", day: "numeric", year: "numeric" });
 }
 
 export function safeHttpsLink(value: string | null | undefined) {
