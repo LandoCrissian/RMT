@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {readFileSync} from 'node:fs';
+import {createHash} from 'node:crypto';
 import {buildSync} from 'esbuild';
 const {outputFiles:[{text}]}=buildSync({stdin:{contents:`
  export * from './lib/app-center';
@@ -51,10 +52,18 @@ test('regional paths, canonical pairing and safe mobile back include App Center'
  assert.equal(mobileBackRoute('https://multisea.io/','https://rmtlaunch.fun'),false);
 });
 
-test('App Center uses native RMT controls without unlicensed or substitute app artwork',()=>{
+test('App Center uses native RMT controls and the original, local MultiSea assets',()=>{
  const source=readFileSync('components/AppCenter.tsx','utf8');
  const css=readFileSync('components/app-center.css','utf8');
  assert.deepEqual([...source.matchAll(/<img\b[^>]*src="([^"]+)"/g)].map(m=>m[1]),['/icons/rmt-mark-v5.png']);
+ const brand=findApp('multisea').brand;
+ assert.deepEqual([brand.width,brand.height],[1500,502]);
+ assert.ok(brand.alt.en&&brand.alt.es);
+ for(const [path,digest] of [[brand.banner,'a3c98b42327e85f051cd76d9e893db03b9fdd947beac76a7326d3ac03003f1bd'],[brand.icon,'fac6226fa1b9cda464f0b93155e46d2e46b6e1e4855f19dadd1191eea73b1dca']]){
+  assert.match(path,/^\/app-center\/multisea\/[a-z0-9-]+\.webp$/);
+  assert.equal(createHash('sha256').update(readFileSync('public'+path)).digest('hex'),digest);
+ }
+ assert.match(source,/alt=\{brand.alt\[lang\]\}/);
  assert.doesNotMatch(source,/<picture|<iframe|function Waves/);
  assert.match(source,/button button-lime ac-cta/);
  assert.match(source,/a\.slug!==featured\.slug/);

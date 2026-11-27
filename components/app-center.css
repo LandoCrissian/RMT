@@ -50,3 +50,11 @@
 .ac-stop p{margin-top:2px;font-size:12px;overflow-wrap:anywhere}.ac-stop svg{margin-top:2px;color:var(--lime)}
 .ac-stop-number{font-size:10px;font-variant-numeric:tabular-nums;letter-spacing:.055em;color:var(--lime);margin-top:4px}
 @media(max-width:580px){.ac-guide{grid-template-columns:minmax(0,1fr);gap:12px}.ac-guide-copy .ac-credit{margin-top:8px}}
+
+/* Provider artwork is delivered locally, byte-for-byte and at its original ratio. */
+.ac-cover{grid-column:1/-1;margin:0;background:var(--panel);min-width:0}
+.ac-cover img{display:block;width:100%;height:auto;object-fit:contain;background:#05080c;border-radius:11px 11px 0 0}
+.ac-cover figcaption{padding:4px 12px;border-bottom:1px solid var(--line);text-align:end;color:var(--muted);font-size:11px}
+.ac-name{display:flex;align-items:center;gap:9px}
+.ac-brand-icon{flex:none;width:clamp(24px,3.3vw,32px);height:auto;aspect-ratio:1}
+.ac-card .ac-brand-icon{width:20px}

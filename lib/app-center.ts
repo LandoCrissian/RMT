@@ -8,16 +8,22 @@ export const appCategories = {
 export type AppCategory=keyof typeof appCategories;
 type Localized=Record<PublicLanguage,string>;
 export type AppStop=Readonly<{id:'collections'|'launchpad'; title:Localized; teaser:Localized; description:Localized}>;
+type AppBrand=Readonly<{
+ icon:`/app-center/${string}.webp`; banner:`/app-center/${string}.webp`; width:number; height:number; alt:Localized;
+}>;
 type EditorialApp=Readonly<{
  slug:string; name:string; category:AppCategory; status:'listed'|'disabled'; mode:'external';
  origin:string; launchUrl:string; referral?:{code:string;url:string};
- subtitle:Localized; about:Localized; stops:readonly AppStop[];
+ subtitle:Localized; about:Localized; stops:readonly AppStop[]; brand?:AppBrand;
  /** A binding is reviewed separately. Null never creates a synthetic project. */
  binding:{projectId:string; state:'approved'|'pending'|'revoked'}|null;
 }>;
 const catalog:readonly EditorialApp[]=[{
  slug:'multisea',name:'MultiSea',category:'marketplaces',status:'listed',mode:'external',
  origin:'https://multisea.io',launchUrl:'https://multisea.io/',referral:{code:'bude',url:'https://multisea.io/?ref=bude'},
+ // First-party provider artwork. Provenance is recorded in docs/app-center-v1.md.
+ brand:{icon:'/app-center/multisea/icon-f544b893.webp',banner:'/app-center/multisea/banner-124c1128.webp',width:1500,height:502,
+  alt:{en:'MultiSea’s silver wordmark above a dark ocean horizon',es:'Marca plateada de MultiSea sobre el horizonte de un océano oscuro'}},
  subtitle:{en:'Browse NFT collections across chains, then narrow the view to Robinhood.',es:'Explora colecciones NFT de distintas redes y filtra por Robinhood.'},
  about:{en:'Collections is where you look for an existing project. Launchpad is where you check the schedule for new mints. MultiSea keeps those views separate, so you can look around before deciding whether to connect a wallet.',es:'En Colecciones puedes buscar proyectos existentes. En Launchpad puedes consultar el calendario de nuevas acuñaciones. MultiSea separa esas vistas para que puedas explorar antes de decidir si conectas una cartera.'},
  stops:[
