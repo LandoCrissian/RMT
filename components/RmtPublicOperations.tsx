@@ -2,6 +2,8 @@ import {Activity,ArrowUpRight,Bitcoin,Landmark,Radio,ChartNoAxesCombined} from '
 import './rmt-public-operations.css';
 import {UtilityTitle,UtilityStatus} from './utility-ui';
 import {RmtOperationsNav} from './RmtOperationsNav';
+import {SignalLattice} from './SignalLattice';
+import './signal-room.css';
 
 export function RmtOperationsLink({es=false}:{es?:boolean}){
  return <a className="rmt-ops-entry" href={es?'/es/operations':'/operations'}>
@@ -22,6 +24,10 @@ export function RmtPublicOperations({es=false}:{es?:boolean}){
  return <main id="operations-content" tabIndex={-1} className="rmt-ops-shell ops-workspace" lang={es?'es':'en'}>
   <RmtOperationsNav es={es}/>
   <UtilityTitle title={t('Operations','Operaciones')} description={t('Explore RMT’s public tools. See what was observed, what was verified, and what is only a simulation. No account or wallet needed for the public dashboards.','Explora las herramientas públicas de RMT. Distingue lo observado, lo verificado y lo simulado. No necesitas una cuenta ni cartera para los paneles públicos.')}/>
+  <a className="sig-entry" href={es?'/es/operations/signal-room':'/operations/signal-room'}>
+   <span className="sig-entry-copy"><span>{t('LAMMB LABS · ILLUSTRATIVE SIMULATION','LAMMB LABS · SIMULACIÓN ILUSTRATIVA')}</span><strong>{t('Signal Room','Sala de señales')}</strong><small>{t('Replay an intelligence decision and inspect the evidence behind it.','Revisa una decisión de inteligencia y la evidencia que la sustenta.')}</small></span>
+   <span className="sig-entry-art"><SignalLattice step={6} outcome="reject" preview/></span><ArrowUpRight size={18} aria-hidden="true"/>
+  </a>
   <div className="ops-directory">{cards.map(({title,kind,description,href,Icon})=><a className="ops-tool" key={href} href={es?'/es'+href:href}>
    <span className="rmt-ops-icon"><Icon size={19} aria-hidden="true"/></span><span className="ops-tool-text"><strong>{title}</strong><span>{description}</span><UtilityStatus>{kind}</UtilityStatus></span>
    <ArrowUpRight className="ops-tool-arrow" size={17} aria-hidden="true"/>

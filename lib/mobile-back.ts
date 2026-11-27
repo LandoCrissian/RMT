@@ -1,5 +1,5 @@
 export const swipeBackEdge = {start:24,end:48} as const;
-const publicRoute=/^\/(?:es\/)?(?:projects\/[a-z0-9_-]+|u\/[a-z0-9_-]+|events\/[a-z0-9_-]+|mint-radar|operations(?:\/nft-trading)?|calendar|treasury|bitcoin-mining|guide|guia|lammb-vault(?:\/(?:mint-desk|money-lab))?)\/?$/i;
+const publicRoute=/^\/(?:es\/)?(?:projects\/[a-z0-9_-]+|u\/[a-z0-9_-]+|events\/[a-z0-9_-]+|mint-radar|operations(?:\/(?:nft-trading|signal-room))?|calendar|treasury|bitcoin-mining|guide|guia|lammb-vault(?:\/(?:mint-desk|money-lab))?)\/?$/i;
 const protectedHash=/^#(?:account|studio|claim|profile|control|review)(?:$|[/?])/i;
 const protectedQuery=['studio','claim','continue','code','state','redirect','workspace','apiKey','oobCode','mode'];
 

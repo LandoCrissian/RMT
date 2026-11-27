@@ -7,6 +7,7 @@ export const localizedPublicPaths = {
   guide: {en:'/guide', es:'/es/guia'},
   calendar: {en:'/calendar', es:'/es/calendar'},
   operations: {en:'/operations', es:'/es/operations'},
+  signalRoom: {en:'/operations/signal-room', es:'/es/operations/signal-room'},
   mintRadar: {en:'/mint-radar', es:'/es/mint-radar'},
   nftPaper: {en:'/operations/nft-trading', es:'/es/operations/nft-trading'},
   mining: {en:'/bitcoin-mining', es:'/es/bitcoin-mining'},
@@ -49,6 +50,7 @@ export function localizedPath(url: string, language: PublicLanguage): string {
   if (path === '/guide' || path === '/es/guia') return localizedPublicPaths.guide[language] + tail;
   if (path === '/calendar' || path === '/es/calendar') return localizedPublicPaths.calendar[language] + tail;
   if (path === '/operations' || path === '/es/operations') return localizedPublicPaths.operations[language] + tail;
+  if (path === '/operations/signal-room' || path === '/es/operations/signal-room') return localizedPublicPaths.signalRoom[language] + tail;
   if (path === '/mint-radar' || path === '/es/mint-radar') return localizedPublicPaths.mintRadar[language] + tail;
   if (path === '/operations/nft-trading' || path === '/es/operations/nft-trading') return localizedPublicPaths.nftPaper[language] + tail;
   if (path === '/bitcoin-mining' || path === '/es/bitcoin-mining') return localizedPublicPaths.mining[language] + tail;

@@ -6,11 +6,12 @@ const tools=[
  {id:'mining',en:'Mining',es:'Minería',path:'/bitcoin-mining',translated:true},
  {id:'treasury',en:'Treasury',es:'Tesorería',path:'/treasury',translated:true},
 ] as const;
-type Utility=typeof tools[number]['id'];
+const signal={id:'signal',en:'Signal Room',es:'Sala de señales',path:'/operations/signal-room',translated:true} as const;
+type Utility=typeof tools[number]['id']|typeof signal.id;
 
 export function RmtOperationsNav({active,es=false,owner=false,contentId="operations-content"}:{active?:Utility;es?:boolean;owner?:boolean;contentId?:string}){
  const prefix=es?'/es':'';
- const current=tools.find(tool=>tool.id===active);
+ const current=active==='signal'?signal:tools.find(tool=>tool.id===active);
  const alternate=(!active||current?.translated)?(es?'':'/es')+(current?.path??'/operations'):null;
  return <header className="ops-top">
   <a className="skip-link" href={"#"+contentId}>{es?'Saltar al contenido':'Skip to content'}</a>
