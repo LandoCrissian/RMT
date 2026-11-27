@@ -66,6 +66,7 @@ import './product-experience.css';
 import './premium-storefront.css';
 import './premium-profile.css';
 import './engagement.css';
+import BuilderInvitation from './BuilderInvitation';
 import {guestHintKey,shouldShowGuestHint} from '@/lib/guest-engagement';
 import {useHomeScreen} from './use-home-screen';
 import DiscoveryWidgets, {useDiscoveryWidgetOrder} from './DiscoveryWidgets';
@@ -471,6 +472,10 @@ function HubContent({ initialNow,publishedEvents,marketEnabled,initialProjectId,
     window.history.replaceState(window.history.state, '', projectUrl(selected) + (tab === 'updates' ? '#updates' : ''));
   }
 
+  function findBuilderProject() {
+    window.scrollTo({top:0,behavior:'instant'});
+    searchRef.current?.focus({preventScroll:true});
+  }
   function openStudioApplication() {
     go('studio');
     window.history.replaceState(null, '', path('/?studio=add#studio'));
@@ -493,6 +498,7 @@ function HubContent({ initialNow,publishedEvents,marketEnabled,initialProjectId,
     setSelected(null); setClaimProject(project); setSection('claim'); setMobileMenu(false);
     window.history.pushState(null, '', path('/#claim/' + encodeURIComponent(project.id)));
     window.scrollTo({top: 0, behavior: 'instant'});
+    requestAnimationFrame(()=>document.getElementById('main-content')?.focus({preventScroll:true}));
   }
 
   async function copyLink(value: string, message: string) {
@@ -855,8 +861,8 @@ function HubContent({ initialNow,publishedEvents,marketEnabled,initialProjectId,
         </aside>}
         {site.settings.notice.enabled&&<aside className='site-announcement' aria-label='RMT announcement'><Megaphone size={20}/><p>{site.settings.notice.text}</p>{site.settings.notice.linkUrl&&<a href={site.settings.notice.linkUrl} target='_top' rel='noopener noreferrer'>{site.settings.notice.linkLabel}<ArrowUpRight size={15}/></a>}</aside>}
         {session.suspended&&<div className='site-intake-notice' role='alert'><strong>Your account access is paused.</strong> You can browse the public directory. Contact RMT if you believe this is a mistake.</div>}
-        {section==='studio'&&!site.settings.submissionsOpen&&<p className='site-intake-notice'>New project applications are temporarily paused. Your existing projects and saved work are still available.</p>}
-        {section==='claim'&&!site.settings.claimsOpen&&<p className='site-intake-notice'>New ownership claims are temporarily paused. Your existing claim remains saved.</p>}
+        {section==='studio'&&!site.settings.submissionsOpen&&<p className='site-intake-notice'>{t('New project applications are temporarily paused. Your existing projects and saved work are still available.')}</p>}
+        {section==='claim'&&!site.settings.claimsOpen&&<p className='site-intake-notice'>{t('New ownership claims are temporarily paused. Your existing claim remains saved.')}</p>}
         {standaloneShowcase ? <article className="standalone-showcase" aria-labelledby="project-title">{showcase}</article> : publicPaused?<section className='site-pause'><Wrench size={34}/><h1>A little work behind the scenes.</h1><p>{site.settings.maintenance.message}</p><div className='site-pause-actions'><button className='button button-lime' onClick={()=>{void site.refresh();void refreshCatalog(true);}}>{t("Check again")} <RefreshCw size={16}/></button><button className='button button-outline' onClick={()=>go('account')}>{t("My account")} <UserRound size={16}/></button></div></section>:isDirectory ? <>
           {section!=='library'&&!hasSearch && (
             <div className={'page-heading'+(discoveryLanding?' discovery-intro':'')}>
@@ -941,7 +947,8 @@ function HubContent({ initialNow,publishedEvents,marketEnabled,initialProjectId,
             </div>
             {PUBLIC_SPONSORSHIPS_ENABLED && <SponsoredPlacements/>}
           </>}
-          {section === 'discover' && site.settings.submissionsOpen && <section className="community-banner"><div className="community-banner-icon"><LayoutGrid size={26} /></div><div><h3>{t("Your community built it. Let people find it.")}</h3><p>{t("Submit a new project for review. If it’s already listed, start an ownership claim from its project page.")}</p></div><button className="button button-outline" onClick={openStudioApplication}>{t("Join the directory")} <ArrowUpRight size={16} /></button></section>}
+          {discoveryLanding&&<BuilderInvitation submissionsOpen={site.settings.submissionsOpen} claimsOpen={site.settings.claimsOpen}
+            onSubmit={openStudioApplication} onFind={findBuilderProject}/>}
           <footer className="content-footer"><span>{t("RMT is an independent directory. Listings don’t imply a partnership.")}</span><button onClick={() => go('studio')}>{t("Built something? Let’s see it.")} <ArrowUpRight size={12} /></button></footer>
         </> : section === 'activity' ? <ActivityFeed deviceIds={followAccount?[]:saved} requestedView={activityView} onView={setActivityView} key={followAccount ?? 'visitor'} account={followAccount} signIn={signInHref(path('/#activity'))} onProject={openActivityProject} onBuilder={()=>openProjectManagement()} onProfile={() => go('profile')} />
         : section === 'member' && memberHandle ? <PublicProfilePage key={memberHandle} handle={memberHandle} initialProfile={profileSeed} onHome={() => go('discover')} onCopy={copyLink} />

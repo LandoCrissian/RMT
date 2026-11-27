@@ -182,7 +182,7 @@ export default function Studio({ session, onToast, catalogCategories }: StudioPr
             <section className="st-panel st-signin">
               <div className="st-symbol"><Plus size={25} /></div>
               <h2>{t("Give your project a home.")}</h2>
-              <p>{t("Sign in to submit your project and follow its review. No wallet is required to browse or apply.")}</p>
+              <p>{t("Sign in to submit a free listing and track its review. No wallet is required to apply.")}</p>
               <a className="st-button st-primary" href={signInHref(path('/?studio=add#studio'))} target="_top">{t("Sign in to apply")} <ArrowRight size={17} /></a>
             </section>
           ) : received ? (

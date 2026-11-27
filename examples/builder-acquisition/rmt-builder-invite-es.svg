@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" xml:lang="es" viewBox="0 0 1200 630" width="1200" height="630" role="img" aria-labelledby="title">
+<title id="title">Invitación para creadores de RMT. Tú lo creas. Te ayudamos a darlo a conocer.</title>
+<rect width="1200" height="630" fill="#131713"/>
+<path d="M820 0h380v630H690l265-249-118-143 152-129Z" fill="#20281c"/>
+<path d="M1200 106 1002 284l91 106-249 240h-72l251-240-93-107L1200 38Z" fill="#39482c"/>
+<path d="m1110 250 53-47v153h-43l-49-55Z" fill="#cdfc57"/>
+<path d="m1062 397-118 110 27 29 116-113Z" fill="#cdfc57"/>
+<rect x="55" y="55" width="1090" height="520" rx="26" stroke="#56634b" stroke-width="2" fill="none"/>
+<g font-family="DejaVu Sans, sans-serif">
+<text x="90" y="125" fill="#cdfc57" font-size="40" font-weight="700">RMT.</text>
+<text x="92" y="168" fill="#bcc6b7" font-size="19" letter-spacing="2.1" font-weight="700">PARA CREADORES DE ROBINHOOD CHAIN</text>
+<g fill="#f3f6ee" font-size="76" font-weight="700" letter-spacing="-3"><text x="86" y="267">Tú lo creas.</text><text x="86" y="351">Te ayudamos a</text><text x="86" y="435" fill="#cdfc57">darlo a conocer.</text></g>
+<text x="92" y="493" fill="#f3f6ee" font-size="23">Fichas y solicitudes de titularidad gratis.</text>
+<text x="92" y="530" fill="#bcc6b7" font-size="19">RMT revisa las solicitudes y las pruebas.</text>
+<rect x="898" y="498" width="216" height="50" rx="10" fill="#171d15" stroke="#56634b"/>
+<text x="1095" y="530" text-anchor="end" fill="#e2f7ba" font-size="22" font-weight="700">rmtlaunch.fun</text>
+</g>
+</svg>

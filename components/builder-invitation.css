@@ -1,0 +1,11 @@
+.builder-invitation{margin:24px 0 16px;padding:clamp(.85rem,2.5vw,1.25rem);border:1px solid #485140;border-radius:.85rem;background:#191e19;color:#f2f5ee}
+.builder-invitation-intro>span{display:block;color:#cdfc57;font-size:.72rem;letter-spacing:.08em;font-weight:750}
+.builder-invitation h2{font-size:clamp(1.25rem,3vw,1.7rem);line-height:1.2;margin:.25rem 0 .35rem;overflow-wrap:anywhere}
+.builder-invitation p{margin:0;color:#bdc8b9;line-height:1.5}
+.builder-invitation-paths{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.7rem;margin-top:.8rem}
+.builder-invitation-path{display:flex;flex-direction:column;align-items:flex-start;gap:.35rem;min-width:0;padding:.65rem .75rem;border:1px solid #485140;border-radius:.65rem;background:#141813}
+.builder-invitation-path h3{display:flex;align-items:center;gap:.4rem;margin:0;font-size:.94rem}
+.builder-invitation-path h3 svg{flex:none;color:#cdfc57}
+.builder-invitation-path .button{min-height:44px;max-width:100%;margin-top:auto;text-align:start;white-space:normal}
+.builder-invitation-path .button svg{flex:none}
+@media(max-width:640px){.builder-invitation-paths{grid-template-columns:minmax(0,1fr)}}
