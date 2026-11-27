@@ -650,9 +650,14 @@ function HubContent({ initialNow,publishedEvents,marketEnabled,initialProjectId,
   const selectedCommunity = uniqueLinks.filter(link => !selectedExperiences.includes(link)
     && !selected?.collections?.some(collection => collection.url === link.url)
     && !(link.url === selected?.launchUrl && uniqueLinks.length === 1 && !link.image));
-  const personalCategories=new Set(savedProjects.flatMap(p=>p.classification?[p.classification.primary,...p.classification.secondary]:[]));
+  const personalCategories=new Set(savedProjects.flatMap(p=>storefrontReady(p)&&p.classification?[p.classification.primary,...p.classification.secondary]:[]));
   const categoryOverlap=(p:Project)=>p.classification?[p.classification.primary,...p.classification.secondary].filter(c=>personalCategories.has(c)).length:0;
   const personalProjects=personalCategories.size?storefront.filter(p=>!saved.includes(p.id)&&categoryOverlap(p)>0).sort((a,b)=>categoryOverlap(b)-categoryOverlap(a)||a.name.localeCompare(b.name)).slice(0,3):[];
+  const recommendations=personalProjects.flatMap(project=>{
+    const category=project.classification;
+    const match=category&&[category.primary,...category.secondary].find(id=>personalCategories.has(id));
+    return category&&match?[{project,category:category.labels[match]??match}]:[];
+  });
   const selectedCategories=new Set(selected?.classification?[selected.classification.primary,...selected.classification.secondary]:[]);
   const overlap=(p:Project)=>p.classification&&selected?.classification
     ?[p.classification.primary,...p.classification.secondary].filter(id=>selectedCategories.has(id)):[];
@@ -829,7 +834,7 @@ function HubContent({ initialNow,publishedEvents,marketEnabled,initialProjectId,
               :<UpcomingProjectEvents key={item} projects={storefront} widget initialNow={initialNow} published={publishedEvents}/>)}
           </div>}
           {section === 'library' && <>
-            {library.status==='ready'&&<section className="library-dashboard-shell"><LibraryDashboard visit={libraryVisit()} key={followAccount??'device'} projects={savedProjects} account={followAccount} ready query={query} recentProjects={recent.projects} onClearRecent={recent.clear}
+            {library.status==='ready'&&<section className="library-dashboard-shell"><LibraryDashboard visit={libraryVisit()} key={followAccount??'device'} projects={savedProjects} account={followAccount} ready query={query} recentProjects={recent.projects} recommendations={recommendations} onClearRecent={recent.clear}
               onOpen={(p,updates)=>navigateShowcase(p,updates)} onBrowse={()=>query?searchAllProjects():go('discover')}
               onPulse={()=>{setActivityView('saved');go('activity');}} onRemove={p=>void toggleSave(p)} canRemove={library.canSave}
               onLaunch={p=>{if(!session.isAdmin&&!maintenance)recordSiteMetric('outbound',p.id,new URL(p.launchUrl).hostname);}}
@@ -868,13 +873,12 @@ function HubContent({ initialNow,publishedEvents,marketEnabled,initialProjectId,
               explore: <DiscoveryEntry key={followAccount??'visitor'} account={followAccount} onActivity={()=>go('activity')}/>,
             }}/>
             <div className="storefront-discovery-signals">
-              {!!personalProjects.length&&<section className="discovery-pulse pulse-momentum storefront-recs" aria-label={t('Based on your saves')}>
+              {!!recommendations.length&&<section className="discovery-pulse pulse-momentum storefront-recs" aria-label={t('Based on your saves')}>
                 <div className="pulse-heading"><h2>{t('Based on your saves')}</h2></div>
-                <ul>{personalProjects.map(p=>{
-                  const match=p.classification&&[p.classification.primary,...p.classification.secondary].find(id=>personalCategories.has(id));
+                <ul>{recommendations.map(({project:p,category})=>{
                   return <li key={p.id}><a href={projectUrl(p)} onClick={event=>followPublicLink(event,()=>openProject(p))}>
                     <div className="fresh-art" aria-hidden="true"><Cover project={p} thumbnail/></div>
-                    <div className="storefront-rec-label"><strong>{p.name}</strong><small>{t(match?p.classification?.labels[match]??match:projectCategoryLabels(p)[0])}</small></div>
+                    <div className="storefront-rec-label"><strong>{p.name}</strong><small>{t(category)}</small></div>
                     <ArrowUpRight size={14} aria-hidden="true"/>
                   </a></li>;
                 })}</ul>

@@ -30,3 +30,13 @@ export type LibraryDashboardData={
  events:{id:string;title:string;projectName:string;startsAt:number;es?:{title:string}}[];
  floors:Record<string,FloorPoint>; usdRate:FloorUsdRate|null; lastUsdRate:FloorUsdRate|null; market:PulseMarket|null;
 };
+
+/** Select from the existing reviewed feed. Nothing here creates or infers a signal. */
+export function libraryBriefing(data:Pick<LibraryDashboardData,'changes'|'events'>|null,now:number){
+ const valid=(at:number)=>Number.isSafeInteger(at)&&at>0&&at<=8_640_000_000_000_000;
+ const changes=data?.changes.filter(change=>valid(change.at)&&change.at<=now)??[];
+ const events=data?.events.filter(event=>valid(event.startsAt)&&event.startsAt>=now)??[];
+ const latestChange=changes.reduce<LibraryDashboardData['changes'][number]|null>((latest,item)=>!latest||item.at>latest.at?item:latest,null);
+ const nextEvent=events.reduce<LibraryDashboardData['events'][number]|null>((next,item)=>!next||item.startsAt<next.startsAt?item:next,null);
+ return {changes,events,latestChange,nextEvent};
+}

@@ -26,6 +26,6 @@ test('the storefront projection drives history and recommendations and descripti
  assert.match(h,/useRecentProjects\(recentScope,openProjectId,section==='library',storefront\)/);
  assert.match(h,/personalCategories.size\?storefront.filter/);
  assert.ok(h.indexOf('className="showcase-about"')<h.indexOf('<ProjectIntelligence'));
- assert.match(l,/!query.trim\(\)&&highlights.length>0/);
+ assert.match(l,/!query.trim\(\)&&<section className="ld-panel ld-briefing"/);
  assert.match(l,/activityAnchor.current\?\.focus\(\)/);
 });

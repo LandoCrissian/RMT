@@ -27,7 +27,7 @@
 .ld-collections details{padding-bottom:.35rem}.ld-collections form .button,.ld-collections form .text-link{min-height:44px}
 .ld-card{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.15rem .45rem;align-content:start}
 .ld-project-title{display:flex;align-items:center;gap:.58rem;min-width:0;min-height:44px}
-.ld-project-title img,.ld-monogram{width:40px;height:40px;flex:none;border-radius:8px;object-fit:cover;background:#252f2a}
+.ld-art,.ld-monogram{width:40px;height:40px;flex:none;border-radius:8px;object-fit:cover;background:#252f2a}
 .ld-monogram{display:grid;place-items:center;color:#e1f3be;font-size:.76rem;font-weight:700}
 .ld-project-title strong,.ld-project-title small{display:block;line-height:1.35}.ld-project-title strong{font-weight:680;line-height:1.25}
 .ld-pinned-mark{display:inline;color:#d3f898;margin-inline-start:.3em;vertical-align:middle}
@@ -46,16 +46,23 @@
 .ld .following-library ul{gap:.25rem .6rem}.ld .following-library button{min-height:44px;overflow-wrap:anywhere}
 @media(max-width:620px){.ld-insights,.ld-projects{grid-template-columns:minmax(0,1fr)}.ld-controls{grid-template-columns:minmax(0,1fr)}}
 
-/* A short return path to existing activity, without replacing Saved as the default. */
-.ld-update-jump{display:grid;grid-template-columns:17px minmax(0,1fr) 16px;align-items:center;gap:8px;min-height:var(--rmt-touch-target,44px);width:100%;padding:7px 11px;text-align:left;border:1px solid #405540;border-radius:9px;color:#e6f2df;background:#1b2924}
-.ld-update-jump:hover{border-color:#738d56;background:#233429}
-.ld-update-jump svg,.ld-recent li a>svg{color:#c8e9a7}
-.ld-update-jump span{display:grid;min-width:0;gap:2px;overflow-wrap:anywhere}
-.ld-update-jump strong{font-size:.84rem}
-.ld-update-jump small{line-height:1.35}
-.ld-recent header,.ld-recent li a{display:flex;align-items:center;justify-content:space-between;gap:4px 12px}
-.ld-recent header{flex-wrap:wrap;padding-bottom:4px}
-.ld-recent header .text-link{flex:none;text-align:start}
-.ld-recent li a span{min-width:0;display:grid}
-.ld-recent ul{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 1rem}
-@media(max-width:560px){.ld-recent ul{grid-template-columns:minmax(0,1fr)}}
+/* Preview the same verified data as Activity without adding a second feed. */
+.ld-briefing{border-color:#405540;background:#1b2522}
+.ld-section-head,.ld-briefing-links{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0 .8rem}
+.ld-section-head h2{margin:0;color:#edf5e9}
+.ld-section-head:has(>div){padding-block:.35rem}
+.ld-section-head .text-link,.ld-briefing-links .text-link{color:#d3f898;text-align:start;font-size:.8rem}
+.ld-briefing h2 svg,.ld-briefing-links svg,.ld-compact-list h2 svg,.ld-compact-list li a>svg{color:#c8e9a7;flex:none}
+.ld-briefing-grid,.ld-compact-list ul{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 1rem}
+.ld-briefing-grid li:only-child{grid-column:1/-1}
+.ld-briefing-grid small{overflow-wrap:anywhere}
+.ld .ld-signal-label{color:#c9e5b4;font-weight:650}
+.ld-briefing-links{justify-content:flex-start}
+.ld-briefing>p{min-height:1em}
+.ld-compact-list li a{display:grid;grid-template-columns:32px minmax(0,1fr) 15px;align-items:center;gap:.5rem;min-height:48px}
+.ld-compact-list .ld-art,.ld-compact-list .ld-monogram{width:32px;height:32px;border-radius:6px}
+.ld-project-copy{min-width:0;display:grid;gap:.05rem}
+.ld-project-copy small{overflow-wrap:anywhere}
+.ld-pinned-filter{display:inline-flex;align-items:center;gap:.45rem;min-height:44px;color:#d9e1dd;font-size:.85rem;cursor:pointer}
+.ld-pinned-filter input{accent-color:#cbef9f}
+@media(max-width:560px){.ld-briefing-grid,.ld-compact-list ul{grid-template-columns:minmax(0,1fr)}}
