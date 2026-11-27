@@ -32,26 +32,49 @@
 .sig-panel-head h2{margin:0;font-size:.81rem;font-weight:720;letter-spacing:.015em}
 .sig-panel-head>span{font-size:.65rem;text-align:end}
 .sig-panel-head b{font-size:.68rem;padding:0 .18rem;color:var(--sig-lime)}
-.sig-map{position:relative;aspect-ratio:760/408;isolation:isolate;border-bottom:1px solid var(--sig-line);background:#101514}
-.sig-map::before{content:"";position:absolute;inset:0;z-index:-1;background-image:radial-gradient(circle,#35423c 1px,transparent 1.35px);background-size:21px 21px;opacity:.32}
-.sig-lattice{display:block;width:100%;height:auto;--sig-beam:#dbf2a3;overflow:hidden}
-.sig-lattice[data-outcome=reject]{--sig-beam:#ffcc9d}
-.sig-contours path{fill:none;stroke:#26372f;stroke-width:1}
-.sig-contours path:first-child{fill:#19241e;fill-opacity:.74;stroke:#465a4a}
-.sig-contours path:last-child{stroke-dasharray:2 6}
-.sig-filaments{fill:none;stroke:#3d5244;stroke-width:1.2;opacity:.9}
-.sig-filaments path:nth-child(3n){stroke-dasharray:3 6;opacity:.8}
-.sig-axon-tracks{fill:none;stroke:#62736b;stroke-width:1.15;opacity:.95}
-.sig-axon-tracks [data-visited=true]{stroke:#91aa7d;stroke-width:1.7}
-.sig-axon-tracks [data-current=true]{stroke:var(--sig-beam);stroke-width:2.6}
-.sig-soma-aura{fill:#ccdca3;opacity:0}
-.sig-soma-ring{fill:#18241e;stroke:#84958e;stroke-width:1.1}
-.sig-soma-core{fill:#879990}
-.sig-soma[data-visited=true] .sig-soma-core{fill:#c6dc9c}
-.sig-soma[data-current=true] .sig-soma-aura{fill:var(--sig-beam);opacity:.16}
-.sig-soma[data-current=true] .sig-soma-core,.sig-travel{fill:var(--sig-beam)}
-.sig-soma[data-current=true] .sig-soma-ring{stroke:var(--sig-beam);stroke-width:1.8}
-.sig-brackets{fill:none;stroke:var(--sig-beam);stroke-width:1.15}
+.sig-map{position:relative;aspect-ratio:760/408;isolation:isolate;border-bottom:1px solid var(--sig-line);background:#111516}
+.sig-map::before{content:"";position:absolute;inset:0;z-index:-1;background:radial-gradient(ellipse at 50% 43%,#27313555,transparent 71%),radial-gradient(circle,#4b5a53 1px,transparent 1.35px);background-size:auto,18px 18px;opacity:.42}
+.sig-lattice{display:block;width:100%;height:auto;overflow:hidden;--sig-sensing:#70f3db;--sig-reasoning:#c6a2ff;--sig-review:#cde78c;--sig-record:#91baff;--sig-beam:var(--sig-lime)}
+.sig-lattice[data-beam=sensing]{--sig-beam:var(--sig-sensing)}
+.sig-lattice[data-beam=reasoning]{--sig-beam:var(--sig-reasoning)}
+.sig-lattice[data-beam=record]{--sig-beam:var(--sig-record)}
+.sig-lattice[data-beam=reject]{--sig-beam:#ffc078}
+.sig-lattice[data-beam=pass]{--sig-beam:#ddff8b}
+[data-channel=sensing]{--sig-channel:#70f3db}
+[data-channel=reasoning]{--sig-channel:#c6a2ff}
+[data-channel=review]{--sig-channel:#cde78c}
+[data-channel=record]{--sig-channel:#91baff}
+.sig-brain-shell{stroke-width:1.5;stroke-linejoin:round}
+.sig-brain-depth{opacity:.43}.sig-brain-depth [data-channel]{color:var(--sig-channel)}
+.sig-brain-folds{fill:none;stroke-linecap:round}
+.sig-brain-folds path:not(.sig-brain-fissure){stroke:var(--sig-channel);stroke-width:1.1;opacity:.28}
+.sig-brain-folds path:nth-child(4n){stroke-width:2.5;opacity:.12}
+.sig-brain-fissure{stroke:#11161b;stroke-width:6;opacity:.84}
+.sig-dendrites [data-channel]{color:var(--sig-channel);opacity:.44}
+.sig-dendrites [data-current=true]{color:var(--sig-beam);opacity:.92}
+.sig-dendrites path{fill:none;stroke:currentColor;stroke-width:.85;opacity:.66}
+.sig-dendrites circle{fill:currentColor}
+.sig-axon-tracks,.sig-current-axon{fill:none;stroke-linecap:round}
+.sig-axon-tracks path{stroke:var(--sig-channel);opacity:.26;stroke-width:1.4}
+.sig-axon-tracks [data-visited=true]{opacity:.75;stroke-width:1.7}
+.sig-axon-tracks [data-current=true]{opacity:0}
+.sig-current-axon{stroke:var(--sig-beam)}
+.sig-current-axon path:nth-child(1){stroke-width:14;opacity:.11}
+.sig-current-axon path:nth-child(2){stroke-width:6;opacity:.29}
+.sig-current-axon path:nth-child(3){stroke-width:2.6}
+.sig-soma{color:var(--sig-channel)}
+.sig-soma[data-current=true]{color:var(--sig-beam)}
+.sig-soma-aura{opacity:.47}
+.sig-soma-ring{fill:#171f25;stroke:currentColor;stroke-width:1;opacity:.62}
+.sig-soma-core{fill:currentColor;opacity:.76}
+.sig-soma[data-current=true] :is(.sig-soma-aura,.sig-soma-core,.sig-soma-ring){opacity:1}
+.sig-soma[data-current=true] .sig-soma-ring{stroke-width:1.65}
+.sig-soma[data-current=true] .sig-soma-core,.sig-travel{fill:#f4fff3}
+.sig-brackets,.sig-arrival{fill:none;stroke:var(--sig-beam);stroke-width:1.25}
+.sig-travel-halo{fill:var(--sig-beam);opacity:.55}
+.sig-legend{display:flex;flex-wrap:wrap;align-items:center;gap:3px 13px;margin:0;padding:5px 9px;list-style:none;border-bottom:1px solid var(--sig-line);font-size:.67rem;color:#c4cfca}
+.sig-legend li{display:flex;align-items:center;gap:5px}
+.sig-legend li::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--sig-channel);flex:none}
 .sig-map-nodes{position:absolute;inset:0;pointer-events:none}
 .sig-map-nodes button{position:absolute;transform:translate(-50%,-50%);pointer-events:auto;display:grid;place-items:center;border-radius:50%;width:44px;height:44px;padding:0;border:0;background:transparent;cursor:pointer}
 .sig-map-nodes button span{position:absolute;top:2px;right:2px;color:#d7e5cf;background:#202921;border-radius:4px;padding:1px 3px;font:650 .6rem/1.15 var(--font-mono,monospace)}
@@ -111,4 +134,4 @@
  .sig-room[data-showcase=true] .sig-facts{grid-template-columns:minmax(0,1fr)}
  .sig-entry{grid-template-columns:minmax(0,1fr) auto}.sig-entry-art{display:none}
 }
-@media(prefers-reduced-motion:reduce){.sig-travel{display:none}}
+@media(prefers-reduced-motion:reduce){.sig-excitation{display:none}}

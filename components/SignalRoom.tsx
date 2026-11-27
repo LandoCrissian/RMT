@@ -11,13 +11,13 @@ const words = {
  scope:'Illustrative simulation',disclaimer:'Synthetic data · No live feed, wallet access or orders',cases:'Research scenarios',map:'Decision lattice',inspector:'Evidence inspector',
  replay:'Play',pause:'Pause',restart:'Restart',prev:'Previous event',next:'Next event',scrub:'Replay position',showcase:'Showcase',exit:'Exit showcase',
  ready:'Ready',running:'Playing',stopped:'Paused',complete:'Complete',step:'Step',trace:'Event trace',choose:'Inspect a node',evidence:'Evidence references',source:'Mode and provenance',
- motionLabel:'Reduce motion', modeCopy:'This release shows illustrative simulations only. Historical replay would display authorized recorded events with their original timestamps. Live observation would display verified telemetry, never a simulated order. Neither feed is connected here.',
+ legend:['Observe','Evaluate','Decide','Record'],motionLabel:'Reduce motion', modeCopy:'This release shows illustrative simulations only. Historical replay would display authorized recorded events with their original timestamps. Live observation would display verified telemetry, never a simulated order. Neither feed is connected here.',
  outcomes:{continue:'In review',reject:'Rejected','allow-paper':'Paper only',recorded:'Recorded'}},
  es:{room:'Sala de señales',brand:'LAMMB LABS',intro:'Descubre cómo una señal se convierte en una decisión. Revisa la evidencia, los controles de riesgo y el resultado a tu ritmo.',
  scope:'Simulación ilustrativa',disclaimer:'Datos sintéticos · Sin datos en vivo, acceso a carteras ni órdenes',cases:'Escenarios de investigación',map:'Red de decisión',inspector:'Inspector de evidencia',
  replay:'Reproducir',pause:'Pausar',restart:'Reiniciar',prev:'Evento anterior',next:'Evento siguiente',scrub:'Posición en la repetición',showcase:'Presentación',exit:'Salir de presentación',
  ready:'Lista',running:'En reproducción',stopped:'En pausa',complete:'Completa',step:'Paso',trace:'Traza de eventos',choose:'Inspeccionar un nodo',evidence:'Referencias de evidencia',source:'Modo y procedencia',
- motionLabel:'Reducir movimiento', modeCopy:'Esta versión solo muestra simulaciones ilustrativas. Una repetición histórica mostraría eventos registrados y autorizados con sus horas originales. La observación en vivo mostraría telemetría verificada, nunca órdenes simuladas. Aquí no hay ninguna de esas fuentes conectada.',
+ legend:['Observar','Evaluar','Decidir','Registrar'],motionLabel:'Reducir movimiento', modeCopy:'Esta versión solo muestra simulaciones ilustrativas. Una repetición histórica mostraría eventos registrados y autorizados con sus horas originales. La observación en vivo mostraría telemetría verificada, nunca órdenes simuladas. Aquí no hay ninguna de esas fuentes conectada.',
  outcomes:{continue:'En evaluación',reject:'Rechazado','allow-paper':'Solo simulación',recorded:'Registrado'}},
 } as const satisfies Record<ReplayLocale,{outcomes:Record<SignalOutcome,string>} & Record<string,unknown>>;
 
@@ -92,6 +92,7 @@ export function SignalRoom({language='en'}:{language?:ReplayLocale}){
      })}</div>
      <div className="sig-map-label" aria-hidden="true">{replayLabel(signalNodeNames[event.node],language)}</div>
     </div>
+    <ul className="sig-legend">{(['sensing','reasoning','review','record'] as const).map((channel,index)=><li key={channel} data-channel={channel}>{ui.legend[index]}</li>)}</ul>
     <div className="sig-transport">
      <button className="sig-control sig-play" type="button" onClick={play}>{playing?<Pause size={16} aria-hidden="true"/>:<Play size={16} aria-hidden="true"/>}{playing?ui.pause:ui.replay}</button>
      <button className="sig-control sig-icon" type="button" onClick={()=>seek(0)} aria-label={ui.restart} title={ui.restart}><RotateCcw size={17} aria-hidden="true"/></button>

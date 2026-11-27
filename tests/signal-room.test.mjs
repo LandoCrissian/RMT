@@ -45,5 +45,9 @@ test('local-only display, motion and navigation boundaries are preserved',()=>{
  assert.match(component,/document\.hidden/);
  assert.match(svg,/!preview&&pulse&&route/);
  assert.match(svg,/repeatCount="1"/);
+ assert.doesNotMatch(svg,/repeatCount="indefinite"/);
+ assert.match(svg,/data-replay-pulse="true"/);
+ assert.match(svg,/outcome==='reject'\?'reject':outcome==='allow-paper'\?'pass'/);
+ assert.match(file('components/signal-room.css'),/@media\(prefers-reduced-motion:reduce\)\{\.sig-excitation\{display:none\}\}/);
  assert.match(file('components/RmtPublicOperations.tsx'),/<SignalLattice step=\{6\} outcome="reject" preview\/>/);
 });
