@@ -183,6 +183,7 @@ const messages: Record<string,string> = {
   "Renewal due": "Renovación pendiente",
   "Expired": "Vencida",
   "Unavailable": "No disponible",
+  "Report generated": "Informe generado",
   "Not observed": "Sin observaciones",
   "collections checked": "colecciones comprobadas",
   "requests": "solicitudes",

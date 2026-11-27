@@ -3,6 +3,7 @@ import {Activity,AlertTriangle,CheckCircle2,Clock3} from 'lucide-react';
 import {operationsKinds,type OperationKind,type OperationsReport} from '@/lib/operations';
 import {useControlResource,type ControlApi} from '@/lib/client/use-control';
 import {ErrorPanel,Loading,PanelHeading,RefreshButton} from './control-primitives';
+import {UtilityStatus,UtilityTime} from "./utility-ui";
 import ControlMintCollaborations from './ControlMintCollaborations';
 import './rmt-public-operations.css';
 import {usePublicLocale} from './PublicLocaleContext';
@@ -27,6 +28,7 @@ export default function ControlOperations({api}:{api:ControlApi}){
  return <div className="cc-section ops-center">
   <PanelHeading eyebrow={t('OWNER ONLY')} title={t('RMT Operations Center')} description={t('Collector health, verified data freshness, and recovery history.')}
     actions={<RefreshButton busy={result.loading} onClick={()=>void result.reload()}/>}/>
+  {data&&!result.error&&<p className="ut-kicker">{t("Report generated")} · <UtilityTime at={data.at} language={language}/></p>}
   <ControlMintCollaborations api={api}/>
   {result.error?<ErrorPanel message={t('Could not load operations.')} onRetry={()=>void result.reload()}/>:!data?<Loading label={t('Loading operations…')}/>:<>
    <section className="cc-panel" aria-labelledby="ops-alerts">
@@ -57,7 +59,7 @@ export default function ControlOperations({api}:{api:ControlApi}){
     <p className="cc-muted">{t('Caps are per run, not provider plan quotas. Domain probes measure one vantage point.')}</p>
     {operationsKinds.map(kind=>{
       const feed=data.feeds[kind],latest=feed?.samples.at(-1);
-      return <details className="ops-feed" key={kind}><summary><span>{t(labels[kind])}</span><span className="ops-tag" data-tone={latest?.state??'unknown'}>{latest?t(states[latest.state]):t('Not observed')}</span></summary>
+      return <details className="ops-feed" key={kind}><summary><span>{t(labels[kind])}</span><UtilityStatus tone={latest?.state==='ok'?'evidence':latest?.state==='limited'?'limited':latest?.state==='error'?'unavailable':'neutral'}>{latest?t(states[latest.state]):t('Not observed')}</UtilityStatus></summary>
        {latest&&<ul>{feed!.samples.slice(-8).reverse().map(s=><li key={s.at}>{date(s.at)} · {t(states[s.state])}
         {s.http!=null&&<> · HTTP {s.http}</>}{s.ms!=null&&<> · {s.ms} ms</>}
         {s.covered!=null&&<> · {s.covered}/{s.tracked} {t('collections checked')}</>}

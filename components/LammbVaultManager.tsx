@@ -1,4 +1,5 @@
 'use client';
+import './utility-ui.css';
 import {useEffect,useState} from 'react';
 import {ArrowUpRight} from 'lucide-react';
 import {BRAIINS_MONITORING_DOCS,ROBINHOOD_EXPLORER,SAFE_WALLET,formatUnits,type AssetTotals,type MiningStatus,type RoyaltyReceipt} from '@/lib/lammb-vault';
@@ -55,7 +56,7 @@ export default function LammbVaultManager(){
     }catch(e){setError(e instanceof Error?e.message:'The receipt could not be recorded.');}
     finally{setBusy('');}
   }
-  return <main className="lv-shell lv-manager">
+  return <main className="lv-shell lv-manager utility-adjacent">
     <VaultTop manage/>
     <header className="lv-gate-intro"><div className="lv-eyebrow"><span/> Owner only</div><h1>Vault owner console</h1>
       <p>Track the treasury address and record publicly verifiable royalty receipts. This console never requests a wallet transaction.</p></header>

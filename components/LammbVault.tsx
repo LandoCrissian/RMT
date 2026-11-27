@@ -1,4 +1,5 @@
 'use client';
+import './utility-ui.css';
 import {useEffect,useState} from 'react';
 import {ArrowDown,ArrowLeft,ArrowUpRight,Check,ChevronDown,LockKeyhole,ShieldCheck} from 'lucide-react';
 import {ASSETS,GENESIS_CONTRACT,GENESIS_OPENSEA,ROBINHOOD_EXPLORER,
@@ -52,7 +53,7 @@ export default function LammbVault(){
   const access=useLammbWallet(),member=access.member;
   const routed=Boolean(overview?.treasury&&overview.royalty?.receiver===overview.treasury.address);
   const source=ROBINHOOD_EXPLORER+'/token/'+GENESIS_CONTRACT;
-  return <main className="lv-shell">
+  return <main className="lv-shell utility-adjacent">
     <VaultTop/>
     <header className="lv-hero">
       <div className="lv-herocopy">

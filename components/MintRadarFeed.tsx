@@ -1,4 +1,5 @@
 'use client';
+import {UtilityStatus,UtilityTime} from './utility-ui';
 import {useEffect,useMemo,useRef,useState} from 'react';
 import {ArrowUpRight,Bookmark,ChevronDown,Clock3,LibraryBig,Search,SlidersHorizontal,Wallet,X} from 'lucide-react';
 import {nextRadarOpening,radarCalendarIcs} from '../lib/mint-radar-calendar';
@@ -209,7 +210,11 @@ export function MintRadarFeed({rows:marketRows,initial,es,incomplete,profiles={}
      !account?{kind:'guest'}:followList?.account!==account?{kind:'loading'}:{kind:'followed',ids:followed}}/>
    <div className="radar-result-bar">
     <p className="radar-status" role="status">{following?t('Showing '+visible.size+' of '+shown.length,'Mostrando '+visible.size+' de '+shown.length):shown.length+' '+t(shown.length===1?'result':'results',shown.length===1?'resultado':'resultados')}{filter!=='all'?' · '+filters[filter]:''}</p>
-    {(delayed||scanBehind)&&<span className="radar-feed-state"><Clock3 size={13} aria-hidden="true"/>{delayed?t('Scan delayed','Consulta demorada'):t('Scan catching up','Consulta en recuperación')}</span>}
+    <div className="ut-status-row">
+     {(delayed||scanBehind)?<UtilityStatus tone="limited">{delayed?t('Scan delayed','Consulta demorada'):t('Scan catching up','Consulta en recuperación')}</UtilityStatus>:
+       incomplete?<UtilityStatus tone="limited">{t('Marketplace coverage may be incomplete','La cobertura del mercado puede estar incompleta')}</UtilityStatus>:null}
+     {chainCheckedAt!==null&&<span className="radar-status">{t('Last discovery snapshot','Última lectura de hallazgos')} · <UtilityTime at={chainCheckedAt} language={es?'es':'en'}/></span>}
+    </div>
    </div>
    {lane==='saved'&&rows.some(x=>savedMints.includes(saveKey(x))&&nextRadarOpening(x,now)!==null)&&<div className="radar-quick-actions"><button type="button" onClick={()=>downloadReminder(rows.filter(x=>savedMints.includes(saveKey(x))))}>{t('Export upcoming saved mints (.ics)','Exportar próximas acuñaciones guardadas (.ics)')}</button></div>}
    {!shown.length&&<div className="md-card radar-empty"><p>{emptyMessage}</p>{filter==='wallet'?<MintWalletShortcut es={es}/>:query||filter!=='all'?<button className="button button-outline" type="button" onClick={()=>{setFilter('all');setQuery('');setLimit(pageSize);searchRef.current?.focus();}}>{t('Clear search and filters','Borrar búsqueda y filtros')}</button>:lane!=='all'&&<button className="button button-outline" type="button" onClick={()=>{setLane('all');setLimit(pageSize);searchRef.current?.focus();}}>{t('See all results','Ver todos los resultados')}</button>}</div>}

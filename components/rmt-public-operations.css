@@ -1,3 +1,4 @@
+@import "./utility-ui.css";
 .rmt-ops-shell{width:min(100% - 40px,1080px);margin-inline:auto;padding-bottom:48px;color:var(--text)}
 .rmt-ops-shell a,.rmt-ops-entry{text-decoration:none}
 .rmt-ops-shell :focus-visible,.rmt-ops-entry:focus-visible{outline:2px solid var(--lime);outline-offset:4px}
@@ -81,4 +82,10 @@
  .ops-utility-nav{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:2px}
  .ops-utility-nav>a{font-size:.75rem;padding-inline:2px}
  .ops-workspace :is(.radar-search,.radar-wallet-form) input{font-size:16px}
+}
+
+.ops-tool-text .ut-status{justify-self:start}
+@media(max-width:670px){
+ .ops-utility-nav{display:flex;flex-wrap:wrap;gap:1px 3px}
+ .ops-utility-nav>a{flex:1 0 auto;min-width:0;padding-inline:.3rem;max-width:100%}
 }

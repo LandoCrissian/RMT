@@ -1,5 +1,6 @@
 import {RmtOperationsNav} from './RmtOperationsNav';
 import React from 'react';
+import {UtilityTitle,UtilityStatus} from './utility-ui';
 import {ArrowLeft,ArrowUpRight,ChevronDown,Clock3,Layers3} from 'lucide-react';
 import {MintWalletShortcut} from './MintRadarFilters';
 import {mintDrops,reviewedDrop,type MintDrop} from '../lib/lammb-mint-desk';
@@ -14,18 +15,15 @@ function art(path:string,provided:Record<string,string>){return provided[path]??
 export function LammbMintDesk({language='en',portable=false,images={},radar}:{language?:Language;portable?:boolean;images?:Record<string,string>;radar?:React.ReactNode}){
  const t=strings[language],es=language==='es',base=portable?'https://rmtlaunch.fun':'';
  const home=base+(es?'/es':'/'), operations=base+(es?'/es/operations':'/operations');
- return <main className={radar?'md-shell ops-workspace':'md-shell'} lang={language} id="mint-desk">
+ return <main className={radar?'md-shell ops-workspace':portable?'md-shell':'md-shell utility-adjacent'} lang={language} id="mint-desk">
   {radar?<RmtOperationsNav active="mints" es={es}/>:<header className="md-nav">
    <a className="md-brand" href={home} aria-label={t.home}><img src={art('/icons/rmt-mark-v5.png',images)} width="29" height="29" alt=""/><span>RMT<span>.</span></span></a>
    <nav aria-label={t.nav}><a href={operations}>{es?"Operaciones":"Operations"}</a>{!portable&&<a className="md-lang" href={es?'/mint-radar':'/es/mint-radar'} hrefLang={es?'en':'es'}>{t.language}</a>}<a className="md-directory" href={home}><ArrowLeft size={14} aria-hidden="true"/>{t.directory}</a></nav>
   </header>}
-  {radar?<header className="md-intro md-intro-public ops-page-title">
-   <div><p className="md-eyebrow">{es?'ROBINHOOD CHAIN':'ROBINHOOD CHAIN'}</p>
-    <h1>{es?'Radar de acuñación':'Mint Radar'}<span>.</span></h1>
-    <p className="md-dek">{es?'Descubre colecciones, sigue próximas acuñaciones y consulta el cupo de tu billetera.':'Discover collections, track upcoming mints, and check your wallet’s public mint limit.'}</p>
-    <div className="md-actions radar-header-tools"><MintWalletShortcut es={es}/><span className="md-mode"><span/>{es?'Público · solo lectura':'Public · read-only'}</span></div>
-   </div>
-  </header>:<header className="md-intro"><div><p className="md-eyebrow">{t.intro}</p><h1>{t.title}</h1><p className="md-dek">{t.dek}</p></div><span className="md-mode"><span/>{t.preview}</span></header>}
+  {radar?<UtilityTitle title={es?'Radar de acuñación':'Mint Radar'} kicker={<UtilityStatus>{es?'Público · solo lectura':'Public · read-only'}</UtilityStatus>}
+   description={es?'Explora colecciones, consulta próximas acuñaciones y verifica cupos públicos compatibles.':'Explore collections, track upcoming mints, and check supported public wallet caps.'}>
+    <MintWalletShortcut es={es}/>
+  </UtilityTitle>:<header className="md-intro"><div><p className="md-eyebrow">{t.intro}</p><h1>{t.title}</h1><p className="md-dek">{t.dek}</p></div><span className="md-mode"><span/>{t.preview}</span></header>}
   {radar}
   {!radar&&<>
   <div className="md-source md-snapshot"><Clock3 size={16} aria-hidden="true"/><p>{t.sourceNote}</p><time dateTime="2026-11-25">{t.reviewed}</time></div>

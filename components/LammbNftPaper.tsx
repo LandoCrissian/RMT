@@ -1,3 +1,5 @@
+import {UtilityMetrics,UtilityNotice,UtilityStatus,UtilityTable,UtilityTime} from './utility-ui';
+import {utilityCount,utilityUsd} from '@/lib/utility-presentation';
 import type {PaperProfitReceipt} from '../lib/server/lammb-nft-journal';
 import {bankroll,limits,strategy,type LegacyAudit,type Paper,type Reason} from '../lib/lammb-nft-paper';
 const labels:Record<Reason,[string,string]>={
@@ -14,8 +16,9 @@ const labels:Record<Reason,[string,string]>={
 };
 export function LammbNftPaper({state,es,audit,tip,pausedUntil,receipt}:{state:Paper;es:boolean;audit?:LegacyAudit;tip?:string|null;pausedUntil?:number|null;receipt?:PaperProfitReceipt|null}){
  const i=es?1:0,t=(a:string,b:string)=>es?b:a;
- const usd=(v:number)=>new Intl.NumberFormat(es?'es-US':'en-US',{style:'currency',currency:'USD'}).format(v/100);
- const date=(n:number)=>new Intl.DateTimeFormat(es?'es':'en-US',{dateStyle:'medium',timeStyle:'short',timeZone:'UTC'}).format(n)+' UTC';
+ const language=es?'es':'en';
+ const usd=(v:number|null|undefined)=>utilityUsd(v,language);
+ const count=(v:number)=>utilityCount(v,language);
  const eth=state.initialEth&&state.lastEth?Math.floor(bankroll*state.lastEth/state.initialEth):null;
  const checkText:Record<string,string>={
   'cooldown':t('The scan paused when the marketplace entered cooldown.','La consulta se pausó por el periodo de espera del mercado.'),
@@ -29,14 +32,23 @@ export function LammbNftPaper({state,es,audit,tip,pausedUntil,receipt}:{state:Pa
   <div className="md-section-title"><h2 id="md-paper-title">{t('$20 NFT paper portfolio','Cartera NFT simulada de $20')}</h2><span>{t('Simulation only','Solo simulación')}</span></div>
   <div className="md-card md-paper-card">
     <p>{t('Separate from Bitcoin mining. No wallet, real orders, or funds.','Independiente de la minería de Bitcoin. Sin billetera, órdenes ni fondos reales.')}</p>
-    <dl className="md-facts"><div><dt>{t('Paper cash','Efectivo simulado')}</dt><dd>{usd(state.cash)}{legacy?' · '+t('Unverified','Sin verificar'):''}</dd></div><div><dt>{t('Realized paper P&L','Resultado realizado simulado')}</dt><dd>{legacy?t('Unverified','Sin verificar'):usd(state.realized)}</dd></div><div><dt>{t('Open inventory','Inventario abierto')}</dt><dd>{active} · {usd(cost)}</dd></div></dl>
-    <dl className="md-facts"><div><dt>{t('Cash benchmark','Referencia en efectivo')}</dt><dd>{usd(bankroll)}</dd></div><div><dt>{t('Hold ETH benchmark','Referencia mantener ETH')}</dt><dd>{eth===null?'—':usd(eth)}</dd></div><div><dt>{t('Max drawdown','Caída máxima')}</dt><dd>{usd(state.drawdown)}</dd></div></dl>
-    <p className="md-rank-note">{state.run?t('Last decision check','Última revisión')+' · '+date(state.run):t('Waiting for the first eligible radar cycle.','Esperando el primer ciclo del radar.')}{state.fxAt?t(' · ETH quote ',' · Cotización ETH ')+date(state.fxAt):''}</p>
-    {!legacy&&!!state.run&&<p className="md-rank-note">{checkText[state.checks.status]??(state.checks.status==='observed'?t('Offers with complete proof','Ofertas con verificación completa')+' · '+state.checks.count:t('A complete offer check was not available.','No se pudo completar la verificación de ofertas.'))}</p>}
-    {!legacy&&pausedUntil&&<p className="md-rank-note">{t('Marketplace reads paused until','Consultas al mercado en pausa hasta')} <time dateTime={new Date(pausedUntil).toISOString()}>{date(pausedUntil)}</time>.</p>}
+    <UtilityMetrics summary={t('Simulation results','Resultados de la simulación')} items={[
+      {label:t('Paper cash','Efectivo simulado'),value:legacy?usd(state.cash)+' · '+t('Unverified','Sin verificar'):usd(state.cash)},
+      {label:t('Realized paper P&L','Resultado realizado simulado'),value:legacy?t('Unverified','Sin verificar'):usd(state.realized)},
+      {label:t('Open inventory','Inventario abierto'),value:count(active)+' · '+usd(cost)},
+      {label:t('Cash benchmark','Referencia en efectivo'),value:usd(bankroll)},
+      {label:t('Hold ETH benchmark','Referencia mantener ETH'),value:usd(eth)},
+      {label:t('Max drawdown','Caída máxima'),value:usd(state.drawdown)},
+    ]}/>
+    <p className="ut-status-row md-rank-note">
+      {state.run?<span>{t('Last decision check','Última revisión')} · <UtilityTime at={state.run} language={language}/></span>:<UtilityStatus>{t('Waiting for the first eligible radar cycle.','Esperando el primer ciclo del radar.')}</UtilityStatus>}
+      {state.fxAt?<span>{t('ETH quote observed','Cotización ETH observada')} · <UtilityTime at={state.fxAt} language={language}/></span>:null}
+    </p>
+    {!legacy&&!!state.run&&<p className="md-rank-note">{checkText[state.checks.status]??(state.checks.status==='observed'?t('Offers with complete proof','Ofertas con verificación completa')+' · '+count(state.checks.count):t('A complete offer check was not available.','No se pudo completar la verificación de ofertas.'))}</p>}
+    {!legacy&&pausedUntil&&<p className="md-rank-note">{t('Marketplace reads paused until','Consultas al mercado en pausa hasta')} <UtilityTime at={pausedUntil} language={language}/>.</p>}
     {!legacy&&receipt&&<section className="md-card" aria-labelledby="md-profit-title">
      <h3 id="md-profit-title">{t('First net-positive paper result','Primer resultado neto positivo en simulación')}</h3>
-     <p>{receipt.slug} #{receipt.token} · {t('Exact NFT, simulated sale','NFT exacto, venta simulada')} · <time dateTime={new Date(receipt.at).toISOString()}>{date(receipt.at)}</time></p>
+     <p>{receipt.slug} #{receipt.token} · {t('Exact NFT, simulated sale','NFT exacto, venta simulada')} · <UtilityTime at={receipt.at} language={language}/></p>
      <dl className="md-facts">
        <div><dt>{t('Total entry cost','Costo total de entrada')}</dt><dd>{usd(receipt.entryCost)}</dd></div>
        <div><dt>{t('Gross sale','Venta bruta')}</dt><dd>{usd(receipt.gross)}</dd></div>
@@ -49,16 +61,20 @@ export function LammbNftPaper({state,es,audit,tip,pausedUntil,receipt}:{state:Pa
     </section>}
     {!legacy&&!receipt&&<p className="md-rank-note">{t('No net-positive paper result has been verified yet.','Aún no se ha verificado un resultado neto positivo en simulación.')}</p>}
     {!legacy&&state.realized===0&&<p className="md-rank-note">{t('An open position or advertised bid is not profit. Net profit is recorded only after a simulated sale and costs.','Una posición abierta o una oferta anunciada no es ganancia. Solo se registra la ganancia neta tras una venta simulada y sus costos.')}</p>}
-    {state.stopped&&<p>{t('New entries paused by drawdown control.','Nuevas entradas en pausa por caída.')}</p>}
-    {legacy&&<p>{t('Legacy records are retained. Forecasts and new paper fills are paused because prior lots lack exact-token evidence.','Se conservan los registros anteriores. Las previsiones y nuevas operaciones simuladas están en pausa porque faltan pruebas del token exacto.')}</p>}
+    {state.stopped&&<UtilityNotice tone="limited">{t('New entries paused by drawdown control.','Nuevas entradas en pausa por caída.')}</UtilityNotice>}
+    {legacy&&<UtilityNotice tone="limited">{t('The portfolio above is based on retained, unverified legacy records. Forecasts and new paper fills are paused because prior lots lack exact-token evidence.','La cartera anterior se basa en registros históricos sin verificar. Las previsiones y nuevas operaciones simuladas están en pausa porque faltan pruebas del token exacto.')}</UtilityNotice>}
     <details className="md-details"><summary>{t('Decisions, evidence, and limits','Decisiones, evidencia y límites')}</summary>
       <p>{t('A public phase or an advertised bid is not enough. Mint preflight, gas, all applicable fees and royalties, and funded exit evidence must agree before a paper fill.', 'Una fase pública o una oferta anunciada no basta. La simulación de acuñación, el gas, las comisiones, las regalías y una salida financiada deben verificarse antes de simular una operación.')}</p>
       <p>{t('Strategy','Estrategia')} {strategy}. {tip?t('Evidence','Evidencia')+' '+tip.slice(0,12):t('Waiting for the first execution record.','Esperando el primer registro de ejecución.')}</p>
       <p>{t('A paper sale requires a fresh funded offer for the exact original token. The simulated ownership transfer does not move any real NFT.','Una venta simulada requiere una oferta vigente y con fondos para el token original exacto. La transferencia simulada no mueve ningún NFT real.')}</p>
-      <p>{t('Booked gas','Gas contabilizado')} {usd(state.totalGas??0)} · {t('Booked fees and royalties','Comisiones y regalías contabilizadas')} {usd(state.totalDeductions??0)}.</p>
+      <p>{t('Booked gas','Gas contabilizado')} {usd(state.totalGas)} · {t('Booked fees and royalties','Comisiones y regalías contabilizadas')} {usd(state.totalDeductions)}.</p>
       <p>{t('Maximum new exposure per day','Exposición nueva máxima al día')} {usd(limits.day)} · {t('Gas budget per day','Gas máximo al día')} {usd(limits.gasDay)} · {t('Drawdown stop','Pausa por caída')} {usd(limits.drawdown)}.</p>
-      {state.log.length>0&&<ul className="md-phases">{state.log.slice(0,8).map((v,n)=><li key={n}><div><strong>{labels[v.reason]?.[i]??t('Unverified decision','Decisión sin verificar')}</strong><small>{v.slug??''}</small></div><time dateTime={new Date(v.at).toISOString()}>{date(v.at)}</time></li>)}</ul>}
-      {!!active&&<ul className="md-phases">{state.inventory.map(v=><li key={v.id}><strong>{v.slug}</strong><span>{usd(v.cost)} · {v.listed?t('Paper listed','Anunciado en papel'):t('Held','En cartera')}</span></li>)}</ul>}
+      {state.log.length>0&&<UtilityTable label={t('Recent paper decisions','Decisiones simuladas recientes')} columns={[t('Decision','Decisión'),t('Observed at','Observación')]}>
+        {state.log.slice(0,8).map((v,n)=><tr key={n}><td>{labels[v.reason]?.[i]??t('Unverified decision','Decisión sin verificar')}{v.slug&&<small>{v.slug}</small>}</td><td><UtilityTime at={v.at} language={language}/></td></tr>)}
+      </UtilityTable>}
+      {!!active&&<UtilityTable label={t('Simulated open inventory','Inventario simulado abierto')} columns={[t('Collection and status','Colección y estado'),t('Simulated cost','Costo simulado')]}>
+        {state.inventory.map(v=><tr key={v.id}><td>{v.slug}<small>{v.listed?t('Paper listed','Anunciado en papel'):t('Held','En cartera')}</small></td><td>{usd(v.cost)}</td></tr>)}
+      </UtilityTable>}
     </details>
   </div>
  </section>;

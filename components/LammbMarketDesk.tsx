@@ -1,13 +1,16 @@
 'use client';
-import {useEffect,useId,useState} from 'react';
+import {useEffect,useState} from 'react';
 import {Activity,ArrowRight,ArrowUpRight,Bitcoin,Download,Landmark,LockKeyhole,RefreshCw,ShieldCheck,Wallet} from 'lucide-react';
-import {PAPER_START,PAPER_HOURS,PAPER_HOUR,PAPER_CYCLES,type MarketSample,type replayPaper} from '@/lib/lammb-paper';
+import {PAPER_START,PAPER_HOURS,PAPER_CYCLES,type replayPaper} from '@/lib/lammb-paper';
 import {miningOwnerPath} from '@/lib/account-navigation';
 import {LammbSpotReplay,LammbSpotSignal} from './LammbSpotPaper';
 import {LammbScalePortfolios} from './LammbScalePortfolios';
 import type {marketPublicOverview,marketReport} from '@/lib/server/lammb-market';
 import {Amounts} from './LammbVault';
 import {PhaseThreeEvidence} from './LammbPhaseThree';
+import {UtilityNotice,UtilityStatus,UtilityTime,UtilityTitle} from './utility-ui';
+import {UtilityMiningChart} from './UtilityMiningChart';
+import {utilityCount} from '@/lib/utility-presentation';
 import {LammbMiningNav} from './LammbMiningNav';
 import {LammbWalletPanel,useLammbWallet} from './LammbWalletAccess';
 import './lammb-vault.css';
@@ -15,38 +18,10 @@ import './lammb-market.css';
 
 type Replay=ReturnType<typeof replayPaper>;
 type Desk={paper:Omit<Replay,'decisions'>;decisions?:Replay['decisions'];phase4?:Awaited<ReturnType<typeof marketReport>>['phase4'];portfolios?:Awaited<ReturnType<typeof marketReport>>['portfolios']};
-type Point=Pick<MarketSample,'hour'|'ask'|'hashvalue'>;
 type Overview=Awaited<ReturnType<typeof marketPublicOverview>>;
-const sats=(n:number)=>n.toLocaleString('en-US')+' sats';
-const number=(n:number)=>n.toLocaleString('en-US');
+const number=(n:number)=>utilityCount(n,'en');
+const sats=(n:number)=>number(n)+' sats';
 const clock=(n:number)=>new Date(n).toISOString().slice(0,16).replace('T',' ')+' UTC';
-const day=(n:number)=>new Intl.DateTimeFormat('en-US',{month:'short',day:'numeric',timeZone:'UTC'}).format(n);
-function MarketChart({points}:{points:Point[]}){
-  const id=useId(),w=720,h=228,l=16,r=16,top=24,bottom=20;
-  if(!points.length)return <div className="lm-chart-empty"><Activity size={24}/><strong>Waiting for a verified snapshot</strong><span>The chart only plots observations received from the monitoring feed.</span></div>;
-  const values=points.flatMap(p=>[p.ask,p.hashvalue]),rawMin=Math.min(...values),rawMax=Math.max(...values);
-  const step=Math.max(1000,Math.ceil((rawMax-rawMin)/3000)*1000);
-  const lo=Math.max(0,Math.floor(rawMin/step)*step-step),hi=Math.ceil(rawMax/step)*step+step;
-  const first=points[0],last=points.at(-1)!,span=last.hour-first.hour;
-  const x=(v:number)=>span?l+(v-first.hour)/span*(w-l-r):w/2;
-  const y=(v:number)=>h-bottom-(v-lo)/(hi-lo)*(h-top-bottom);
-  const ticks=Array.from({length:4},(_,i)=>lo+i*(hi-lo)/3);
-  const color={ask:'#eec27c',hashvalue:'#dafa82'};
-  return <figure className="lm-chart" aria-labelledby={id+'-cap'}>
-    <figcaption id={id+'-cap'}><span><i className="lm-dot amber"/> Braiins rental quote</span><span><i className="lm-dot lime"/> Bitcoin gross benchmark</span></figcaption>
-    <div className="lm-chart-grid"><div className="lm-axis" aria-hidden="true">{ticks.map(n=><span key={n} style={{top:(y(n)/h*100)+'%'}}>{Math.round(n/1000)}k</span>)}</div>
-      <svg viewBox={'0 0 '+w+' '+h} preserveAspectRatio="none" role="img" aria-label={'Hourly quotes in sats per PH per day. Latest rental '+sats(last.ask)+'; gross benchmark '+sats(last.hashvalue)+'. Gaps indicate missing observations.'}>
-        {ticks.map(n=><line key={n} x1={0} y1={y(n)} x2={w} y2={y(n)} stroke="#303a36" strokeDasharray="4 6" vectorEffect="non-scaling-stroke"/>)}
-        {(['ask','hashvalue'] as const).map(key=><g key={key}>
-          <path d={points.map((p,i)=>(i&&p.hour-points[i-1].hour===PAPER_HOUR?'L':'M')+x(p.hour)+' '+y(p[key])).join(' ')} stroke={color[key]} strokeWidth="2.5" fill="none" vectorEffect="non-scaling-stroke"/>
-          {points.map((p,i)=>points.length<=24||i===points.length-1?<circle key={p.hour} cx={x(p.hour)} cy={y(p[key])} r={i===points.length-1?5:3} fill={color[key]}/>:null)}
-        </g>)}
-      </svg>
-    </div>
-    <div className="lm-dates"><span>{day(first.hour)} UTC</span><span>{clock(last.hour)}</span></div>
-    <p className="lm-chart-note">{points.length} recorded {points.length===1?'hour':'hours'} · sats per PH/s-day · missing hours are not interpolated</p>
-  </figure>;
-}
 export default function LammbMarketDesk({initial}:{initial:Overview|null}){
   const wallet=useLammbWallet();
   useEffect(()=>{
@@ -113,29 +88,24 @@ export default function LammbMarketDesk({initial}:{initial:Overview|null}){
   }
   return <main className="lm-shell ops-workspace">
     <LammbMiningNav/>
-    <header className="lm-hero ops-page-title" id="operator">
-      <div className="lm-herocopy"><div className="lm-kicker"><Bitcoin size={16}/> LAMMB GENESIS</div>
-        <h1>Bitcoin Mining Desk</h1>
-        <p>Track what it costs to mine Bitcoin against simply holding it.</p>
-        <div className="lm-actions"><a className="lm-button" href="#markets">Mining overview <ArrowRight size={15}/></a></div>
-      </div>
-    </header>
-    <div className="lm-strip"><span><span className="lm-dot lime"/> <strong>Paper mining only</strong></span><span><i className={'lm-dot '+(!sample||stale?'amber':'lime')}/> {sample&&!stale?'Market snapshot verified':sample?'Last snapshot is stale':'Waiting for market data'}</span></div>
+    <UtilityTitle id="operator" title="Bitcoin Mining Desk" description="Compare observed hashpower quotes with a Bitcoin benchmark. Modeled results are not mining income." kicker={<><UtilityStatus>Paper mining only</UtilityStatus><UtilityStatus tone={sample&&!stale?'evidence':'limited'}>{sample&&!stale?'Market snapshot verified':sample?'Last snapshot is stale':'Waiting for market data'}</UtilityStatus></>}>
+      <a className="lm-button" href="#markets">Mining overview <ArrowRight size={15}/></a>{sample&&<span className="ut-kicker">Observed <UtilityTime at={sample.observed}/></span>}
+    </UtilityTitle>
 
     <section className="lm-section" id="markets" aria-labelledby="lm-market-title">
       <div className="lm-section-head"><div><h2 id="lm-market-title">Mining overview</h2></div>
         <button className="lm-button lm-refresh" disabled={refreshing} onClick={()=>void loadOverview()} type="button"><RefreshCw size={16}/> {refreshing?'Checking…':'Refresh data'}</button></div>
-      <div className="lm-market-grid"><article className="lm-card lm-signal"><div className="lm-card-head"><strong>6-hour paper signal</strong><span className={sample&&!stale&&v?.reason==='pass'?'lm-good':'lm-amber'}>{signal}</span></div>
+      <div className="lm-market-grid"><article className="lm-card lm-signal"><div className="lm-card-head"><strong>6-hour paper signal</strong><span className="ut-status" data-tone={sample&&!stale&&v?.reason==='pass'?'evidence':'limited'}>{signal}</span></div>
           {sample&&v?<><div className="lm-number">{(v.margin/100).toFixed(2)}<small>%</small></div><p>{stale?'Last modeled margin · not a current signal':v.reason==='pass'?'Modeled margin after assumed fees':'Modeled margin after assumed fees · '+v.reason}</p>
             <dl><div><dt>Rental quote</dt><dd>{number(sample.ask)} sats</dd></div><div><dt>Gross network benchmark</dt><dd>{number(sample.hashvalue)} sats</dd></div><div><dt>Break-even quote</dt><dd>{v.breakEvenAsk===null?'Below minimum':sats(v.breakEvenAsk)}</dd></div></dl>
             <p className="lm-source">Quotes in sats per PH/s-day · {displayDate}</p></>:<p>We won’t show a signal before an observation has been verified.</p>}
         </article>
         <details className="lm-disclosure lm-market-history"><summary>7-day market chart</summary><article className="lm-card lm-chart-card"><div className="lm-card-head"><strong>Hashpower economics</strong><span>7-DAY WINDOW</span></div>
-        <MarketChart points={overview?.history??[]}/>
+        <UtilityMiningChart points={overview?.history??[]}/>
         <p className="lm-source">Hourly Braiins quotes and Bitcoin network difficulty + fees. The gross benchmark is not a pool payout.</p></article></details>
       </div>
-      {publicError&&<p className="lm-note" role="status">The feed couldn’t be refreshed. {sample?'Showing the last response, with no current signal.':'Try Refresh data in a moment.'}</p>}
-      {overview&&!overview.marketAvailable&&!publicError&&<p className="lm-note" role="status">Market observations are temporarily unavailable. Treasury data loads independently.</p>}
+      {publicError&&<UtilityNotice tone="unavailable" announce>The feed couldn’t be refreshed. {sample?'Showing the last response, with no current signal.':'Try Refresh data in a moment.'}</UtilityNotice>}
+      {overview&&!overview.marketAvailable&&!publicError&&<UtilityNotice tone="unavailable" announce>Market observations are temporarily unavailable. Treasury data loads independently.</UtilityNotice>}
     </section>
 
     <LammbSpotSignal signal={publicError?null:overview?.phase4??null}/>

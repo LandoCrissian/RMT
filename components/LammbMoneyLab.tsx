@@ -1,5 +1,6 @@
 'use client';
 
+import './utility-ui.css';
 import {useState} from 'react';
 import {ArrowDownRight,ArrowLeft,ArrowRight,ArrowUpRight,BarChart3,Coins,Copy,FlaskConical,Layers3,RotateCcw,ShieldCheck,Sparkles,Telescope} from 'lucide-react';
 import {LAMMB_SUPPLY,MODEL_DEFAULT,MODEL_SCENARIOS,SPOTLIGHT_TIERS,modelMoney,type MoneyInputs} from '@/lib/lammb-money-lab';
@@ -61,7 +62,7 @@ export default function LammbMoneyLab(){
     try{await navigator.clipboard.writeText(message);setCopyState('Scenario copied.');}
     catch{setCopyState('Copy is unavailable in this browser.');}
   }
-  return <main className="lv-shell lm-shell">
+  return <main className="lv-shell lm-shell utility-adjacent">
     <nav className="lv-top" aria-label="Money Lab navigation"><a className="lv-brand" href="/">RMT<span>.</span></a>
       <a href={VAULT_PATH}><ArrowLeft size={16}/> Back to LAMMB Vault</a></nav>
     <header className="lm-hero">

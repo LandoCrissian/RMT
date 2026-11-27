@@ -1,5 +1,6 @@
 'use client';
 
+import './utility-ui.css';
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {Copy,ShieldCheck} from 'lucide-react';
 import {miningOwnerPath} from '@/lib/account-navigation';
@@ -60,7 +61,7 @@ export function LammbMiningOwner(){
   try{await navigator.clipboard.writeText(url);setMessage('Link copied. Open it in Safari or Chrome.');}
   catch{setCopyValue(url);}
  }
- return <main className="lm-shell lm-owner-page">
+ return <main className="lm-shell lm-owner-page utility-adjacent">
   <FirebaseSessionBridge onChange={()=>void confirm()}/>
   <LammbMiningNav owner/>
   <header className="lm-owner-header"><div className="lm-kicker"><ShieldCheck size={16}/> LAMMB VAULT</div><h1>Owner access</h1><p>Connect Braiins for read-only pool telemetry.</p></header>
