@@ -3,6 +3,7 @@ import {ArrowLeft,ArrowRight,ArrowUpRight,ChevronRight,Layers,ShieldCheck} from 
 import {notFound} from 'next/navigation';
 import {appCategories,appCenterPath,findApp,listApps,parseAppCategory,reviewedAppStopHref,reviewedExternalHref} from '@/lib/app-center';
 import {appPageAlternates,localizedPath,type PublicLanguage} from '@/lib/public-locales';
+import {appSocialMetadata} from '@/lib/app-social';
 import './app-center.css';
 
 const labels={
@@ -14,7 +15,7 @@ export function appCenterMetadata(lang:PublicLanguage,slug?:string):Metadata{
  const app=slug?findApp(slug):undefined;
  if(slug&&!app)return {robots:{index:false,follow:false}};
  const t=labels[lang];
- return {title:(app?app.name+' · ':'')+t.title+' | RMT',description:app?.subtitle[lang]??t.lead,alternates:appPageAlternates(lang,slug)};
+ return {title:(app?app.name+' · ':'')+t.title+' | RMT',description:app?.subtitle[lang]??t.lead,alternates:appPageAlternates(lang,slug),...appSocialMetadata(app?.slug,lang)};
 }
 
 function AppNav({lang,slug,category}:{lang:PublicLanguage;slug?:string;category?:string}){
