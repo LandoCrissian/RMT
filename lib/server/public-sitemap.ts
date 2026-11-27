@@ -1,5 +1,6 @@
 import {RMT_PUBLIC_ORIGIN, projectShareUrl} from '../project-sharing';
-import {localizedPublicPaths, publicPageAlternates, projectAlternates, type PublicSurface} from '../public-locales';
+import {listApps} from '../app-center';
+import {appPageAlternates,localizedPublicPaths, publicPageAlternates, projectAlternates, type PublicSurface} from '../public-locales';
 
 const uncached = {
   'Cache-Control': 'no-store',
@@ -16,6 +17,7 @@ export async function availableSitemap(loadPublicCatalog: () => Promise<{project
     const alternateLinks = new Map<string, string>();
     const pairs = [
       ...(Object.keys(localizedPublicPaths) as PublicSurface[]).map(surface=>publicPageAlternates(surface,'en').languages as Record<string,string>),
+      ...listApps().map(({slug})=>appPageAlternates('en',slug).languages),
       ...projects.map(({slug})=>projectAlternates(slug,'en').languages),
     ];
     for (const pair of pairs) {

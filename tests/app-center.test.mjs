@@ -1,0 +1,52 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {readFileSync} from 'node:fs';
+import {buildSync} from 'esbuild';
+const {outputFiles:[{text}]}=buildSync({stdin:{contents:`
+ export * from './lib/app-center';
+ export {localizedPath,publicRouteLanguage,appPageAlternates} from './lib/public-locales';
+ export {mobileBackRoute} from './lib/mobile-back';
+ `,resolveDir:process.cwd()},bundle:true,write:false,format:'esm'});
+const {listApps,findApp,parseAppCategory,reviewedExternalHref,appProjectAccess,localizedPath,publicRouteLanguage,appPageAlternates,mobileBackRoute}=await import('data:text/javascript;base64,'+Buffer.from(text).toString('base64'));
+
+test('catalog contains the editorial pilot only and does not invent entries for other categories',()=>{
+ const ms=findApp('multisea');
+ assert.deepEqual(listApps().map(a=>a.slug),['multisea']);
+ assert.deepEqual(listApps('marketplaces'),[ms]);
+ assert.deepEqual(listApps('games'),[]);
+ assert.equal(findApp('not-registered'),undefined);
+ assert.equal(parseAppCategory(['tools','games']),undefined);
+ assert.equal(parseAppCategory('__proto__'),undefined);
+ assert.equal(parseAppCategory('tools'),'tools');
+ assert.ok(ms.subtitle.en&&ms.subtitle.es);
+});
+test('external and opt-in referral destinations are exact and reject unreviewed variants',()=>{
+ const origin='https://multisea.io';
+ assert.equal(reviewedExternalHref(origin+'/',origin),origin+'/');
+ assert.equal(reviewedExternalHref(origin+'/?ref=bude',origin,'bude'),origin+'/?ref=bude');
+ for(const url of ['http://multisea.io/','https://multisea.io.evil.test/','https://multisea.io@else.test/','https://user@multisea.io/','https://multisea.io:123/','https://multisea.io/jump','https://multisea.io/#z','https://multisea.io/?ref=bude']){
+  assert.equal(reviewedExternalHref(url,origin),null,url);
+ }
+ for(const suffix of ['?ref=other','?ref=bude&next=x','?ref=bude&ref=bude','?redirect=a'])assert.equal(reviewedExternalHref(origin+'/'+suffix,origin,'bude'),null);
+ const source=readFileSync('components/AppCenter.tsx','utf8');
+ assert.equal((source.match(/rel="noopener noreferrer"/g)||[]).length,2);
+ assert.doesNotMatch(source,/<iframe|<form|\bfetch\(|postMessage|recordSiteMetric|localStorage/i);
+});
+test('Library and Studio resolve only reviewed catalog bindings and verified ownership',()=>{
+ const project={id:'known',visible:true,storefrontReady:true,viewerIsVerifiedOwner:true};
+ const allowed={status:'listed',binding:{projectId:'known',state:'approved'}};
+ assert.deepEqual(appProjectAccess(findApp('multisea'),project),{canUseProjectBookmark:false,canOpenManagement:false});
+ for(const [app,p] of [[allowed,{...project,id:'other'}],[allowed,{...project,visible:false}],[allowed,{...project,storefrontReady:false}],[{...allowed,status:'disabled'},project],[{...allowed,binding:{...allowed.binding,state:'revoked'}},project]]){
+  assert.deepEqual(appProjectAccess(app,p),{canUseProjectBookmark:false,canOpenManagement:false});
+ }
+ assert.deepEqual(appProjectAccess(allowed,{...project,viewerIsVerifiedOwner:false}),{canUseProjectBookmark:true,canOpenManagement:false});
+ assert.deepEqual(appProjectAccess(allowed,project),{canUseProjectBookmark:true,canOpenManagement:true});
+});
+test('regional paths, canonical pairing and safe mobile back include App Center',()=>{
+ assert.equal(localizedPath('/apps?category=marketplaces','es'),'/es/apps?category=marketplaces');
+ assert.equal(localizedPath('/es/apps/multisea','en'),'/apps/multisea');
+ assert.equal(publicRouteLanguage('/es/apps/multisea'),'es');
+ assert.equal(appPageAlternates('es','multisea').canonical,'https://rmtlaunch.fun/es/apps/multisea');
+ assert.equal(mobileBackRoute('https://rmtlaunch.fun/es/apps/multisea','https://rmtlaunch.fun'),true);
+ assert.equal(mobileBackRoute('https://multisea.io/','https://rmtlaunch.fun'),false);
+});

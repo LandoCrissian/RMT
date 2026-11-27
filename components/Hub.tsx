@@ -828,6 +828,7 @@ function HubContent({ initialNow,publishedEvents,marketEnabled,initialProjectId,
           <Icon size={19} strokeWidth={1.8} /><span>{t(label)}</span>
           {id === 'library' && savedProjects.length > 0 && <span className="nav-count">{savedProjects.length}</span>}
         </button>)}
+        {!maintenance&&<a className="nav-item" href={path('/apps')}><LayoutGrid size={19} aria-hidden="true"/><span>{language==='es'?'Centro de apps':'App Center'}</span></a>}
         <a className="nav-item" href={path('/mint-radar')}><Radar size={19} aria-hidden="true"/><span>{t("Mint Radar")}</span></a>
         <a className="nav-item" href={path('/operations')}><Radio size={19} strokeWidth={1.8}/><span>{language==='es'?'Operaciones RMT':'RMT Operations'}</span></a>
         <a className="nav-item" href={path('/calendar')}><Compass size={19} strokeWidth={1.8}/><span>{t("Ecosystem calendar")}</span></a>

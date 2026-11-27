@@ -1,11 +1,10 @@
-import type {Metadata} from 'next';
-
 const origin = 'https://rmtlaunch.fun';
 export const routeLanguageHeader = 'x-rmt-render-language';
 export const localizedPublicPaths = {
   directory: {en:'/', es:'/es'},
   guide: {en:'/guide', es:'/es/guia'},
   calendar: {en:'/calendar', es:'/es/calendar'},
+  appCenter: {en:'/apps', es:'/es/apps'},
   operations: {en:'/operations', es:'/es/operations'},
   signalRoom: {en:'/operations/signal-room', es:'/es/operations/signal-room'},
   mintRadar: {en:'/mint-radar', es:'/es/mint-radar'},
@@ -17,7 +16,7 @@ export const localizedPublicPaths = {
 export type PublicSurface = keyof typeof localizedPublicPaths;
 export type PublicLanguage = 'en' | 'es';
 
-export function publicPageAlternates(page: PublicSurface, language: PublicLanguage): NonNullable<Metadata['alternates']> {
+export function publicPageAlternates(page: PublicSurface, language: PublicLanguage) {
   const {en, es} = localizedPublicPaths[page];
   return {canonical: origin + localizedPublicPaths[page][language], languages: {en: origin + en, es: origin + es, 'x-default': origin + en}};
 }
@@ -26,7 +25,7 @@ export function publicRouteLanguage(pathname: string): PublicLanguage {
   let path: string;
   try {path = decodeURIComponent(pathname).replace(/\/$/, '') || '/';} catch {return 'en';}
   if (path === '/es/lammb-vault/mint-desk') return 'es';
-  return Object.values(localizedPublicPaths).some(pair => pair.es === path) || /^\/es\/(?:projects|events)\/[A-Za-z0-9_-]+$/.test(path) ? 'es' : 'en';
+  return Object.values(localizedPublicPaths).some(pair => pair.es === path) || /^\/es\/(?:projects|events|apps)\/[A-Za-z0-9_-]+$/.test(path) ? 'es' : 'en';
 }
 
 /** Browser language only suggests an available translation. It never changes the route. */
@@ -49,14 +48,20 @@ export function localizedPath(url: string, language: PublicLanguage): string {
   if (path === '/' || path === '/es') return localizedPublicPaths.directory[language] + tail;
   if (path === '/guide' || path === '/es/guia') return localizedPublicPaths.guide[language] + tail;
   if (path === '/calendar' || path === '/es/calendar') return localizedPublicPaths.calendar[language] + tail;
+  if (path === '/apps' || path === '/es/apps') return localizedPublicPaths.appCenter[language] + tail;
   if (path === '/operations' || path === '/es/operations') return localizedPublicPaths.operations[language] + tail;
   if (path === '/operations/signal-room' || path === '/es/operations/signal-room') return localizedPublicPaths.signalRoom[language] + tail;
   if (path === '/mint-radar' || path === '/es/mint-radar') return localizedPublicPaths.mintRadar[language] + tail;
   if (path === '/operations/nft-trading' || path === '/es/operations/nft-trading') return localizedPublicPaths.nftPaper[language] + tail;
   if (path === '/bitcoin-mining' || path === '/es/bitcoin-mining') return localizedPublicPaths.mining[language] + tail;
   if (path === '/treasury' || path === '/es/treasury') return localizedPublicPaths.treasury[language] + tail;
-  const project = path.match(/^\/(?:es\/)?(projects|events)\/([A-Za-z0-9_%.-]+)\/?$/);
+  const project = path.match(/^\/(?:es\/)?(projects|events|apps)\/([A-Za-z0-9_%.-]+)\/?$/);
   return project ? (language === 'es' ? '/es' : '') + '/' + project[1] + '/' + project[2] + tail : url;
+}
+export function appPageAlternates(language:PublicLanguage,slug?:string){
+  if (!slug) return publicPageAlternates('appCenter',language);
+  const en=origin+'/apps/'+encodeURIComponent(slug),es=origin+'/es/apps/'+encodeURIComponent(slug);
+  return {canonical:language==='es'?es:en,languages:{en,es,'x-default':en}};
 }
 export function projectAlternates(slug: string, language: PublicLanguage) {
   const en = origin + '/projects/' + encodeURIComponent(slug);
