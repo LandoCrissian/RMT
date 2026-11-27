@@ -18,7 +18,7 @@ type Props = {
 };
 
 export default function DirectoryFilters({categories,selected,onApply,projects,query,savedIds}: Props) {
-  const {t}=usePublicLocale();
+  const {t,language}=usePublicLocale();
   const trigger = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDialogElement>(null);
   const [open,setOpen] = useState(false);
@@ -27,7 +27,7 @@ export default function DirectoryFilters({categories,selected,onApply,projects,q
   const dialogId = useId();
   const applied = categories.filter(category => selected.includes(category.id));
   const pending = categories.filter(category => draft.includes(category.id)).map(category => category.id);
-  const scope = open ? searchProjects(projects,{query,savedIds}) : [];
+  const scope = open ? searchProjects(projects,{query,savedIds,language}) : [];
   const matches = scope.filter(project => !pending.length || pending.some(id => matchesDirectoryCategory(project,id))).length;
   useLayoutEffect(() => {
     if (!open) return;
@@ -58,6 +58,7 @@ export default function DirectoryFilters({categories,selected,onApply,projects,q
     </button>
     {applied.length>0&&<div className="applied-categories" role="group" aria-label={t("Applied categories")}>
       {applied.slice(0,2).map(category => <button key={category.id} type="button" aria-label={t('Remove {category} filter').replace('{category}',t(category.name))} onClick={()=>onApply(selected.filter(id=>id!==category.id))}>{t(category.name)}<X size={13}/></button>)}
+      {applied.length>1&&<button type="button" onClick={()=>onApply([])}>{t("Reset filters")}</button>}
       {applied.length>2&&<button type="button" aria-label={t('View all {count} applied categories').replace('{count}',String(applied.length))} onClick={begin}>+{applied.length-2}</button>}
     </div>}
     {open&&<dialog className="category-panel" ref={panel} id={dialogId} aria-labelledby={title} onCancel={event=>{event.preventDefault();setOpen(false);}} onClick={event=>{if(event.target===event.currentTarget){const box=event.currentTarget.getBoundingClientRect();if(event.clientX<box.left||event.clientX>box.right||event.clientY<box.top||event.clientY>box.bottom)setOpen(false);}}}>

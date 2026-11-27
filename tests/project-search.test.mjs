@@ -68,3 +68,17 @@ test('taxonomy filters combine primary and secondary assignments without duplica
   assert.deepEqual(searchProjects(projects,{categories:['unused-category']}),[]);
   assert.deepEqual(searchProjects([suited],{categories:['gaming']}),[suited]);
 });
+
+test('reviewed X handles and full profile URLs are distinct from unrelated links',()=>{
+  const p=seedProjects.find(x=>x.id==='rektobear');
+  assert.equal(projectMatchesSearch(p,'@DIGGY4CRYPT'),true);
+  assert.equal(projectMatchesSearch(p,'@diggy'),true);
+  assert.equal(projectMatchesSearch(p,'https://x.com/diggy'),false);
+  assert.equal(projectMatchesSearch({...p,officialXProfile:undefined},'@diggy4crypt'),false);
+});
+test('reviewed project contract search requires the complete address and ignores incidental address copy',()=>{
+  const contract='0xc0c986fded8545c16c9befe78af1913b4da67b67';
+  assert.deepEqual(searchProjects(seedProjects,{query:'0x'+contract.slice(2).toUpperCase()}).map(x=>x.id),['rektobear']);
+  assert.deepEqual(searchProjects(seedProjects,{query:contract.slice(0,-1)}),[]);
+  assert.equal(projectMatchesSearch({...seedProjects[0],description:contract},contract),false);
+});

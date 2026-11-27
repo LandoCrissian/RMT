@@ -1,4 +1,18 @@
 const messages: Record<string,string> = {
+  "Best match": "Más relevantes",
+  "Suggested projects": "Proyectos sugeridos",
+  "Recent searches": "Búsquedas recientes",
+  "Clear recent searches": "Borrar búsquedas recientes",
+  "Reset filters": "Restablecer filtros",
+  "your library": "tu biblioteca",
+  "all projects": "todos los proyectos",
+  "{count} match outside this view.": "{count} coincidencia fuera de esta vista.",
+  "{count} matches outside this view.": "{count} coincidencias fuera de esta vista.",
+  "Use the full Robinhood Chain contract address. Only reviewed contract matches appear here.": "Usa la dirección completa del contrato en Robinhood Chain. Aquí solo aparecen coincidencias con contratos revisados.",
+  "Try the project’s reviewed X handle or search by name.": "Prueba con la cuenta de X revisada del proyecto o busca por nombre.",
+  "Try a shorter name, a category, or a reviewed @handle.": "Prueba con un nombre más corto, una categoría o un @usuario revisado.",
+  "Explore early discoveries in Mint Radar": "Explorar hallazgos en el radar",
+
   "What’s new on RMT": "Novedades en RMT",
   "Carousel controls": "Controles del carrusel",
   "carousel": "carrusel",

@@ -145,3 +145,9 @@ test('an unready Radar reference cannot become a homepage slide through a direct
  const manual=makeProject('manual-project',{listedAt});
  assert.deepEqual(ids(homepageRecentProjects([direct,manual],now)),[manual.id]);
 });
+
+test('default search orders exact and prefix names ahead of incidental text, and explicit name sort still works',()=>{
+ const projects=[makeProject('ad',{name:'A Project',description:'Orbit'}),makeProject('root',{name:'Orbit'}),makeProject('more',{name:'Orbitals'})];
+ assert.deepEqual(ids(discoverProjects(projects,{query:'orbit'}).items),['root','more','ad']);
+ assert.deepEqual(ids(discoverProjects(projects,{query:'orbit',sort:'name'}).items),['ad','root','more']);
+});

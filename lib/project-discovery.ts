@@ -1,14 +1,15 @@
 import type { Project } from './catalog';
-import { searchProjects } from './project-search';
+import { projectSearchScore, searchProjects } from './project-search';
 import {storefrontReady} from './storefront-readiness';
 
-export type DirectorySort = 'name' | 'recent';
+export type DirectorySort = 'name' | 'recent' | 'relevance';
 export const DIRECTORY_PAGE_SIZE = 8;
 const DEFAULT_RECENT_PROJECTS = 6;
 const MAX_PAGE_SIZE = 48;
 
 type DiscoveryOptions = {
   query?: string;
+  language?: string;
   category?: string;
   categories?: readonly string[];
   savedIds?: readonly string[];
@@ -55,7 +56,12 @@ export function discoverProjects(projects: readonly Project[], options: Discover
   const requestedSize = options.pageSize;
   const pageSize = typeof requestedSize === 'number' && Number.isFinite(requestedSize) && requestedSize > 0
     ? Math.max(1, Math.min(MAX_PAGE_SIZE, Math.floor(requestedSize))) : DIRECTORY_PAGE_SIZE;
-  const matches = searchProjects(projects, options).sort(options.sort === 'recent' ? byRecent : byName);
+  const matches = searchProjects(projects, options);
+  const query=options.query?.trim();
+  if(query&&(!options.sort||options.sort==='relevance')){
+    const scores=new Map(matches.map(p=>[p.id,projectSearchScore(p,query,options.language)]));
+    matches.sort((a,b)=>(scores.get(b.id)!-scores.get(a.id)!)||byName(a,b));
+  }else matches.sort(options.sort==='recent'?byRecent:byName);
   const total = matches.length;
   const pageCount = Math.max(1, Math.ceil(total / pageSize));
   const requestedPage = options.page;

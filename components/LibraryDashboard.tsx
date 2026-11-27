@@ -5,6 +5,7 @@ import type {Project} from '@/lib/catalog';
 import {defaultLibraryPreferences,libraryPreferences,type LibraryDashboardData,type LibraryPreferences} from '@/lib/library-dashboard';
 import {directoryCardUsd,formatFloorEth,formatFloorUsd,lastKnownFloorAge,validFloorPoint} from '@/lib/directory-floor-label';
 import {searchProjects,projectCategoryLabels} from '@/lib/project-search';
+import {storefrontReady} from '@/lib/storefront-readiness';
 import {projectPath} from '@/lib/project-sharing';
 import {usePublicLocale} from './PublicLocaleContext';
 import {followPublicLink} from './public-link';
@@ -103,7 +104,7 @@ export default function LibraryDashboard({visit,projects,account,ready,query,onO
  }
  const chosen=prefs.collections.find(c=>c.id===collection);
  const pinSet=useMemo(()=>new Set(prefs.pinned),[prefs.pinned]);
- const selected=searchProjects(projects,{query}).filter(p=>!chosen||chosen.projects.includes(p.id));
+ const selected=searchProjects(query.trim()?projects.filter(storefrontReady):projects,{query,language}).filter(p=>!chosen||chosen.projects.includes(p.id));
  const order=new Map(projects.map((p,i)=>[p.id,i]));
  selected.sort((a,b)=>Number(pinSet.has(b.id))-Number(pinSet.has(a.id))||
    (prefs.sort==='name'?a.name.localeCompare(b.name,language,{sensitivity:'base',numeric:true}):
