@@ -1,13 +1,13 @@
 import type {Metadata} from 'next';
-import {ArrowLeft,ArrowRight,ArrowUpRight,ChevronRight,Compass,Layers,ShieldCheck,Store} from 'lucide-react';
+import {ArrowLeft,ArrowRight,ArrowUpRight,Check,ChevronRight,Layers,ShieldCheck} from 'lucide-react';
 import {notFound} from 'next/navigation';
 import {appCategories,appCenterPath,findApp,listApps,parseAppCategory,reviewedExternalHref} from '@/lib/app-center';
 import {appPageAlternates,localizedPath,type PublicLanguage} from '@/lib/public-locales';
 import './app-center.css';
 
 const labels={
- en:{title:'App Center',tag:'RMT / INDEPENDENT APPS',headline:'Explore ecosystem apps.',lead:'Find tools built by independent teams. See what an app does before you open it.',all:'All applications',filter:'Browse by category',featured:'Editorial spotlight',explore:'Explore app',external:'Opens externally',empty:'No apps in this category yet.',back:'All apps',discover:'Discover',library:'My Library',studio:'Builder Studio',overview:'What you can do',about:'About this app',handoff:'External launch',open:'Open MultiSea',ref:'Open with referral',attribution:'The optional link sends ref=bude to MultiSea. Any referral benefit is unverified.',boundary:'Both links open MultiSea in a new tab. RMT does not share your account or connect to your wallet.',independent:'Independent application · No partnership implied',brand:'RMT editorial illustration',source:'Official site',builderTitle:'Building an app?',builderCopy:'Start with a free RMT project listing or manage a project you already own.',culture:'Independent by design.',emptyFoot:'Browse all apps to see what is available now.'},
- es:{title:'Centro de apps',tag:'RMT / APPS INDEPENDIENTES',headline:'Explora apps del ecosistema.',lead:'Encuentra herramientas de equipos independientes. Descubre qué ofrece cada app antes de abrirla.',all:'Todas las apps',filter:'Explorar por categoría',featured:'Selección editorial',explore:'Explorar app',external:'Se abre fuera de RMT',empty:'Aún no hay apps en esta categoría.',back:'Todas las apps',discover:'Descubrir',library:'Mi biblioteca',studio:'Estudio de creadores',overview:'Qué puedes hacer',about:'Sobre esta app',handoff:'Abrir sitio externo',open:'Abrir MultiSea',ref:'Abrir con referido',attribution:'El enlace opcional envía ref=bude a MultiSea. No se verificó ningún beneficio.',boundary:'Ambos enlaces abren MultiSea en otra pestaña. RMT no comparte tu cuenta ni conecta tu cartera.',independent:'App independiente · No implica una asociación',brand:'Ilustración editorial de RMT',source:'Sitio oficial',builderTitle:'¿Creas una app?',builderCopy:'Publica un proyecto gratis en RMT o gestiona un proyecto del que ya eres titular.',culture:'Independencia por diseño.',emptyFoot:'Explora todas las apps disponibles.'},
+ en:{title:'App Center',tag:'INDEPENDENT APPS',lead:'Discover tools built by the Robinhood Chain community.',all:'All applications',filter:'Browse by category',featured:'Featured app',explore:'View app profile',external:'Opens on MultiSea',empty:'No apps in this category yet.',back:'All apps',discover:'Discover',library:'My Library',studio:'Builder Studio',overview:'What you can do',about:'About this app',handoff:'External launch',open:'Open MultiSea',ref:'Referral option',openRef:'Open with referral',attribution:'The optional link sends ref=bude to MultiSea. Any referral benefit is unverified.',boundary:'Links open in a new tab. RMT doesn’t share your account or connect to your wallet.',independent:'Independent app · No partnership implied',builderTitle:'Building an app?',builderCopy:'List your project for free or manage a project you already own.',emptyFoot:'Browse all apps'},
+ es:{title:'Centro de apps',tag:'APPS INDEPENDIENTES',lead:'Descubre herramientas creadas por la comunidad de Robinhood Chain.',all:'Todas las apps',filter:'Explorar por categoría',featured:'App destacada',explore:'Ver ficha de la app',external:'Se abre en MultiSea',empty:'Aún no hay apps en esta categoría.',back:'Todas las apps',discover:'Descubrir',library:'Mi biblioteca',studio:'Estudio de creadores',overview:'Qué puedes hacer',about:'Sobre esta app',handoff:'Sitio externo',open:'Abrir MultiSea',ref:'Opción de referido',openRef:'Abrir con referido',attribution:'El enlace opcional envía ref=bude a MultiSea. No se verificó ningún beneficio.',boundary:'Los enlaces se abren en otra pestaña. RMT no comparte tu cuenta ni conecta tu cartera.',independent:'App independiente · No implica una asociación',builderTitle:'¿Creas una app?',builderCopy:'Publica tu proyecto gratis o gestiona uno del que ya eres titular.',emptyFoot:'Explorar todas las apps'},
 } as const;
 
 export function appCenterMetadata(lang:PublicLanguage,slug?:string):Metadata{
@@ -21,57 +21,59 @@ function AppNav({lang,slug,category}:{lang:PublicLanguage;slug?:string;category?
  const t=labels[lang], opposite=lang==='es'?'en':'es';
  const swap=appCenterPath(opposite,slug)+(category?'?category='+category:'');
  return <header className="ac-nav"><div className="ac-wrap ac-nav-row">
-  <a href={localizedPath('/',lang)} className="ac-home" aria-label={lang==='es'?'Inicio de RMT':'RMT home'}><img src="/icons/rmt-mark-v5.png" width="29" height="29" alt=""/>RMT<span>.</span></a>
-  <nav aria-label={t.title}>
+  <a href={localizedPath('/',lang)} className="ac-home" aria-label={lang==='es'?'Inicio de RMT':'RMT home'}><img src="/icons/rmt-mark-v5.png" width="27" height="27" alt=""/><strong className="brand-word">RMT<span className="brand-dot">.</span></strong></a>
+  <nav className="ac-context" aria-label={lang==='es'?'Navegación de apps':'App navigation'}>
    <a href={localizedPath('/',lang)}>{t.discover}</a>
    <a href={appCenterPath(lang)} aria-current={slug?undefined:'page'}>{t.title}</a>
    <a href={localizedPath('/',lang)+'#library'}>{t.library}</a>
   </nav>
-  <a href={swap} lang={opposite} hrefLang={opposite} className="ac-language">{opposite==='es'?'Español':'English'}</a>
+  <a href={swap} lang={opposite} hrefLang={opposite} className="ac-language public-language-link"><span className="public-language-label">{opposite==='es'?'Español':'English'}</span></a>
  </div></header>;
 }
 
-function Waves({label}:{label:string}){
- return <div className="ac-art" aria-hidden="true">
-  <svg viewBox="0 0 580 300" preserveAspectRatio="xMidYMid slice" fill="none">
-   <g stroke="#cce8a5" strokeOpacity=".58" strokeWidth="1.25">
-    {Array.from({length:15},(_,i)=><path key={i} opacity={(i+8)/24} d={`M-30 ${152+i*11}C100 ${130+i*8} 100 ${25+i*10} 221 ${78+i*8}S367 ${265+i*7} 485 ${172+i*9}S551 ${116+i*9} 618 ${112+i*10}`}/>)}
-   </g><circle cx="437" cy="102" r="68" stroke="#e3f7b3" strokeOpacity=".25"/><circle cx="437" cy="102" r="52" stroke="#e3f7b3" strokeOpacity=".28" strokeDasharray="1 5"/>
-   <path d="M417 102h40m-20-20v40" stroke="#e3f7b3" strokeOpacity=".65"/><circle cx="437" cy="102" r="3" fill="#e3f7b3"/>
-  </svg><span>{label}</span>
- </div>;
+function Features({app,lang}:{app:NonNullable<ReturnType<typeof findApp>>;lang:PublicLanguage}){
+ return <><h3>{labels[lang].overview}</h3><ul className="ac-features">{app.features.map(f=><li key={f.en}><Check size={15} aria-hidden="true"/>{f[lang]}</li>)}</ul></>;
 }
 
 export function AppCenter({lang,slug,query}:{lang:PublicLanguage;slug?:string;query?:unknown}){
  const t=labels[lang], category=parseAppCategory(query), home=appCenterPath(lang), app=slug?findApp(slug):undefined;
  if(slug&&!app)notFound();
- const apps=listApps(category), all=listApps(), visibleCategories=(Object.keys(appCategories) as (keyof typeof appCategories)[]).filter(c=>listApps(c).length||c===category);
+ const apps=listApps(category), featured=category?undefined:apps[0];
+ const shown=featured?apps.filter(a=>a.slug!==featured.slug):apps;
+ const visibleCategories=(Object.keys(appCategories) as (keyof typeof appCategories)[]).filter(c=>listApps(c).length>0);
  const launch=app&&reviewedExternalHref(app.launchUrl,app.origin),ref=app?.referral&&reviewedExternalHref(app.referral.url,app.origin,app.referral.code);
  return <div className="ac-shell" lang={lang}>
-  <a href="#ac-main" className="ac-skip">{lang==='es'?'Ir al contenido':'Skip to content'}</a><AppNav lang={lang} slug={slug} category={category}/>
+  <a href="#ac-main" className="skip-link">{lang==='es'?'Ir al contenido':'Skip to content'}</a><AppNav lang={lang} slug={slug} category={category}/>
   <main id="ac-main" className="ac-wrap ac-main" tabIndex={-1}>
    {app?<><a className="ac-back" href={home}><ArrowLeft size={15} aria-hidden="true"/>{t.back}</a>
-    <div className="ac-hero ac-detail"><div className="ac-hero-copy">
-     <p className="ac-eyebrow"><Store size={14} aria-hidden="true"/>{appCategories[app.category][lang]}</p><h1>{app.name}</h1>
-     <p className="ac-lead">{app.subtitle[lang]}</p><p className="ac-domain">{t.independent}</p>
-     {launch&&<a className="ac-button ac-primary" href={launch} target="_blank" rel="noopener noreferrer">{t.open}<ArrowUpRight size={17} aria-hidden="true"/></a>}
-    </div><Waves label={t.brand}/></div>
-    <div className="ac-detail-grid"><section className="ac-panel"><p className="ac-eyebrow">{t.about}</p><p className="ac-about">{app.about[lang]}</p><h2>{t.overview}</h2><ul className="ac-features">{app.features.map((f,i)=><li key={i}><ChevronRight size={15} aria-hidden="true"/>{f[lang]}</li>)}</ul></section>
-    <section className="ac-panel"><p className="ac-eyebrow"><ShieldCheck size={15} aria-hidden="true"/>{t.handoff}</p><h2>{new URL(app.origin).hostname}</h2><p>{t.boundary}</p>
-     {ref&&<details className="ac-ref"><summary>{t.ref}</summary><p>{t.attribution}</p><a className="ac-button ac-secondary" href={ref} target="_blank" rel="noopener noreferrer">{t.ref}<ArrowUpRight size={15} aria-hidden="true"/></a></details>}
-    </section></div>
+    <section className="ac-hero ac-detail" aria-labelledby="ac-title">
+     <div className="ac-hero-copy">
+      <p className="ac-eyebrow">{appCategories[app.category][lang]}</p><h1 id="ac-title">{app.name}</h1>
+      <p className="ac-lead">{app.subtitle[lang]}</p><p className="ac-domain">{t.independent}</p>
+     </div>
+     <div className="ac-launch">
+      <h2><ShieldCheck size={16} aria-hidden="true"/>{t.handoff}</h2>
+      <p className="ac-host">{new URL(app.origin).hostname}</p>
+      {launch&&<a className="button button-lime ac-cta" href={launch} target="_blank" rel="noopener noreferrer">{t.open}<ArrowUpRight size={16} aria-hidden="true"/></a>}
+      <p className="ac-boundary">{t.boundary}</p>
+      {ref&&<details className="ac-ref"><summary>{t.ref}</summary><p>{t.attribution}</p><a className="button button-outline ac-cta" href={ref} target="_blank" rel="noopener noreferrer">{t.openRef}<ArrowUpRight size={15} aria-hidden="true"/></a></details>}
+     </div>
+    </section>
+    <section className="ac-panel ac-about" aria-labelledby="ac-about-title"><div><h2 id="ac-about-title">{t.about}</h2><p>{app.about[lang]}</p></div><div><Features app={app} lang={lang}/></div></section>
    </>:<>
     <section className="ac-intro"><p className="ac-eyebrow"><Layers size={15} aria-hidden="true"/>{t.tag}</p><h1>{t.title}</h1><p className="ac-lead">{t.lead}</p></section>
-    {!category&&all[0]&&<section className="ac-hero"><div className="ac-hero-copy"><p className="ac-eyebrow">{t.featured}</p><h2>{all[0].name}</h2><p className="ac-lead">{all[0].subtitle[lang]}</p>
-      <a className="ac-button ac-primary" href={appCenterPath(lang,all[0].slug)}>{t.explore}<ArrowRight size={17} aria-hidden="true"/></a>
-    </div><Waves label={t.brand}/></section>}
-    <section className="ac-catalog" aria-labelledby="ac-catalog-title"><h2 id="ac-catalog-title">{t.filter}</h2>
+    <section className="ac-catalog" aria-label={t.filter}>
      <nav className="ac-filters" aria-label={t.filter}><a aria-current={!category?'page':undefined} href={home}>{t.all}</a>{visibleCategories.map(c=><a aria-current={category===c?'page':undefined} key={c} href={home+'?category='+c}>{appCategories[c][lang]}</a>)}</nav>
-     {apps.length?<ul className="ac-list">{apps.map(a=><li key={a.slug}><a href={appCenterPath(lang,a.slug)} className="ac-card"><span className="ac-card-icon"><Store size={20} aria-hidden="true"/></span><span><strong>{a.name}</strong><small>{appCategories[a.category][lang]} · {t.external}</small></span><ArrowRight size={17} aria-hidden="true"/></a></li>)}</ul>:<div className="ac-panel"><p>{t.empty}</p><a className="ac-back" href={home}>{t.emptyFoot}</a></div>}
+     {featured&&<article className="ac-hero" aria-labelledby="ac-featured">
+      <div className="ac-hero-copy"><p className="ac-eyebrow">{t.featured} <span aria-hidden="true">/</span> {appCategories[featured.category][lang]}</p><h2 id="ac-featured">{featured.name}</h2><p className="ac-lead">{featured.subtitle[lang]}</p>
+       <a className="button button-lime ac-cta" href={appCenterPath(lang,featured.slug)}>{t.explore}<ArrowRight size={17} aria-hidden="true"/></a>
+      </div><div className="ac-feature-summary"><Features app={featured} lang={lang}/></div>
+     </article>}
+     {shown.length>0&&<ul className="ac-list">{shown.map(a=><li key={a.slug}><a href={appCenterPath(lang,a.slug)} className="ac-card"><div><strong>{a.name}</strong><p>{a.subtitle[lang]}</p><small>{appCategories[a.category][lang]} · {t.external.replace('MultiSea',a.name)}</small></div><ChevronRight size={17} aria-hidden="true"/></a></li>)}</ul>}
+     {!apps.length&&<div className="ac-panel"><p>{t.empty}</p><a className="ac-back" href={home}>{t.emptyFoot}</a></div>}
     </section>
    </>}
-   <aside className="ac-builder"><div><h2>{t.builderTitle}</h2><p>{t.builderCopy}</p></div><a className="ac-button ac-secondary" href={localizedPath('/',lang)+'#studio'}>{t.studio}<ArrowRight size={16} aria-hidden="true"/></a></aside>
-   <footer className="ac-footer"><Compass size={14} aria-hidden="true"/>{t.culture}</footer>
+   <aside className="ac-builder"><div><h2>{t.builderTitle}</h2><p>{t.builderCopy}</p></div><a className="button button-outline ac-cta" href={localizedPath('/',lang)+'#studio'}>{t.studio}<ArrowRight size={16} aria-hidden="true"/></a></aside>
   </main>
  </div>;
 }

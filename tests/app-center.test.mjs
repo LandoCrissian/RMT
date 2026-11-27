@@ -50,3 +50,14 @@ test('regional paths, canonical pairing and safe mobile back include App Center'
  assert.equal(mobileBackRoute('https://rmtlaunch.fun/es/apps/multisea','https://rmtlaunch.fun'),true);
  assert.equal(mobileBackRoute('https://multisea.io/','https://rmtlaunch.fun'),false);
 });
+
+test('App Center uses native RMT controls without unlicensed or substitute app artwork',()=>{
+ const source=readFileSync('components/AppCenter.tsx','utf8');
+ const css=readFileSync('components/app-center.css','utf8');
+ assert.deepEqual([...source.matchAll(/<img\b[^>]*src="([^"]+)"/g)].map(m=>m[1]),['/icons/rmt-mark-v5.png']);
+ assert.doesNotMatch(source,/<picture|<iframe|function Waves/);
+ assert.match(source,/button button-lime ac-cta/);
+ assert.match(source,/a\.slug!==featured\.slug/);
+ assert.match(css,/background:var\(--bg\)/);
+ assert.match(css,/prefers-reduced-motion:reduce/);
+});
