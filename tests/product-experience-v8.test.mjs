@@ -22,7 +22,7 @@ test('navigation uses honest modes, active routes and language availability',()=
  const en=html(h(RmtOperationsNav,{active:'paper'})),es=html(h(RmtOperationsNav,{es:true})),owner=html(h(RmtOperationsNav,{active:'mining',owner:true}));
  assert.match(en,/href="\/operations\/nft-trading" aria-current="page">Paper Trading/);
  assert.match(es,/href="\/es\/operations" aria-current="page">Resumen/);
- assert.match(es,/href="\/bitcoin-mining" aria-label="Minería \(en inglés\)"/);
+ assert.match(es,/href="\/es\/bitcoin-mining">Minería/);
  assert.doesNotMatch(owner,/<nav/);
 });
 test('paper view preserves the public receipt sentinel and does not mark unverified legacy results as profit',()=>{

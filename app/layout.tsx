@@ -3,6 +3,7 @@ import {headers} from "next/headers";
 import {routeLanguageHeader} from "@/lib/public-locales";
 import MobileSwipeBack from "@/components/MobileSwipeBack";
 import "./globals.css";
+import "./accessibility-v10.css";
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://rmtlaunch.fun"),

@@ -1,0 +1,19 @@
+/* Reserve fixed chrome when the browser scrolls a focused control into view. */
+.hub .nav-caption,.hub .sidebar-foot{color:#a0a9b2}
+.hub .search-box:focus-within{outline:2px solid var(--lime);outline-offset:2px;border-radius:7px}
+:where(.ops-workspace,.utility-adjacent) summary:focus-visible{outline:2px solid var(--lime);outline-offset:2px}
+.hub .destination-dialog,.hub .copy-link-dialog{overflow:auto;overscroll-behavior:contain;max-block-size:calc(100dvh - max(18px,env(safe-area-inset-top)) - max(18px,env(safe-area-inset-bottom)))}
+.hub .copy-link-dialog h2{overflow-wrap:anywhere;padding-inline-end:30px}
+.hub .destination-dialog .dialog-close,.hub .copy-link-dialog .dialog-close{min-inline-size:44px;min-block-size:44px}
+@media(max-width:700px){
+ html:has(.hub .mobile-bottom){scroll-padding-block:calc(72px + env(safe-area-inset-top)) calc(84px + env(safe-area-inset-bottom))}
+ .hub .mobile-bottom{padding-inline-start:max(4px,env(safe-area-inset-left));padding-inline-end:max(4px,env(safe-area-inset-right))}
+ .hub .mobile-bottom :is(a,button){min-block-size:44px;min-inline-size:0}
+ .hub .sidebar.sidebar-open{padding-top:max(18px,env(safe-area-inset-top));padding-bottom:max(18px,env(safe-area-inset-bottom))}
+ .hub .showcase-dialog{scroll-padding-block:calc(48px + env(safe-area-inset-top)) max(16px,env(safe-area-inset-bottom))}
+ html .hub .destination-dialog,html .hub .copy-link-dialog{margin:auto auto 0;width:min(480px,100%);max-width:100%;border-radius:16px 16px 0 0}
+ html .hub .destination-dialog>div,html .hub .copy-link-dialog{padding-bottom:calc(24px + env(safe-area-inset-bottom))}
+}
+@media(max-width:1024px),(pointer:coarse){
+ :where(.ops-workspace,.utility-adjacent) :is(input:not([type=checkbox],[type=radio]),textarea,select){font-size:max(16px,1em)}
+}

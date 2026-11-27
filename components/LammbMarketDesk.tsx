@@ -19,10 +19,12 @@ import './lammb-market.css';
 type Replay=ReturnType<typeof replayPaper>;
 type Desk={paper:Omit<Replay,'decisions'>;decisions?:Replay['decisions'];phase4?:Awaited<ReturnType<typeof marketReport>>['phase4'];portfolios?:Awaited<ReturnType<typeof marketReport>>['portfolios']};
 type Overview=Awaited<ReturnType<typeof marketPublicOverview>>;
-const number=(n:number)=>utilityCount(n,'en');
-const sats=(n:number)=>number(n)+' sats';
 const clock=(n:number)=>new Date(n).toISOString().slice(0,16).replace('T',' ')+' UTC';
-export default function LammbMarketDesk({initial}:{initial:Overview|null}){
+export default function LammbMarketDesk({initial,es=false}:{initial:Overview|null;es?:boolean}){
+  const t=(en:string,sp:string)=>es?sp:en;
+  const language=es?'es':'en';
+  const number=(n:number)=>utilityCount(n,language);
+  const sats=(n:number)=>number(n)+' sats';
   const wallet=useLammbWallet();
   useEffect(()=>{
     const reveal=()=>{
@@ -78,7 +80,7 @@ export default function LammbMarketDesk({initial}:{initial:Overview|null}){
   },[holder,walletAddress,wallet.member?.balance]);
   const sample=overview?.sample,v=overview?.verdict,p=desk?.paper;
   const stale=Boolean(publicError||overview?.stale||!overview?.marketAvailable);
-  const signal=sample&&v?!stale?v.reason==='pass'?'Passes paper screen':'Skip rental':'Snapshot stale':'Awaiting data';
+  const signal=sample&&v?!stale?v.reason==='pass'?t("Passes paper screen","Cumple los criterios de simulación"):t("Skip rental","No alquilar en la simulación"):t("Snapshot stale","Datos desactualizados"):t("Awaiting data","Esperando datos");
   const displayDate=sample?clock(sample.observed):null;
   function exportLog(){
     if(!desk?.decisions)return;
@@ -86,44 +88,45 @@ export default function LammbMarketDesk({initial}:{initial:Overview|null}){
     const a=document.createElement('a');a.href=url;a.download='lammb-paper-decisions.json';a.click();
     setTimeout(()=>URL.revokeObjectURL(url),200);
   }
-  return <main className="lm-shell ops-workspace">
-    <LammbMiningNav/>
-    <UtilityTitle id="operator" title="Bitcoin Mining Desk" description="Compare observed hashpower quotes with a Bitcoin benchmark. Modeled results are not mining income." kicker={<><UtilityStatus>Paper mining only</UtilityStatus><UtilityStatus tone={sample&&!stale?'evidence':'limited'}>{sample&&!stale?'Market snapshot verified':sample?'Last snapshot is stale':'Waiting for market data'}</UtilityStatus></>}>
-      <a className="lm-button" href="#markets">Mining overview <ArrowRight size={15}/></a>{sample&&<span className="ut-kicker">Observed <UtilityTime at={sample.observed}/></span>}
+  return <main id="operations-content" tabIndex={-1} className="lm-shell ops-workspace">
+    <LammbMiningNav es={es}/>
+    <UtilityTitle id="operator" title={t("Bitcoin Mining Desk","Panel de minería de Bitcoin")} description={t("Compare observed hashpower quotes with a Bitcoin benchmark. Modeled results are not mining income.","Compara las cotizaciones observadas de potencia con una referencia de Bitcoin. Los resultados simulados no son ingresos de minería.")} kicker={<><UtilityStatus>{t("Paper mining only","Solo minería simulada")}</UtilityStatus><UtilityStatus tone={sample&&!stale?'evidence':'limited'}>{sample&&!stale?t("Market snapshot verified","Datos de mercado verificados"):sample?t("Last snapshot is stale","Los últimos datos están desactualizados"):t("Waiting for market data","Esperando datos de mercado")}</UtilityStatus></>}>
+      <a className="lm-button" href="#markets">{t("Mining overview","Resumen de minería")} <ArrowRight size={15}/></a>{sample&&<span className="ut-kicker">{t("Observed","Observación")} <UtilityTime at={sample.observed} language={language}/></span>}
     </UtilityTitle>
 
     <section className="lm-section" id="markets" aria-labelledby="lm-market-title">
-      <div className="lm-section-head"><div><h2 id="lm-market-title">Mining overview</h2></div>
-        <button className="lm-button lm-refresh" disabled={refreshing} onClick={()=>void loadOverview()} type="button"><RefreshCw size={16}/> {refreshing?'Checking…':'Refresh data'}</button></div>
-      <div className="lm-market-grid"><article className="lm-card lm-signal"><div className="lm-card-head"><strong>6-hour paper signal</strong><span className="ut-status" data-tone={sample&&!stale&&v?.reason==='pass'?'evidence':'limited'}>{signal}</span></div>
-          {sample&&v?<><div className="lm-number">{(v.margin/100).toFixed(2)}<small>%</small></div><p>{stale?'Last modeled margin · not a current signal':v.reason==='pass'?'Modeled margin after assumed fees':'Modeled margin after assumed fees · '+v.reason}</p>
-            <dl><div><dt>Rental quote</dt><dd>{number(sample.ask)} sats</dd></div><div><dt>Gross network benchmark</dt><dd>{number(sample.hashvalue)} sats</dd></div><div><dt>Break-even quote</dt><dd>{v.breakEvenAsk===null?'Below minimum':sats(v.breakEvenAsk)}</dd></div></dl>
-            <p className="lm-source">Quotes in sats per PH/s-day · {displayDate}</p></>:<p>We won’t show a signal before an observation has been verified.</p>}
+      <div className="lm-section-head"><div><h2 id="lm-market-title">{t("Mining overview","Resumen de minería")}</h2></div>
+        <button className="lm-button lm-refresh" disabled={refreshing} onClick={()=>void loadOverview()} type="button"><RefreshCw size={16}/> {refreshing?t("Checking…","Comprobando…"):t("Refresh data","Actualizar datos")}</button></div>
+      <div className="lm-market-grid"><article className="lm-card lm-signal"><div className="lm-card-head"><strong>{t("6-hour paper signal","Señal simulada de 6 horas")}</strong><span className="ut-status" data-tone={sample&&!stale&&v?.reason==='pass'?'evidence':'limited'}>{signal}</span></div>
+          {sample&&v?<><div className="lm-number">{new Intl.NumberFormat(language,{minimumFractionDigits:2,maximumFractionDigits:2}).format(v.margin/100)}<small>%</small></div><p>{stale?t("Last modeled margin · not a current signal","Último margen simulado · no es una señal actual"):v.reason==='pass'?t("Modeled margin after assumed fees","Margen simulado tras comisiones estimadas"):es?'Margen simulado tras comisiones estimadas':'Modeled margin after assumed fees · '+v.reason}</p>
+            <dl><div><dt>{t("Rental quote","Cotización de alquiler")}</dt><dd>{number(sample.ask)} sats</dd></div><div><dt>{t("Gross network benchmark","Referencia bruta de la red")}</dt><dd>{number(sample.hashvalue)} sats</dd></div><div><dt>{t("Break-even quote","Cotización de equilibrio")}</dt><dd>{v.breakEvenAsk===null?t("Below minimum","Por debajo del mínimo"):sats(v.breakEvenAsk)}</dd></div></dl>
+            <p className="lm-source">{t("Quotes in sats per PH/s-day","Cotizaciones en sats por PH/s-día")} · {displayDate}</p></>:<p>{t("We won’t show a signal before an observation has been verified.","La señal solo aparece tras verificar una observación.")}</p>}
         </article>
-        <details className="lm-disclosure lm-market-history"><summary>7-day market chart</summary><article className="lm-card lm-chart-card"><div className="lm-card-head"><strong>Hashpower economics</strong><span>7-DAY WINDOW</span></div>
-        <UtilityMiningChart points={overview?.history??[]}/>
-        <p className="lm-source">Hourly Braiins quotes and Bitcoin network difficulty + fees. The gross benchmark is not a pool payout.</p></article></details>
+        <details className="lm-disclosure lm-market-history"><summary>{t("7-day market chart","Gráfico de mercado de 7 días")}</summary><article className="lm-card lm-chart-card"><div className="lm-card-head"><strong>{t("Hashpower economics","Costos de potencia de minería")}</strong><span>{t("7-DAY WINDOW","PERIODO DE 7 DÍAS")}</span></div>
+        <UtilityMiningChart es={es} points={overview?.history??[]}/>
+        <p className="lm-source">{t("Hourly Braiins quotes and Bitcoin network difficulty + fees. The gross benchmark is not a pool payout.","Cotizaciones por hora de Braiins, dificultad de la red de Bitcoin y comisiones. La referencia bruta no es un pago del pool.")}</p></article></details>
       </div>
-      {publicError&&<UtilityNotice tone="unavailable" announce>The feed couldn’t be refreshed. {sample?'Showing the last response, with no current signal.':'Try Refresh data in a moment.'}</UtilityNotice>}
-      {overview&&!overview.marketAvailable&&!publicError&&<UtilityNotice tone="unavailable" announce>Market observations are temporarily unavailable. Treasury data loads independently.</UtilityNotice>}
+      {publicError&&<UtilityNotice tone="unavailable" announce>{t("The feed couldn’t be refreshed.","No se pudieron actualizar los datos.")} {sample?t("Showing the last response, with no current signal.","Se muestran los últimos datos, sin señal actual."):t("Try Refresh data in a moment.","Vuelve a intentar la actualización en un momento.")}</UtilityNotice>}
+      {overview&&!overview.marketAvailable&&!publicError&&<UtilityNotice tone="unavailable" announce>{t("Market observations are temporarily unavailable. Treasury data loads independently.","Los datos de mercado no están disponibles por ahora. La tesorería se consulta por separado.")}</UtilityNotice>}
     </section>
 
-    <LammbSpotSignal signal={publicError?null:overview?.phase4??null}/>
-    <details className="lm-disclosure"><summary>Paper results &amp; royalties</summary>
-    <section className="lm-section" aria-labelledby="lm-evidence-title"><div className="lm-kicker">02 / PROOF OF WORK</div><h2 id="lm-evidence-title">Paper vs. actual</h2><div className="lm-evidence">
-      <article className="lm-card"><Activity size={21}/><div className="lm-kicker">SIMULATED ONLY</div><h3>Mine or keep the sats?</h3>
-        {v?<><dl><div><dt>Same budget kept in BTC</dt><dd>{sats(v.btcBenchmark)}</dd></div><div><dt>Modeled mining payout</dt><dd>{sats(v.returned)}</dd></div></dl><p>{stale?'Last observation only. ':''}{v.advantage===0?'Matches the benchmark.':sats(Math.abs(v.advantage))+(v.advantage<0?' less than':' more than')+' the direct BTC benchmark.'}</p></>:<p>Waiting for enough data to compare the same budget.</p>}
-        <p className="lm-source">Model includes estimated fees and an exit reserve. No trade or BTC purchase.</p></article>
-      <article className="lm-card"><Landmark size={21}/><div className="lm-kicker">VERIFIED ON-CHAIN RECEIPTS</div><h3>LAMMB royalties</h3>
-        {overview?.treasury?<><Amounts totals={overview.treasury.totals} empty="No verified royalty receipts logged."/><p>{overview.treasury.count} verified {overview.treasury.count===1?'receipt':'receipts'}. These are royalties, not mined BTC or a wallet balance.</p></>:<p>{refreshing?'Checking the royalty ledger…':'Verified royalty totals are unavailable right now.'}</p>}
-        <a href="/treasury">Treasury details <ArrowUpRight size={15}/></a></article>
-      <article className="lm-card"><Bitcoin size={21}/><div className="lm-kicker">ACTUAL MINING</div><h3>BTC paid out</h3><p>No verified BTC mining payout is published in this desk. Simulated sats and royalty receipts are never counted as mining income.</p><a href="/lammb-vault#wallet-access">5+ holder mining activity <ArrowUpRight size={15}/></a></article>
+    {es&&<p className="lm-note">Los módulos avanzados, las herramientas de cartera y los controles de propietario están disponibles en inglés.</p>}
+    <div lang="en"><LammbSpotSignal signal={publicError?null:overview?.phase4??null}/></div>
+    <details className="lm-disclosure"><summary>{t("Paper results & royalties","Simulación y regalías")}</summary>
+    <section className="lm-section" aria-labelledby="lm-evidence-title"><div className="lm-kicker">{t("02 / PROOF OF WORK","02 / PRUEBA DE TRABAJO")}</div><h2 id="lm-evidence-title">{t("Paper vs. actual","Simulación y datos reales")}</h2><div className="lm-evidence">
+      <article className="lm-card"><Activity size={21}/><div className="lm-kicker">{t("SIMULATED ONLY","SOLO SIMULACIÓN")}</div><h3>{t("Mine or keep the sats?","¿Minar o conservar los sats?")}</h3>
+        {v?<><dl><div><dt>{t("Same budget kept in BTC","Mismo presupuesto mantenido en BTC")}</dt><dd>{sats(v.btcBenchmark)}</dd></div><div><dt>{t("Modeled mining payout","Pago de minería simulado")}</dt><dd>{sats(v.returned)}</dd></div></dl><p>{stale?t("Last observation only. ","Solo la última observación. "):''}{v.advantage===0?t('Matches the benchmark.','Coincide con la referencia.'):sats(Math.abs(v.advantage))+(v.advantage<0?t(' less than',' menos que'):t(' more than',' más que'))+t(' the direct BTC benchmark.',' la referencia directa de BTC.')}</p></>:<p>{t("Waiting for enough data to compare the same budget.","Faltan datos para comparar el mismo presupuesto.")}</p>}
+        <p className="lm-source">{t("Model includes estimated fees and an exit reserve. No trade or BTC purchase.","El modelo incluye comisiones estimadas y una reserva de salida. No se negocia ni se compra BTC.")}</p></article>
+      <article className="lm-card"><Landmark size={21}/><div className="lm-kicker">{t("VERIFIED ON-CHAIN RECEIPTS","RECIBOS VERIFICADOS EN CADENA")}</div><h3>{t("LAMMB royalties","Regalías de LAMMB")}</h3>
+        {overview?.treasury?<><Amounts totals={overview.treasury.totals} empty={t("No verified royalty receipts logged.","No hay recibos de regalías verificados.")}/><p>{number(overview.treasury.count)} {overview.treasury.count===1?t('verified receipt','recibo verificado'):t('verified receipts','recibos verificados')}. {t('These are royalties, not mined BTC or a wallet balance.','Son regalías, no BTC minado ni el saldo de una cartera.')}</p></>:<p>{refreshing?t("Checking the royalty ledger…","Consultando el registro de regalías…"):t("Verified royalty totals are unavailable right now.","Los totales verificados de regalías no están disponibles por ahora.")}</p>}
+        <a href={es?"/es/treasury":"/treasury"}>{t("Treasury details","Detalles de tesorería")} <ArrowUpRight size={15}/></a></article>
+      <article className="lm-card"><Bitcoin size={21}/><div className="lm-kicker">{t("ACTUAL MINING","MINERÍA REAL")}</div><h3>{t("BTC paid out","BTC pagado")}</h3><p>{t("No verified BTC mining payout is published in this desk. Simulated sats and royalty receipts are never counted as mining income.","Este panel no publica pagos verificados por minería de BTC. Los sats simulados y las regalías no se cuentan como ingresos de minería.")}</p><a href="/lammb-vault#wallet-access">{t("5+ holder mining activity","Actividad minera para titulares de 5+ (en inglés)")} <ArrowUpRight size={15}/></a></article>
     </div></section>
 
     </details>
-    {overview&&<details className="lm-disclosure"><summary>Profitability report &amp; calculator</summary><PhaseThreeEvidence week={overview.sevenDay} archive={overview.closedWeeks} sample={sample??null} stale={stale}/></details>}
-    <details className="lm-disclosure"><summary>Mining infrastructure research</summary>
-    <p><strong>Lightning.</strong> Braiins Pool supports Lightning Address and one-time Lightning invoices. An address with no Lightning receiving route cannot receive these payouts. Liquidity, custody and moving funds to the on-chain treasury still need review. <a href="https://academy.braiins.com/braiins-pool/rewards-and-payouts" target="_blank" rel="noreferrer">Braiins payout documentation</a></p>
+    {overview&&<details className="lm-disclosure"><summary>{t("Profitability report & calculator","Informe de rentabilidad y calculadora (en inglés)")}</summary><div lang="en"><PhaseThreeEvidence week={overview.sevenDay} archive={overview.closedWeeks} sample={sample??null} stale={stale}/></div></details>}
+    <details className="lm-disclosure"><summary>{t("Mining infrastructure research","Investigación sobre infraestructura minera (en inglés)")}</summary>
+    <div lang="en"><p><strong>Lightning.</strong> Braiins Pool supports Lightning Address and one-time Lightning invoices. An address with no Lightning receiving route cannot receive these payouts. Liquidity, custody and moving funds to the on-chain treasury still need review. <a href="https://academy.braiins.com/braiins-pool/rewards-and-payouts" target="_blank" rel="noreferrer">Braiins payout documentation</a></p>
     <p><strong>Used vs. efficient hardware.</strong> The 104 TH/s S19j Pro is rated at 3,068 W. The 200 TH/s S21 is rated at 3,500 W. At a hypothetical $0.07/kWh they use about $5.15 and $5.88 of power per day, respectively, before hosting, repairs or machine cost. Compare all-in costs and removal rights before shortlisting a machine.</p>
     <section className="lm-section" aria-labelledby="lm-infrastructure"><div className="lm-kicker">04 / INFRASTRUCTURE</div><h2 id="lm-infrastructure">Rental, equipment, and contracted capacity</h2>
       <div className="lm-evidence"><article className="lm-card"><h3>Rent hashpower</h3><p>Short-term test of delivery and fees. No hardware or resale value.</p><a href="https://hashpower.braiins.com/" target="_blank" rel="noreferrer">Braiins market reference <ArrowUpRight size={15}/></a></article>
@@ -138,9 +141,9 @@ export default function LammbMarketDesk({initial}:{initial:Overview|null}){
         <p>No verified $20 path to owning an interest in a specifically titled, removable hosted ASIC. Renting capacity and buying operator units remain distinct from equipment ownership.</p>
       </details>
     </section>
-    </details>
-    <details id="holder-access" className="lm-disclosure"><summary>Holder tools &amp; access levels</summary>
-      <a className="lm-button" href={miningOwnerPath} target="_top"><ShieldCheck size={16}/> Owner access <ArrowRight size={15}/></a>
+    </div></details>
+    <details id="holder-access" className="lm-disclosure"><summary>{t("Holder tools & access levels","Herramientas y niveles de acceso para titulares (en inglés)")}</summary>
+      <div lang="en"><a className="lm-button" href={miningOwnerPath} target="_top"><ShieldCheck size={16}/> Owner access <ArrowRight size={15}/></a>
       <p className="lm-leadin">Verify a Genesis wallet with a message signature. No transaction or token approval is requested.</p>
       <div className="lm-card lm-access"><h3><Wallet size={19}/> Verify a Genesis wallet</h3><LammbWalletPanel access={wallet} id="market-provider" market/></div>
       <ul className="lm-tiers" aria-label="Vault access levels"><li><strong>5+</strong><span>Vault ledger &amp; pool activity</span></li><li><strong>10+</strong><span>Private paper replay &amp; evidence coverage</span></li><li><strong>25+</strong><span>Time-stamped decision log &amp; export</span></li></ul>
@@ -155,7 +158,7 @@ export default function LammbMarketDesk({initial}:{initial:Overview|null}){
           <ul>{desk.decisions.slice(-16).reverse().map((item,i)=><li key={item.hour+'-'+i}><time dateTime={new Date(item.hour).toISOString()}>{clock(item.hour)}</time><span>{item.decision}</span><strong>{item.profit===undefined?'—':sats(item.profit)}</strong></li>)}</ul>
           {desk.decisions.length===0&&<p>Waiting for observations.</p>}</details>}
       </div>}
-    </details>
-    <footer className="lm-footer"><strong>RMT<span>.</span> / OPERATIONS</strong><a href="/operations">Back to RMT Operations <ArrowUpRight size={15}/></a></footer>
+    </div></details>
+    <footer className="lm-footer"><strong>RMT<span>.</span> / {t("OPERATIONS","OPERACIONES")}</strong><a href={es?"/es/operations":"/operations"}>{t("Back to RMT Operations","Volver a Operaciones de RMT")} <ArrowUpRight size={15}/></a></footer>
   </main>;
 }

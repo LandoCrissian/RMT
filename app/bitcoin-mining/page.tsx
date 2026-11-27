@@ -1,3 +1,4 @@
+import {publicPageAlternates} from '@/lib/public-locales';
 import type {Metadata} from 'next';
 import LammbMarketDesk from '@/components/LammbMarketDesk';
 import {database} from '@/lib/server/runtime';
@@ -7,7 +8,7 @@ export const dynamic='force-dynamic';
 export const metadata:Metadata={
   title:'Bitcoin Mining Desk | RMT',
   description:'Follow measured Bitcoin mining costs, Braiins paper-market signals, and verified LAMMB royalties. No wallet needed for the public dashboard.',
-  alternates:{canonical:'https://rmtlaunch.fun/bitcoin-mining'},
+  alternates:publicPageAlternates('mining','en'),
   robots:{index:true,follow:true},
 };
 export default async function Market(){

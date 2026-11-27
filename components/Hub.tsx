@@ -71,7 +71,8 @@ import {radarReferenceFromLocation,storefrontReady} from '@/lib/storefront-readi
 import {parseDensity,directoryPageSize,pageForItem,type DirectoryDensity} from '@/lib/mobile-discovery';
 
 function WorkspaceLoading() {
-  return <p className="workspace-loading" role="status"><LoaderCircle size={18} className="rmt-spin" /> Opening workspace…</p>;
+  const {t}=usePublicLocale();
+  return <p className="workspace-loading" role="status"><LoaderCircle size={18} className="rmt-spin"  aria-hidden="true" /> {t("Opening workspace…")}</p>;
 }
 
 const ControlCenter = dynamic(() => import('./ControlCenter'), {loading: WorkspaceLoading});
@@ -904,7 +905,7 @@ function HubContent({ initialNow,publishedEvents,marketEnabled,initialProjectId,
         </> : section === 'activity' ? <ActivityFeed deviceIds={followAccount?[]:saved} requestedView={activityView} onView={setActivityView} key={followAccount ?? 'visitor'} account={followAccount} signIn={signInHref(path('/#activity'))} onProject={openActivityProject} onBuilder={()=>openProjectManagement()} onProfile={() => go('profile')} />
         : section === 'member' && memberHandle ? <PublicProfilePage key={memberHandle} handle={memberHandle} initialProfile={profileSeed} onHome={() => go('discover')} onCopy={copyLink} />
         : section === 'account' ? <Account session={sessionStatus === 'ready' ? session : emptySession} sessionStatus={sessionStatus} library={library} onRetrySession={() => void refreshSession()} onToast={notify} onReview={() => go('review')} onProfile={() => go('profile')} onControl={()=>go('control')} /> : section==='control'?null:<>
-          {sessionStatus !== 'ready' && <div className={'library-load-state ' + (sessionStatus === 'error' ? 'library-load-error' : '')} role="status">{sessionStatus === 'loading' ? <LoaderCircle className="rmt-spin" size={18} /> : <AlertCircle size={18} />}<div><strong>{sessionStatus === 'loading' ? t("Checking your account…") : 'Your account needs a reconnect.'}</strong><p>Your private workspace opens after your account is checked.</p></div>{sessionStatus === 'error' && <button className="button button-outline" onClick={() => void refreshSession()}><RefreshCw size={14} /> {t("Try again")}</button>}</div>}
+          {sessionStatus !== 'ready' && <div className={'library-load-state ' + (sessionStatus === 'error' ? 'library-load-error' : '')} role="status">{sessionStatus === 'loading' ? <LoaderCircle className="rmt-spin" size={18} /> : <AlertCircle size={18} />}<div><strong>{t(sessionStatus === 'loading' ? "Checking your account…" : "Your account needs a reconnect.")}</strong><p>{t("Your private workspace opens after your account is checked.")}</p></div>{sessionStatus === 'error' && <button className="button button-outline" onClick={() => void refreshSession()}><RefreshCw size={14} /> {t("Try again")}</button>}</div>}
           <div className="private-workspace" key={session.userId || 'guest'} hidden={sessionStatus !== 'ready'} inert={sessionStatus !== 'ready'}>{section === 'profile' ? <ProfileEditor session={session} onToast={notify} onRetrySession={() => void refreshSession()} /> : section === 'studio' ? <Studio catalogCategories={catalogCategories===legacyCategories?undefined:catalogCategories} session={session} onToast={notify} /> : section === 'claim' && claimProject ? <ClaimProject key={claimProject.id} project={claimProject} session={session} onToast={notify} onClose={() => { go('discover'); openProject(claimProject); }} /> : <ReviewQueue session={session} onToast={notify} />}</div>
         </>}
 

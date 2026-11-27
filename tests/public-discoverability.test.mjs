@@ -19,12 +19,12 @@ test('public sitemap advertises the actual canonical routes once and encodes pro
   const body=await response.text();
   assert.deepEqual([...body.matchAll(/<loc>([^<]+)<\/loc>/g)].map(result=>result[1]), [
     'https://rmtlaunch.fun/','https://rmtlaunch.fun/calendar','https://rmtlaunch.fun/guide','https://rmtlaunch.fun/bitcoin-mining',
-    'https://rmtlaunch.fun/es','https://rmtlaunch.fun/es/guia','https://rmtlaunch.fun/es/calendar','https://rmtlaunch.fun/operations','https://rmtlaunch.fun/es/operations','https://rmtlaunch.fun/mint-radar','https://rmtlaunch.fun/es/mint-radar','https://rmtlaunch.fun/operations/nft-trading','https://rmtlaunch.fun/es/operations/nft-trading','https://rmtlaunch.fun/treasury','https://rmtlaunch.fun/es/treasury',
+    'https://rmtlaunch.fun/es','https://rmtlaunch.fun/es/guia','https://rmtlaunch.fun/es/calendar','https://rmtlaunch.fun/operations','https://rmtlaunch.fun/es/operations','https://rmtlaunch.fun/mint-radar','https://rmtlaunch.fun/es/mint-radar','https://rmtlaunch.fun/operations/nft-trading','https://rmtlaunch.fun/es/operations/nft-trading','https://rmtlaunch.fun/es/bitcoin-mining','https://rmtlaunch.fun/treasury','https://rmtlaunch.fun/es/treasury',
     'https://rmtlaunch.fun/projects/vamps','https://rmtlaunch.fun/es/projects/vamps',
     'https://rmtlaunch.fun/projects/lammbs','https://rmtlaunch.fun/es/projects/lammbs',
     'https://rmtlaunch.fun/projects/%3Cspace%20%26%20%2Ftest%3E','https://rmtlaunch.fun/es/projects/%3Cspace%20%26%20%2Ftest%3E',
   ]);
-  for (const [en,es] of [['https://rmtlaunch.fun/','https://rmtlaunch.fun/es'], ['https://rmtlaunch.fun/guide','https://rmtlaunch.fun/es/guia'], ['https://rmtlaunch.fun/projects/vamps','https://rmtlaunch.fun/es/projects/vamps']]) {
+  for (const [en,es] of [['https://rmtlaunch.fun/','https://rmtlaunch.fun/es'], ['https://rmtlaunch.fun/guide','https://rmtlaunch.fun/es/guia'], ['https://rmtlaunch.fun/bitcoin-mining','https://rmtlaunch.fun/es/bitcoin-mining'], ['https://rmtlaunch.fun/projects/vamps','https://rmtlaunch.fun/es/projects/vamps']]) {
     for (const loc of [en,es]) {
       const entry = body.split('<url>').find(row => row.startsWith('<loc>'+loc+'</loc>'));
       assert.ok(entry.includes('hreflang="en" href="'+en+'"'));

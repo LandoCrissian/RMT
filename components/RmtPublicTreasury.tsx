@@ -8,7 +8,7 @@ import './rmt-public-operations.css';
 export function RmtPublicTreasury({data,es=false}:{data:{totals:AssetTotals;count:number}|null;es?:boolean}){
  const t=(en:string,sp:string)=>es?sp:en;
  const rows=(Object.keys(ASSETS) as Asset[]).filter(asset=>data?.totals[asset]!==undefined);
- return <main className="rmt-ops-shell ops-workspace" lang={es?'es':'en'}>
+ return <main id="operations-content" tabIndex={-1} className="rmt-ops-shell ops-workspace" lang={es?'es':'en'}>
   <RmtOperationsNav active="treasury" es={es}/>
   <UtilityTitle title={t('Treasury','Tesorería')} description={t('Track verified creator royalties separately from mining research and simulated NFT trading.','Consulta las regalías verificadas de creadores, separadas del análisis minero y del trading NFT simulado.')}/>
   <article className="rmt-ops-card">

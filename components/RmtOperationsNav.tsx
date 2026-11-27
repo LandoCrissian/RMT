@@ -3,16 +3,17 @@ import {ArrowLeft} from 'lucide-react';
 const tools=[
  {id:'mints',en:'Mint Radar',es:'Radar',path:'/mint-radar',translated:true},
  {id:'paper',en:'Paper Trading',es:'Trading simulado',path:'/operations/nft-trading',translated:true},
- {id:'mining',en:'Mining',es:'Minería',path:'/bitcoin-mining',translated:false},
+ {id:'mining',en:'Mining',es:'Minería',path:'/bitcoin-mining',translated:true},
  {id:'treasury',en:'Treasury',es:'Tesorería',path:'/treasury',translated:true},
 ] as const;
 type Utility=typeof tools[number]['id'];
 
-export function RmtOperationsNav({active,es=false,owner=false}:{active?:Utility;es?:boolean;owner?:boolean}){
+export function RmtOperationsNav({active,es=false,owner=false,contentId="operations-content"}:{active?:Utility;es?:boolean;owner?:boolean;contentId?:string}){
  const prefix=es?'/es':'';
  const current=tools.find(tool=>tool.id===active);
  const alternate=(!active||current?.translated)?(es?'':'/es')+(current?.path??'/operations'):null;
  return <header className="ops-top">
+  <a className="skip-link" href={"#"+contentId}>{es?'Saltar al contenido':'Skip to content'}</a>
   <div className="ops-topline">
    <a href={es?'/es':'/'} className="ops-brand" aria-label={es?'Inicio de RMT':'RMT home'}><img src="/icons/rmt-mark-v5.png" width="27" height="27" alt=""/><strong>RMT<span>.</span></strong></a>
    {owner?<a className="ops-back" href="/bitcoin-mining"><ArrowLeft size={14} aria-hidden="true"/> Mining Desk</a>:active?<a className="ops-back" href={prefix+'/operations'}><ArrowLeft size={14} aria-hidden="true"/>{es?'Operaciones':'Operations'}</a>:null}

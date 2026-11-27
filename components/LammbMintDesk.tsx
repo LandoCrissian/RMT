@@ -15,8 +15,8 @@ function art(path:string,provided:Record<string,string>){return provided[path]??
 export function LammbMintDesk({language='en',portable=false,images={},radar}:{language?:Language;portable?:boolean;images?:Record<string,string>;radar?:React.ReactNode}){
  const t=strings[language],es=language==='es',base=portable?'https://rmtlaunch.fun':'';
  const home=base+(es?'/es':'/'), operations=base+(es?'/es/operations':'/operations');
- return <main className={radar?'md-shell ops-workspace':portable?'md-shell':'md-shell utility-adjacent'} lang={language} id="mint-desk">
-  {radar?<RmtOperationsNav active="mints" es={es}/>:<header className="md-nav">
+ return <main tabIndex={-1} className={radar?'md-shell ops-workspace':portable?'md-shell':'md-shell utility-adjacent'} lang={language} id="mint-desk">
+  {radar?<RmtOperationsNav active="mints" es={es} contentId="mint-desk"/>:<header className="md-nav">
    <a className="md-brand" href={home} aria-label={t.home}><img src={art('/icons/rmt-mark-v5.png',images)} width="29" height="29" alt=""/><span>RMT<span>.</span></span></a>
    <nav aria-label={t.nav}><a href={operations}>{es?"Operaciones":"Operations"}</a>{!portable&&<a className="md-lang" href={es?'/mint-radar':'/es/mint-radar'} hrefLang={es?'en':'es'}>{t.language}</a>}<a className="md-directory" href={home}><ArrowLeft size={14} aria-hidden="true"/>{t.directory}</a></nav>
   </header>}
