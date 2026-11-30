@@ -28,7 +28,7 @@ import {ProjectFollow,FollowingLibrary} from './Following';
 import './following.css';
 import DirectoryFilters from './DirectoryFilters';
 import ProjectSearchBox from './ProjectSearchBox';
-import ProjectSpotlights from './ProjectSpotlights';
+import {OutskirtsSpotlight} from './OutskirtsSpotlight';
 import {orderedSpotlights} from '@/lib/spotlight';
 import {responsiveProjectArt} from '@/lib/responsive-project-art';
 import thumbnails from '@/lib/project-thumbnails.json';
@@ -874,7 +874,7 @@ function HubContent({ initialNow,publishedEvents,marketEnabled,initialProjectId,
               </div>
             </div>
           )}
-          {discoveryLanding&&featuredProjects.length>0&&<section className="mobile-refine-spotlight"><ProjectSpotlights projects={featuredProjects} saved={saved} canSave={library.canSave} onOpen={openProject} onSave={toggleSave}/></section>}
+          {discoveryLanding&&<section className="mobile-refine-spotlight"><OutskirtsSpotlight lang={language}/></section>}
           {discoveryLanding&&<div className="fresh-discovery" aria-label={t('What’s new on RMT')}>
             {discoveryWidgets.primary.map(item=>item==='arrivals'
               ?(latest.length?<DiscoveryCarousel key={item} kind="arrivals" title={t("New to RMT")}

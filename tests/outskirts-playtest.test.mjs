@@ -1,0 +1,38 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {readFileSync} from 'node:fs';
+import {buildSync} from 'esbuild';
+const {outputFiles:[{text}]}=buildSync({stdin:{contents:"export * from './lib/server/outskirts-feedback';export * from './lib/outskirts-playtest';",resolveDir:process.cwd()},bundle:true,write:false,format:'esm',platform:'node'});
+const m=await import('data:text/javascript;base64,'+Buffer.from(text).toString('base64'));
+const input={visitor:'badeabb0-cdef-4267-abcd-123456abcdef',language:'en',device:'iphone',category:'controls',outcome:'lost',rating:4,message:'  The touch controls are readable.  '};
+const fixed=Date.parse('2026-11-30T15:00:00Z');
+class Bucket{
+ records=new Map;
+ async put(key,data,opts){assert.equal(opts.onlyIf.etagDoesNotMatch,'*');if(this.records.has(key))return null;this.records.set(key,data);return {key};}
+ async list({prefix,limit}){assert.equal(limit,40);return {truncated:false,objects:[...this.records.keys()].filter(k=>k.startsWith(prefix)).map(key=>({key}))};}
+ async get(key){return {json:async()=>JSON.parse(this.records.get(key))};}
+}
+test('feedback validates enums and bounds, never accepts a client clock or build',()=>{
+ assert.equal(m.parsePlaytestReport({...input,build:'forged',createdAt:'yesterday'}).data.message,'The touch controls are readable.');
+ for(const bad of [null,[],{...input,visitor:'bad'},{...input,rating:'4'},{...input,message:'long'.repeat(240)},{...input,message:'has a null \x00 inside'},{...input,device:'[arbitrary device]'}])assert.throws(()=>m.parsePlaytestReport(bad));
+});
+test('conditional feedback write is durable, one daily report per visitor, and excludes raw visitor IDs',async()=>{
+ const b=new Bucket();assert.deepEqual(await m.storePlaytestReport(b,input,fixed),{ok:true});
+ await assert.rejects(m.storePlaytestReport(b,input,fixed),err=>err.status===429);
+ const r=await m.readPlaytestReports(b,new URLSearchParams(),fixed);
+ assert.equal(r.day,'2026-11-30');assert.equal(r.reports.length,1);assert.equal(r.reports[0].build,m.outskirtsVersion);assert.ok(!JSON.stringify(r).includes(input.visitor));
+ assert.equal((await m.readPlaytestReports(b,new URLSearchParams('day=2026-11-29'),fixed)).reports.length,0);
+ await assert.rejects(m.readPlaytestReports(b,new URLSearchParams('day=2026-11-31'),fixed));
+});
+test('share card and locale canonicals are route-specific, player runtime suppresses private QA hooks',()=>{
+ for(const lang of ['en','es']){
+  const meta=m.outskirtsMetadata(lang);
+  assert.equal(meta.alternates.canonical,'https://rmtlaunch.fun'+m.outskirtsPath[lang]);
+  assert.equal(meta.twitter.card,'summary_large_image');assert.equal(meta.twitter.images[0].width,1200);assert.equal(meta.twitter.images[0].height,600);
+  assert.doesNotMatch(meta.description,/303|mint|holder|blockchain/i);
+ }
+ const html=readFileSync('public'+m.outskirtsRuntime,'utf8');const js=html.match(/src="\.\/(assets\/[^"]+\.js)"/)[1];
+ const bundle=readFileSync('public'+m.outskirtsRuntime.replace(/index\.html$/,js),'utf8');
+ assert.doesNotMatch(bundle,/stopRecording|sourceRigNodes|lammbs\.outskirts\.wf001\.save\.v1/);
+ assert.match(bundle,/rmt\.outskirts\.wf004\.community\.save\.v1/);
+});
