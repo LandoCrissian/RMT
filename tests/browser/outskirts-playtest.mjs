@@ -70,7 +70,7 @@ try {
   await page.getByLabel('Enjoyment (1–5)',{exact:true}).selectOption('4');
   await page.getByLabel('What should we keep or change?').fill(note);
   const [sent]=await Promise.all([page.waitForResponse(r=>r.url().endsWith('/api/outskirts/feedback')&&r.request().method()==='POST'),page.getByRole('button',{name:'Send feedback'}).click()]);
-  assert.equal(sent.status(),201,JSON.stringify({body:await sent.text(),origin:(await sent.request().allHeaders()).origin,requestUrl:sent.url(),worker:origin}));
+  assert.equal(sent.status(),201);
   await page.getByText('Feedback received.',{exact:false}).waitFor();
   const repeated=await page.evaluate(async(req)=>{const visitor=localStorage.getItem('rmt.outskirts.feedback.visitor.v1');return (await fetch('/api/outskirts/feedback',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...req,visitor})})).status;},{language:'en',message:note,device:'iphone',outcome:'lost',category:'controls',rating:4});
   assert.equal(repeated,429);
