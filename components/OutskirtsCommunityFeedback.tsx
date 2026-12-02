@@ -33,13 +33,13 @@ export default function OutskirtsCommunityFeedback({lang}:{lang:PublicLanguage})
  return <><div><h2 id="outskirts-feedback-title">{t.title}</h2><p>{t.intro}</p></div>
  {status==='ok'||status==='later'?<p className="outskirts-form-status" role="status">{t[status]}</p>:
  <form onSubmit={send}><div className="outskirts-fields">
- <label className="outskirts-field">{t.topic}<select name="category" defaultValue="" required><option value="" disabled>{t.choose}</option>{communityTopics.map((v,i)=><option value={v} key={v}>{t.topics[i]}</option>)}</select></label>
- <label className="outskirts-field">{t.rating}<select name="rating" defaultValue="" required><option value="" disabled>{t.choose}</option>{[1,2,3,4,5].map(n=><option key={n}>{n}</option>)}</select></label></div>
+ <label className="outskirts-field">{t.topic}<select aria-label={t.topic} name="category" defaultValue="" required><option value="" disabled>{t.choose}</option>{communityTopics.map((v,i)=><option value={v} key={v}>{t.topics[i]}</option>)}</select></label>
+ <label className="outskirts-field">{t.rating}<select aria-label={t.rating} name="rating" defaultValue="" required><option value="" disabled>{t.choose}</option>{[1,2,3,4,5].map(n=><option key={n}>{n}</option>)}</select></label></div>
  <label className="outskirts-field">{t.note}<textarea name="message" maxLength={900} rows={3}/></label>
  <label style={{display:'flex',alignItems:'center',gap:10,minHeight:44}}><input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)}/>{t.consent}</label>
  {consent&&<div className="outskirts-fields">
- <label className="outskirts-field">{t.device}<select name="device" defaultValue=""><option value="">{t.skip}</option>{playtestDevices.map((v,i)=><option value={v} key={v}>{t.devices[i]}</option>)}</select></label>
- <label className="outskirts-field">{t.browser}<select name="browser" defaultValue=""><option value="">{t.skip}</option>{playtestBrowsers.map((v,i)=><option value={v} key={v}>{t.browsers[i]}</option>)}</select></label></div>}
+ <label className="outskirts-field">{t.device}<select aria-label={t.device} name="device" defaultValue=""><option value="">{t.skip}</option>{playtestDevices.map((v,i)=><option value={v} key={v}>{t.devices[i]}</option>)}</select></label>
+ <label className="outskirts-field">{t.browser}<select aria-label={t.browser} name="browser" defaultValue=""><option value="">{t.skip}</option>{playtestBrowsers.map((v,i)=><option value={v} key={v}>{t.browsers[i]}</option>)}</select></label></div>}
  <div className="outskirts-form-bottom"><small>{t.privacy}</small><button className="outskirts-action outskirts-primary" type="submit" disabled={status==='busy'}>{status==='busy'?t.busy:t.send}</button></div>
  {(status==='private'||status==='error')&&<p className="outskirts-form-status" role="alert">{t[status]}</p>}</form>}</>;
 }
