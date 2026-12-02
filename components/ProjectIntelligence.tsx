@@ -6,9 +6,11 @@ import type {ActivityItem} from '@/lib/activity';
 import {chartHasCoverage,formatFloorEth,formatFloorUsd,projectProfileFloor,validFloorPoint,type FloorPoint,type ProjectFloor} from '@/lib/directory-floor-label';
 import {usePublicLocale} from './PublicLocaleContext';
 import './project-intelligence.css';
+import CollectionOffer from './CollectionOffer';
+import type {ProjectOffer} from './use-directory-floors';
 
 type Overview={id:string;activity:ActivityItem[];events:{id:string;title:string;startsAt:number;es?:{title:string}}[];history:FloorPoint[];metrics:{asOf:number;sales:number;volumeEth:number}|null};
-export default function ProjectIntelligence({project,floor,onUpdates,connections}:{project:Project;floor?:ProjectFloor;onUpdates:()=>void;connections:{name:string;href:string}[]}){
+export default function ProjectIntelligence({project,floor,offer,onUpdates,connections}:{project:Project;floor?:ProjectFloor;offer?:ProjectOffer;onUpdates:()=>void;connections:{name:string;href:string}[]}){
  const {t,language,path}=usePublicLocale();
  const [snapshot,setSnapshot]=useState<Overview|null>(null),[momentum,setMomentum]=useState<number|null>(null);
  useEffect(()=>{
@@ -33,12 +35,13 @@ export default function ProjectIntelligence({project,floor,onUpdates,connections
  const label=profile==='gaming'?'Game brief':profile==='nft'||project.collections?.length?'Collection brief':profile==='defi'||profile==='infrastructure'?'Protocol brief':'Project brief';
  const stats=d?.metrics;
  const news=d?.activity.filter(item=>item.updateId).slice(0,4)??[];
- if(!connections.length&&!current&&!stats&&momentum===null&&!news.length&&!d?.events.length&&!hasHistory)return null;
+ if(!connections.length&&!current&&!offer&&!stats&&momentum===null&&!news.length&&!d?.events.length&&!hasHistory)return null;
  return <section className="pi" aria-label={t('Project intelligence')}>
   <header className="pi-head"><h2><Compass size={16} aria-hidden="true"/>{t(label)}</h2></header>
-  {(current||stats||momentum!==null)&&<div className="pi-signals">
+  {(current||offer||stats||momentum!==null)&&<div className="pi-signals">
    {current&&<div className="pi-signal"><span>{t(current.stale?'Last known floor':'OpenSea floor')}</span><strong>{dollars?(dollars.startsWith('<')?dollars:'≈'+dollars):eth}</strong>
     {dollars&&usd&&<small>{eth} · {t(usd.stale?'Last known USD estimate':'USD estimate')}{usd.stale&&usd.asOf!==current.observedAt&&<> · <time dateTime={new Date(usd.asOf).toISOString()}>{date(usd.asOf)}</time></>}</small>}<small><time dateTime={new Date(current.observedAt).toISOString()}>{date(current.observedAt)}</time></small></div>}
+   {offer&&<CollectionOffer offer={offer}/>}
    {stats&&<div className="pi-signal"><span>{t('Observed sales · 24h')}</span><strong>{new Intl.NumberFormat(language).format(stats.sales)}</strong><small>{new Intl.NumberFormat(language,{maximumFractionDigits:4}).format(stats.volumeEth)} ETH · OpenSea</small><small>{date(stats.asOf)}</small></div>}
    {momentum!==null&&<div className="pi-signal"><span>{t('RMT interest · 7 days')}</span><strong>{new Intl.NumberFormat(language).format(momentum)}</strong><small>{t('Unique browsers on RMT, not holders')}</small></div>}
   </div>}

@@ -1,5 +1,4 @@
-import {RmtNftTrading} from '@/components/RmtNftTrading';
-import {publicPageAlternates} from '@/lib/public-locales';
-export const dynamic='force-dynamic';
-export const metadata={title:'Trading NFT simulado | RMT',alternates:publicPageAlternates('nftPaper','es')};
-export default function Page(){return <RmtNftTrading es/>;}
+import {redirect} from 'next/navigation';
+
+/** Public experiment retired. Source history, records and private tooling are retained. */
+export default function Page(){redirect('/es#discover');}

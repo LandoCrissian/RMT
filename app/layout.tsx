@@ -4,6 +4,7 @@ import {routeLanguageHeader} from "@/lib/public-locales";
 import MobileSwipeBack from "@/components/MobileSwipeBack";
 import "./globals.css";
 import "./accessibility-v10.css";
+import "@/components/rmt-vaults-ui.css";
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://rmtlaunch.fun"),

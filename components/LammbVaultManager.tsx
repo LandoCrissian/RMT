@@ -97,14 +97,14 @@ export default function LammbVaultManager(){
       </article>
       <article className="lv-card"><h2>Evaluate a mining pilot</h2>
         <p>Start with hourly Braiins quotes, paper results and the same-budget Bitcoin comparison. No order or hashrate purchase is placed by RMT.</p>
-        <a href="/lammb-vault/market">Open Bitcoin mining desk <ArrowUpRight size={14}/></a>
+        <a href="/lammb-vault/market/owner">Open private mining desk <ArrowUpRight size={14}/></a>
       </article>
       <article className="lv-card"><h2>Use an existing treasury wallet</h2>
         <p>Safe supports Robinhood Chain. A separate Safe can receive creator earnings without deploying a custom LAMMB payout contract. Confirm its signers and test receipt before setting it in OpenSea.</p>
         <a href={SAFE_WALLET} target="_blank" rel="noreferrer">Open Safe Wallet <ArrowUpRight size={14}/></a>
       </article>
     </div>}
-    {state&&<a className="lv-btn" href="/lammb-vault/market">Owner market desk <ArrowUpRight size={15}/></a>}
+    {state&&<a className="lv-btn" href="/lammb-vault/market/owner">Owner market desk <ArrowUpRight size={15}/></a>}
     {busy&&<p role="status">{busy}</p>}
   </main>;
 }

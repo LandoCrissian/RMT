@@ -1,0 +1,12 @@
+# RMT Design Release 001
+
+Production baseline is Sites v149, commit `3f41240a3bd09439e342d905f63a728de117bca7`. The release changes public discovery, navigation and presentation. It does not change authentication, hosting, access, migrations, treasury balances, or historical market records.
+
+- Public Operations experiments now redirect. Source, history, owner tools, the existing Mint Desk and public Mint Radar are retained. The LAMMBs profile no longer promotes the old Vault.
+- Vaults, LAMMBs eligibility, Vault Studio, My Vaults and Activity have separate English and Spanish preview routes. The fee calculator and pairing examples do not submit anything. No wallet authorization, deposits, claims, purchases or transfers.
+- Top offer is an OpenSea collection-level WETH observation per NFT on reviewed Robinhood Chain markets. The collector validates the reviewed collection, scope, currency and order timing. Expired or unverifiable quotes are not surfaced as live. A validated empty response reads “No offers,” otherwise missing evidence reads “Unavailable.” The quote cache is separate from existing floor data. It uses existing OpenSea credentials, a rotating bounded batch, a single refresh lease, and the shared cooldown. Floor cache warming has priority on the request path.
+- Vault and retained public routes use the guarded shared edge gesture where supported. iOS browser keeps its native gesture. Horizontal interactions, modals and protected workspaces retain their guards. Discover keeps per-history-entry browsing state and carousel selection. Normal back buttons remain available.
+
+Use the established UI release checks and verify public navigation, localization, redirects, and quote behavior after publishing. Active offers depend on provider availability. “No offers” must not be inferred from an outage.
+
+Local acceptance used the actual app with a migrated local D1 fixture. Chrome checked 47 public route or navigation cases at 320, 375, 390, 430 and 1280 CSS pixels (235 width checks with no page-wide overflow). Interactive checks covered the LAMMBs five-Genesis threshold, Spanish navigation, the 99/1 calculator, edge-swipe back, slider exclusion and preservation of directory search after navigating back from Vaults. These were browser checks, not physical-device or signed-in production verification. The automated regression suite passed 691 tests and TypeScript passed.

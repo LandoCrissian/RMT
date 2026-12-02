@@ -12,6 +12,7 @@ export const localizedPublicPaths = {
   nftPaper: {en:'/operations/nft-trading', es:'/es/operations/nft-trading'},
   mining: {en:'/bitcoin-mining', es:'/es/bitcoin-mining'},
   treasury: {en:'/treasury', es:'/es/treasury'},
+  vaults: {en:'/vaults', es:'/es/vaults'},
 } as const;
 
 export type PublicSurface = keyof typeof localizedPublicPaths;
@@ -25,7 +26,7 @@ export function publicPageAlternates(page: PublicSurface, language: PublicLangua
 export function publicRouteLanguage(pathname: string): PublicLanguage {
   let path: string;
   try {path = decodeURIComponent(pathname).replace(/\/$/, '') || '/';} catch {return 'en';}
-  if (path === '/es/lammb-vault/mint-desk') return 'es';
+  if (path === '/es/lammb-vault/mint-desk' || /^\/es\/vaults\/(?:lammbs|studio|my|activity)$/.test(path)) return 'es';
   return Object.values(localizedPublicPaths).some(pair => pair.es === path) || /^\/es\/(?:projects|events|apps)\/[A-Za-z0-9_-]+$/.test(path) ? 'es' : 'en';
 }
 
@@ -57,6 +58,8 @@ export function localizedPath(url: string, language: PublicLanguage): string {
   if (path === '/operations/nft-trading' || path === '/es/operations/nft-trading') return localizedPublicPaths.nftPaper[language] + tail;
   if (path === '/bitcoin-mining' || path === '/es/bitcoin-mining') return localizedPublicPaths.mining[language] + tail;
   if (path === '/treasury' || path === '/es/treasury') return localizedPublicPaths.treasury[language] + tail;
+  const vault = path.match(/^\/(?:es\/)?vaults(\/(?:lammbs|studio|my|activity))?\/?$/);
+  if (vault) return localizedPublicPaths.vaults[language] + (vault[1]??'') + tail;
   const project = path.match(/^\/(?:es\/)?(projects|events|apps)\/([A-Za-z0-9_%.-]+)\/?$/);
   return project ? (language === 'es' ? '/es' : '') + '/' + project[1] + '/' + project[2] + tail : url;
 }

@@ -1,4 +1,4 @@
-import {RmtOperationsNav} from './RmtOperationsNav';
+import {PublicSectionHeader} from './PublicSectionHeader';
 import React from 'react';
 import {UtilityTitle,UtilityStatus} from './utility-ui';
 import {ArrowLeft,ArrowUpRight,ChevronDown,Clock3,Layers3} from 'lucide-react';
@@ -14,11 +14,11 @@ type Language=keyof typeof strings;
 function art(path:string,provided:Record<string,string>){return provided[path]??path;}
 export function LammbMintDesk({language='en',portable=false,images={},radar}:{language?:Language;portable?:boolean;images?:Record<string,string>;radar?:React.ReactNode}){
  const t=strings[language],es=language==='es',base=portable?'https://rmtlaunch.fun':'';
- const home=base+(es?'/es':'/'), operations=base+(es?'/es/operations':'/operations');
+ const home=base+(es?'/es':'/');
  return <main tabIndex={-1} className={radar?'md-shell ops-workspace':portable?'md-shell':'md-shell utility-adjacent'} lang={language} id="mint-desk">
-  {radar?<RmtOperationsNav active="mints" es={es} contentId="mint-desk"/>:<header className="md-nav">
+  {radar?<PublicSectionHeader language={language} current="/mint-radar" contentId="mint-desk"/>:<header className="md-nav">
    <a className="md-brand" href={home} aria-label={t.home}><img src={art('/icons/rmt-mark-v5.png',images)} width="29" height="29" alt=""/><span>RMT<span>.</span></span></a>
-   <nav aria-label={t.nav}><a href={operations}>{es?"Operaciones":"Operations"}</a>{!portable&&<a className="md-lang" href={es?'/mint-radar':'/es/mint-radar'} hrefLang={es?'en':'es'}>{t.language}</a>}<a className="md-directory" href={home}><ArrowLeft size={14} aria-hidden="true"/>{t.directory}</a></nav>
+   <nav aria-label={t.nav}>{!portable&&<a className="md-lang" href={es?'/mint-radar':'/es/mint-radar'} hrefLang={es?'en':'es'}>{t.language}</a>}<a className="md-directory" href={home}><ArrowLeft size={14} aria-hidden="true"/>{t.directory}</a></nav>
   </header>}
   {radar?<UtilityTitle title={es?'Radar de acuñación':'Mint Radar'} kicker={<UtilityStatus>{es?'Público · solo lectura':'Public · read-only'}</UtilityStatus>}
    description={es?'Explora colecciones, consulta próximas acuñaciones y verifica cupos públicos compatibles.':'Explore collections, track upcoming mints, and check supported public wallet caps.'}>
@@ -36,7 +36,6 @@ export function LammbMintDesk({language='en',portable=false,images={},radar}:{la
    {mintDrops.filter(d=>d.state==='ended').map(d=><DropCard key={d.id} d={d} t={t} base={base} es={es} images={images}/>)}
   </section>
   </>}
-  {radar&&<footer className="rmt-ops-members"><a href={es?'/es/operations/nft-trading':'/operations/nft-trading'}>{es?'Ver trading NFT simulado':'View NFT Paper Trading'}</a></footer>}
   {!radar&&<footer className="md-footer"><Layers3 size={17} aria-hidden="true"/><div><strong>{t.next}</strong><p>{t.nextBody}</p></div></footer>}
  </main>;
 }

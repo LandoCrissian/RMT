@@ -5,13 +5,14 @@ import {
   ArrowDownToLine, ArrowRight, ArrowUpRight, Bookmark, Check, ChevronRight,
   Compass, Gamepad2, Grid2X2, LayoutGrid, Library, ListFilter, Menu,
   Music2, Plus, Search, ShieldCheck, Terminal, Wrench, X, Copy, Share2, Layers3,
-  UserRound, Cloud, LoaderCircle, RefreshCw, AlertCircle, List, ChevronLeft, ChevronDown, Megaphone, Radar, Radio,
+  UserRound, Cloud, LoaderCircle, RefreshCw, AlertCircle, List, ChevronLeft, ChevronDown, Megaphone, Radar, Radio, Landmark,
 } from 'lucide-react';
 import ProjectIntelligence from './ProjectIntelligence';
 import {useDirectoryFloors} from './use-directory-floors';
+import CollectionOffer from './CollectionOffer';
+import {directoryFloorMarkets} from '@/lib/directory-floor-markets';
 import {formatFloorUsd} from '@/lib/directory-floor-label';
 import { type Project } from '@/lib/catalog';
-import {VAULT_PATH} from '@/lib/lammb-vault';
 import {PublicLocale, usePublicLocale} from './PublicLocaleContext';
 import {localizedPath,type PublicLanguage} from '@/lib/public-locales';
 import {projectCopy,translatedProjectCopy} from '@/lib/spanish-project-copy';
@@ -99,6 +100,10 @@ const sectionTitles: Record<Section, string> = {
   studio: 'Builder Studio | RMT', review: 'Review queue | RMT', claim: 'Claim a project | RMT', account: 'My account | RMT',
   activity: 'Activity | RMT', profile: 'My profile | RMT', member: 'Member profile | RMT', control:'Control Center | RMT',
 };
+type DirectoryReturn={query:string;categories:string[];sort:DirectorySort;paging:{key:string;page:number};top:number};
+const returnableSections=['discover','games','music','tools','library'];
+const readDirectoryReturn=()=>history.state?.rmtDirectoryReturn as DirectoryReturn|undefined;
+const trackedMarketIds=new Set(directoryFloorMarkets.map(market=>market.projectId));
 const navItems = [
   { id: 'discover' as Section, label: 'Discover', icon: Compass },
   { id: 'activity' as Section, label: 'Activity', icon: Radio },
@@ -192,7 +197,7 @@ function HubContent({ initialNow,publishedEvents,marketEnabled,initialProjectId,
   const directoryRef = useRef<HTMLElement>(null);
   const returnFromShowcase=useRef<{href:string;left:number;top:number;focus:HTMLElement|null}|null>(null);
   const showcaseClosing=useRef(false);
-  const sectionSnapshots=useRef(new Map<string,{query:string;categories:string[];sort:DirectorySort;paging:{key:string;page:number};top:number}>());
+  const sectionSnapshots=useRef(new Map<string,DirectoryReturn>());
   const dialogRef = useRef<HTMLDialogElement>(null);
   const installRef = useRef<HTMLDialogElement>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -277,6 +282,28 @@ function HubContent({ initialNow,publishedEvents,marketEnabled,initialProjectId,
       trigger?.focus({preventScroll: true});
     };
   }, [mobileMenu]);
+
+  // Attach the directory snapshot to this history entry, not to unrelated visits.
+  useEffect(()=>{
+    if(selected||!returnableSections.includes(section))return;
+    const save=()=>{
+      try{
+        const snapshot:DirectoryReturn={query,categories:categoryIds,sort:directorySort,paging:directoryPaging,top:window.scrollY};
+        history.replaceState({...history.state,rmtDirectoryReturn:snapshot},'');
+      }catch{/* Native browser restoration still works. */}
+    };
+    window.addEventListener('pagehide',save);
+    return ()=>window.removeEventListener('pagehide',save);
+  },[selected,section,query,categoryIds,directorySort,directoryPaging]);
+  useEffect(()=>{
+    if((performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming|undefined)?.type!=='back_forward')return;
+    const previous=readDirectoryReturn();
+    if(!previous)return;
+    setQuery(previous.query);setCategoryIds(previous.categories);setDirectorySort(previous.sort);setDirectoryPaging(previous.paging);
+    let frame=0;
+    const restore=requestAnimationFrame(()=>{frame=requestAnimationFrame(()=>window.scrollTo({top:previous.top,behavior:'instant'}));});
+    return ()=>{cancelAnimationFrame(restore);cancelAnimationFrame(frame);};
+  },[]);
 
   function go(next: Section) {
     const locationKey=location.pathname+location.search+location.hash;
@@ -659,7 +686,7 @@ function HubContent({ initialNow,publishedEvents,marketEnabled,initialProjectId,
   const discoveryWidgets=useDiscoveryWidgetOrder();
   const publicPaused=maintenance&&!['account','control'].includes(section);
   useEffect(()=>{if(section==='control')setControlOpened(true);},[section]);
-  const floorFor=useDirectoryFloors(section!=='library'&&(isDirectory||!!openProjectId)&&!maintenance);
+  const {floorFor,offerFor}=useDirectoryFloors(section!=='library'&&(isDirectory||!!openProjectId)&&!maintenance);
   const visibleCardIds=page.items.map(project=>project.id).join('|');
   useEffect(()=>{
     if(section!=='discover'||selected||sessionStatus!=='ready'||session.isAdmin||maintenance||!('IntersectionObserver' in window))return;
@@ -757,7 +784,6 @@ function HubContent({ initialNow,publishedEvents,marketEnabled,initialProjectId,
             <a className="button button-lime showcase-launch" href={selected.launchUrl} target="_top" rel="noopener noreferrer">{t(selected.presentation?.labels?.[selected.launchUrl] || (selected.launchUrl === selected.officialXProfile ? 'Visit on X' : selected.launchLabel))} <ArrowUpRight size={18} /></a>
             <LinkOptions href={selected.launchUrl} label={t('Link to {project}').replace('{project}',selected.name)} onOpen={setDestination} />
             <button className={'button button-outline detail-save ' + (saved.includes(selected.id) ? 'is-saved' : '')} disabled={!library.canSave} onClick={() => void toggleSave(selected)} aria-pressed={saved.includes(selected.id)}>{saved.includes(selected.id) ? <Check size={16} /> : <Bookmark size={16} />}{saved.includes(selected.id) ? t("In your library") : t("Save project")}</button>
-            {selected.id==='lammbs'&&<a className="button button-outline" href={VAULT_PATH}><ShieldCheck size={16}/> LAMMB Vault</a>}
             <button className="button button-outline showcase-share" onClick={() => void shareProject(selected)}><Share2 size={16} /><span>{t("Share")}</span></button>
           </div>
 
@@ -789,7 +815,7 @@ function HubContent({ initialNow,publishedEvents,marketEnabled,initialProjectId,
               {enhancedLayout ? <ShowcaseExperiences items={selectedExperiences} intro={enrichment.experienceIntro} onOptions={setDestination}/> : selectedExperiences.length > 0 && <section className="showcase-destinations" aria-labelledby="experience-heading"><div className="showcase-section-heading"><h3 id="experience-heading" tabIndex={-1}>{t("Things to try")}</h3><span>{selectedExperiences.length} {selectedExperiences.length === 1 ? t("experience") : t("experiences")}</span></div><div className="destination-list">{selectedExperiences.map(link => <div className="destination-entry experience-entry" key={link.url}><a href={link.url} target="_top" rel="noopener noreferrer" className="destination"><ExperienceSymbol link={link} /><span><strong>{link.label}</strong><small>{link.type || domain(link.url)}</small></span><ArrowUpRight size={18} /></a><LinkOptions href={link.url} label={link.label} onOpen={setDestination} /></div>)}</div></section>}
               {selectedCommunity.length > 0 && <section className="showcase-destinations" aria-labelledby="destination-heading"><div className="showcase-section-heading"><h3 id="destination-heading" tabIndex={-1}>{t("Project links")}</h3><span>{selectedCommunity.length} {selectedCommunity.length === 1 ? t("destination") : t("destinations")}</span></div>{enhancedLayout && enrichment.communityIntro && <p className="enriched-intro">{enrichment.communityIntro}</p>}<div className="destination-list">{selectedCommunity.map(link => <div className="destination-entry" key={link.url}><a href={link.url} target="_top" rel="noopener noreferrer" className="destination"><span className="destination-symbol">{link.image ? <img src={link.image} alt={link.alt || ''} loading="lazy" decoding="async"/> : /social/i.test(link.type || '') ? <span className="destination-x">𝕏</span> : /collection|explore/i.test(link.type || '') ? <Layers3 size={19} /> : <Compass size={19} />}</span><span><strong>{link.label}</strong><small>{domain(link.url)}{link.type && <span> · {t(link.type)}</span>}</small>{enhancedLayout&&link.copy&&<small>{link.copy}</small>}</span><ArrowUpRight size={18} /></a><LinkOptions href={link.url} label={link.label} onOpen={setDestination} /></div>)}</div></section>}
               {!!selected.collections?.length && <section className="collections-section" aria-labelledby="collection-heading"><div className="showcase-section-heading"><h3 id="collection-heading" tabIndex={-1}>{t("The collections")}</h3><span><Layers3 size={13} /> {selected.collections.length}</span></div><div className="collection-list">{selected.collections.map((collection, index) => <div className="collection-entry" key={collection.url}><a className="collection-link" href={collection.url} target="_top" rel="noopener noreferrer">{selected.presentation?.supporting?.[collection.url] ? <img className="enriched-collection-art" src={selected.presentation.supporting[collection.url]} alt="" loading="lazy" decoding="async"/> : <span className="collection-index">{String(index + 1).padStart(2, '0')}</span>}<span><strong>{selected.presentation?.labels?.[collection.url] || collection.name}</strong><small>{domain(collection.url)} · {collection.chain || t("Collection")} · {index === 0 ? t("Primary collection") : t("Related collection")}</small></span><ArrowUpRight size={16} /></a><LinkOptions href={collection.url} label={selected.presentation?.labels?.[collection.url] || collection.name} onOpen={setDestination} /></div>)}</div><p className="collection-footnote">{t("Grouped using links published by the project or its creator.")}</p></section>}
-              {showcaseTab === 'overview' && <ProjectIntelligence key={selected.id} project={selected} floor={floorFor(selected.id)}
+              {showcaseTab === 'overview' && <ProjectIntelligence key={selected.id} project={selected} floor={floorFor(selected.id)} offer={trackedMarketIds.has(selected.id)?offerFor(selected.id):undefined}
                 connections={connections.map(p=>({name:p.name,href:projectUrl(p)}))}
                 onUpdates={()=>{chooseShowcaseTab('updates');requestAnimationFrame(()=>document.getElementById('project-tab-updates')?.focus());}}/>}
               </div>
@@ -829,8 +855,7 @@ function HubContent({ initialNow,publishedEvents,marketEnabled,initialProjectId,
           {id === 'library' && savedProjects.length > 0 && <span className="nav-count">{savedProjects.length}</span>}
         </button>)}
         {!maintenance&&<a className="nav-item" href={path('/apps')}><LayoutGrid size={19} aria-hidden="true"/><span>{language==='es'?'Centro de apps':'App Center'}</span></a>}
-        <a className="nav-item" href={path('/mint-radar')}><Radar size={19} aria-hidden="true"/><span>{t("Mint Radar")}</span></a>
-        <a className="nav-item" href={path('/operations')}><Radio size={19} strokeWidth={1.8}/><span>{language==='es'?'Operaciones RMT':'RMT Operations'}</span></a>
+        <a className="nav-item" href={path('/vaults')}><Landmark size={19} aria-hidden="true"/><span>{language==='es'?'Bóvedas':'Vaults'}</span></a>
         <a className="nav-item" href={path('/calendar')}><Compass size={19} strokeWidth={1.8}/><span>{t("Ecosystem calendar")}</span></a>
         <button className={'nav-item ' + (section === 'account' || section === 'profile' ? 'nav-active' : '')} onClick={() => go('account')} aria-current={section === 'account' || section === 'profile' ? 'page' : undefined}><UserRound size={19} strokeWidth={1.8} /><span>{t("My account")}</span></button>
       </nav>
@@ -916,13 +941,13 @@ function HubContent({ initialNow,publishedEvents,marketEnabled,initialProjectId,
             </div>
             {hasSearch && <div className="search-feedback"><div role="status" aria-live="polite" aria-atomic="true"><p><strong>{page.total} {t(page.total === 1 ? 'result' : 'results')}</strong> {t('for')} <q>{query.trim()}</q> {t('in')} <strong>{searchScope}</strong>.</p>{matchesOutsideScope > 0 && <span>{t(matchesOutsideScope===1?'{count} match outside this view.':'{count} matches outside this view.').replace('{count}',String(matchesOutsideScope))}</span>}</div>{isSearchScoped && page.total > 0 && <button type="button" onClick={searchAllProjects}>{t("Search all projects")} <ArrowRight size={14} /></button>}</div>}
             {catalogError && <p className="inline-notice" role="status">{t(projects.length?'Could not refresh the directory. Showing the last loaded projects.':'The directory could not be loaded. Your saved projects are unchanged.')} <button className='text-link' onClick={()=>void refreshCatalog()}>{t("Try again")}</button></p>}
-            {catalogError&&!projects.length ? null : page.total ? <><div className={'project-grid browse-grid' + (directoryView === 'list' ? ' browse-list' : '')} data-view={directoryView} data-density={density??'auto'}>{page.items.map(project => {const floor=floorFor(project.id),usd=floor?.cardUsd;
+            {catalogError&&!projects.length ? null : page.total ? <><div className={'project-grid browse-grid' + (directoryView === 'list' ? ' browse-list' : '')} data-view={directoryView} data-density={density??'auto'}>{page.items.map(project => {const floor=floorFor(project.id),usd=floor?.cardUsd,offer=trackedMarketIds.has(project.id)?offerFor(project.id):null;
               const dollars=floor&&usd?formatFloorUsd(floor.wei,usd.centsPerEth,language):null;
               const floorPrice=dollars?(dollars.startsWith('<')?dollars:'≈'+dollars):null;
               const age=usd?Math.max(0,Math.floor((Date.now()-usd.asOf)/60_000)):0;
               return <article className="project-card browse-card" style={{'--card-accent':projectAccent(project)} as React.CSSProperties} data-metric-project={section==='discover'?project.id:undefined} key={project.id}>
               <div className="project-image-button"><Cover project={project} className="directory-art" thumbnail={directoryView === 'list'||density===4} /></div>
-              <div className="project-card-body"><div className="browse-card-kicker"><span>{t(projectCategoryLabels(project)[0])}</span>{project.stage && project.stage !== 'live' && <span>{t(stageLabel(project.stage))}</span>}</div><div className="project-card-heading"><div className="project-name-button"><h3><a className="project-card-trigger" href={projectUrl(project)} onClick={event => followPublicLink(event, () => {if(section==='discover'&&sessionStatus==='ready'&&!session.isAdmin&&!maintenance)recordSiteMetric('discovery_click',project.id);openProject(project);})} aria-label={t('Explore') + ' ' + project.name}>{project.name}</a></h3>{floorPrice&&usd&&<span className={'directory-floor-badge'+(usd.stale?' directory-floor-stale':'')} title={t(usd.stale?'Last known floor':'Lowest active OpenSea listing')+' · '+new Date(usd.asOf).toLocaleString(language)+' · '+t('USD estimate')} aria-label={t(usd.stale?'Last known floor':'OpenSea floor price')+' · '+t('USD estimate')+' '+floorPrice}>{t(usd.stale?'Last floor':'Floor')} · {floorPrice}{usd.stale?' · '+(age<60?age+'m':Math.floor(age/60)+'h'):''}</span>}</div></div><p lang={language==='es'&&!translatedProjectCopy(project,'tagline')?'en':undefined}>{projectCopy(project,'tagline',language)}</p><div className="project-card-footer"><span className="project-card-explore" aria-hidden="true">{t("Explore")} <ArrowUpRight size={13} /></span><span className="browse-destinations">{destinationCount(project)} {t("links")}</span><button type="button" className={'save-button ' + (saved.includes(project.id) ? 'saved' : '')} aria-label={(saved.includes(project.id)?t('Remove {project} from library'):t('Save {project} to library')).replace('{project}',project.name)} aria-pressed={saved.includes(project.id)} disabled={!library.canSave} onClick={() => void toggleSave(project)}><Bookmark size={17} fill={saved.includes(project.id) ? 'currentColor' : 'none'} /></button></div></div>
+              <div className="project-card-body"><div className="browse-card-kicker"><span>{t(projectCategoryLabels(project)[0])}</span>{project.stage && project.stage !== 'live' && <span>{t(stageLabel(project.stage))}</span>}</div><div className="project-card-heading"><div className="project-name-button"><h3><a className="project-card-trigger" href={projectUrl(project)} onClick={event => followPublicLink(event, () => {if(section==='discover'&&sessionStatus==='ready'&&!session.isAdmin&&!maintenance)recordSiteMetric('discovery_click',project.id);openProject(project);})} aria-label={t('Explore') + ' ' + project.name}>{project.name}</a></h3><div className="directory-market-quotes">{floorPrice&&usd&&<span className={'directory-floor-badge'+(usd.stale?' directory-floor-stale':'')} title={t(usd.stale?'Last known floor':'Lowest active OpenSea listing')+' · '+new Date(usd.asOf).toLocaleString(language)+' · '+t('USD estimate')} aria-label={t(usd.stale?'Last known floor':'OpenSea floor price')+' · '+t('USD estimate')+' '+floorPrice}>{t(usd.stale?'Last floor':'Floor')} · {floorPrice}{usd.stale?' · '+(age<60?age+'m':Math.floor(age/60)+'h'):''}</span>}{offer&&<CollectionOffer offer={offer} compact/>}</div></div></div><p lang={language==='es'&&!translatedProjectCopy(project,'tagline')?'en':undefined}>{projectCopy(project,'tagline',language)}</p><div className="project-card-footer"><span className="project-card-explore" aria-hidden="true">{t("Explore")} <ArrowUpRight size={13} /></span><span className="browse-destinations">{destinationCount(project)} {t("links")}</span><button type="button" className={'save-button ' + (saved.includes(project.id) ? 'saved' : '')} aria-label={(saved.includes(project.id)?t('Remove {project} from library'):t('Save {project} to library')).replace('{project}',project.name)} aria-pressed={saved.includes(project.id)} disabled={!library.canSave} onClick={() => void toggleSave(project)}><Bookmark size={17} fill={saved.includes(project.id) ? 'currentColor' : 'none'} /></button></div></div>
             </article>})}</div><div className="browse-pagination"><p>{t(page.pageCount > 1 ? 'A little at a time. There’s more to discover.' : 'You’re all caught up in this view.')}</p>{page.pageCount > 1 && <nav className="pagination-controls" aria-label={t("Project pages")}><button className="pagination-direction" disabled={page.page === 1} onClick={() => changePage(page.page - 1)} aria-label={t("Previous project page")}><ChevronLeft size={17} /><span>{t("Previous")}</span></button><span className="mobile-page-summary">{page.page} / {page.pageCount}</span><div className="page-numbers">{pageNumbers.map((number, index) => <span className="page-slot" key={number}>{index > 0 && number - pageNumbers[index - 1] > 1 && <span className="page-ellipsis" aria-hidden="true">…</span>}<button className={number === page.page ? 'page-active' : ''} aria-current={number === page.page ? 'page' : undefined} aria-label={t('Project page {page}').replace('{page}',String(number))} onClick={() => changePage(number)}>{number}</button></span>)}</div><button className="pagination-direction" disabled={page.page === page.pageCount} onClick={() => changePage(page.page + 1)} aria-label={t("Next project page")}><span>{t("Next")}</span><ChevronRight size={17} /></button></nav>}</div></> : <div className="empty-state"><div className="empty-state-icon">{section === 'music' ? <Music2 size={29} /> : <Search size={29} />}</div><h3>{t(hasSearch ? (matchesOutsideScope > 0 ? 'There’s more beyond this view.' : 'No projects found.') : 'The first spot could be yours.')}</h3><p>{t(hasSearch ? (matchesOutsideScope > 0 ? 'Your search matches projects elsewhere in the directory. Open all projects to see them without changing your search.' : isSearchScoped ? 'Try a shorter name, or search all projects to look beyond your current filters.' : searchMode==='contract'?'Use the full Robinhood Chain contract address. Only reviewed contract matches appear here.':searchMode==='handle'?'Try the project’s reviewed X handle or search by name.':'Try a shorter name, a category, or a reviewed @handle.') : 'We’re opening this part of the directory to builders. Have an experience people should discover?')}</p><div className="search-empty-actions"><button className="button button-lime" onClick={() => hasSearch ? (isSearchScoped ? searchAllProjects() : (setQuery(''), searchRef.current?.focus())) : go('studio')}>{t(hasSearch ? (isSearchScoped ? 'Search all projects' : 'Clear search') : 'Submit your project')}<ArrowRight size={16} /></button>{hasSearch&&!isSearchScoped&&<a className="button button-outline" href={path('/mint-radar')}>{t('Explore early discoveries in Mint Radar')}</a>}</div></div>}
           </section>}
           {discoveryLanding && <>
@@ -963,8 +988,8 @@ function HubContent({ initialNow,publishedEvents,marketEnabled,initialProjectId,
       </main>
     </div>
     <nav inert={mobileMenu} className="mobile-bottom" aria-label={t("Mobile navigation")}>
-      {[navItems[0],{id:'radar' as const,label:'Radar',icon:Radar},{...navItems[2],label:'Library'},navItems[1],{id:'studio' as Section,label:'Build',icon:Terminal}].map(({id,label,icon:Icon}) =>
-        id==='radar'?<a key={id} href={path('/mint-radar')} aria-label={t('Mint Radar')}><Icon size={20} aria-hidden="true"/><span>{t(label)}</span></a>:
+      {[navItems[0],{id:'vaults' as const,label:language==='es'?'Bóvedas':'Vaults',icon:Landmark},{...navItems[2],label:'Library'},navItems[1],{id:'studio' as Section,label:'Build',icon:Terminal}].map(({id,label,icon:Icon}) =>
+        id==='vaults'?<a key={id} href={path('/vaults')}><Icon size={20} aria-hidden="true"/><span>{t(label)}</span></a>:
           <button key={id} aria-current={section===id?'page':undefined} className={section===id?'active':''} onClick={()=>go(id)}><Icon size={20} aria-hidden="true"/><span>{t(label)}</span></button>
       )}
     </nav>

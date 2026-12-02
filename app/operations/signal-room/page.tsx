@@ -1,6 +1,4 @@
-import type {Metadata} from 'next';
-import {SignalRoomPage} from '@/components/SignalRoomPage';
-import {publicPageAlternates} from '@/lib/public-locales';
+import {redirect} from 'next/navigation';
 
-export const metadata:Metadata={title:'Signal Room · LAMMB Labs | RMT',description:'Replay illustrative LAMMB Labs decisions and inspect the evidence, risk checks, and paper accounting. No live connection.',alternates:publicPageAlternates('signalRoom','en')};
-export default function Page(){return <SignalRoomPage/>;}
+/** Public experiment retired. Source history, records and private tooling are retained. */
+export default function Page(){redirect('/mint-radar');}

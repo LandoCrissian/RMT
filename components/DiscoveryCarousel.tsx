@@ -53,13 +53,23 @@ export default function DiscoveryCarousel({kind,title,action,slides,empty}:Props
   },[]);
   useEffect(()=>{
     if(!api)return;
-    const sync=()=>setSelected(api.selectedScrollSnap());
+    const storageKey='rmtRail_'+kind;
+    const sync=()=>{
+      const index=api.selectedScrollSnap();setSelected(index);
+      try{
+        if(!history.state?.rmtShowcase&&slides[index]?.id&&history.state?.[storageKey]!==slides[index].id)
+          history.replaceState({...history.state,[storageKey]:slides[index].id},'');
+      }catch{/* The rail remains usable without history state. */}
+    };
     const dragStart=()=>{setPointer(true);clearTimeout(cooldown.current);};
     const dragStop=()=>{setPointer(false);rest();};
-    api.reInit();sync();
+    const previous=slides.findIndex(slide=>slide.id===history.state?.[storageKey]);
+    api.reInit();
+    if(previous>=0)api.scrollTo(previous,true);
+    sync();
     api.on('select',sync).on('reInit',sync).on('pointerDown',dragStart).on('pointerUp',dragStop);
     return ()=>{api.off('select',sync).off('reInit',sync).off('pointerDown',dragStart).off('pointerUp',dragStop);};
-  },[api,keys]);
+  },[api,keys,kind]);
   const rotating=canAutoAdvance({count:slides.length,visible:visible&&pageVisible,reducedMotion:reduced,paused:pause,interacting:hover||focus||pointer||resting});
   useEffect(()=>{
     if(!api||!rotating)return;

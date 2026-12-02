@@ -1,11 +1,4 @@
-import type {Metadata} from 'next';
-import {RmtPublicTreasury} from '@/components/RmtPublicTreasury';
-import {database} from '@/lib/server/runtime';
-import {royaltySummary} from '@/lib/server/lammb-royalties';
-import {publicPageAlternates} from '@/lib/public-locales';
-export const dynamic='force-dynamic';
-export const metadata:Metadata={title:'Treasury | RMT',description:'Verified LAMMB creator royalty receipts, separate from simulated results.',alternates:publicPageAlternates('treasury','en')};
-export default async function Treasury(){
- const data=await Promise.resolve().then(()=>royaltySummary(database())).catch(()=>null);
- return <RmtPublicTreasury data={data} />;
-}
+import {redirect} from 'next/navigation';
+
+/** Public experiment retired. Source history, records and private tooling are retained. */
+export default function Page(){redirect('/vaults');}

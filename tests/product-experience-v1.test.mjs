@@ -10,10 +10,11 @@ test('public entry prioritizes the curated directory and Radar without displacin
  assert.match(hub,/<DiscoveryCarousel key=\{item\} kind="arrivals"/);
  assert.doesNotMatch(read('components/mobile-refinement.css'),/discovery-landing>\.page-heading.*clip-path/);
 });
-test('mobile Radar is a native localized link and account and operations remain reachable',()=>{
- assert.match(hub,/id==='radar'\?<a key=\{id\} href=\{path\('\/mint-radar'\)\}/);
+test('mobile Vaults is localized, Mint Radar lives in Discover, and account remains reachable',()=>{
+ assert.match(hub,/id==='vaults'\?<a key=\{id\} href=\{path\('\/vaults'\)\}/);
  assert.match(hub,/onClick=\{\(\) => go\('account'\)\}/);
- assert.match(hub,/className="nav-item" href=\{path\('\/operations'\)\}/);
+ assert.doesNotMatch(hub,/className="nav-item" href=\{path\('\/operations'\)\}/);
+ assert.match(hub,/className="fresh-radar-link" href=\{path\('\/mint-radar'\)\}/);
  assert.match(css,/--rmt-touch-target:44px/);
  assert.match(es,/"Library": "Biblioteca"/);
 });
