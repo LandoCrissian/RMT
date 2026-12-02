@@ -1,4 +1,4 @@
-LAMMBs: The Outskirts — WF008 Community Playtest
+LAMMBs: The Outskirts — WF008.1 Community Playtest
 
 Original characters, equipment, modular structures, environments, generated textures, UI, game logic and sound design produced for LAMMBs: The Outskirts. These assets are supplied for play in this game.
 

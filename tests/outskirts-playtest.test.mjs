@@ -25,21 +25,22 @@ test('conditional feedback write is durable, one daily report per visitor, and e
  assert.equal((await m.readPlaytestReports(b,new URLSearchParams('day=2026-11-29'),fixed)).reports.length,0);
  await assert.rejects(m.readPlaytestReports(b,new URLSearchParams('day=2026-11-31'),fixed));
 });
-test('WF008 stores only consented coarse device data, keeps daily retries atomic and preserves the legacy inbox',async()=>{
- const b=new Bucket(),req={...input,format:3,category:'construction',message:'',shareDevice:false,browser:'safari',email:'unused',userAgent:'unused',build:'untrusted'};
+test('WF008.1 stores only consented coarse device data and keeps all historical inboxes and daily locks',async()=>{
+ const b=new Bucket(),req={...input,format:4,category:'construction',message:'',shareDevice:false,browser:'safari',email:'unused',userAgent:'unused',build:'untrusted'};
  for(const category of m.communityTopics)assert.equal(m.parsePlaytestReport({...req,category}).data.category,category);
  for(const field of ['visitor','device','browser','email','userAgent','outcome'])assert.ok(!(field in m.parsePlaytestReport(req).data));
  assert.equal(m.parsePlaytestReport({...req,shareDevice:true}).data.browser,'safari');
  assert.throws(()=>m.parsePlaytestReport({...req,shareDevice:true,browser:'arbitrary'}));
  assert.throws(()=>m.parsePlaytestReport({...req,message:'example@invalid.test'}),e=>e.code==='feedback_privacy');
  assert.throws(()=>m.parsePlaytestReport({...req,message:'0x'+'a'.repeat(40)}),e=>e.code==='feedback_privacy');
- await m.storePlaytestReport(b,input,fixed);await m.storePlaytestReport(b,{...req,format:2},fixed);await m.storePlaytestReport(b,req,fixed);
+ await m.storePlaytestReport(b,input,fixed);await m.storePlaytestReport(b,{...req,format:2},fixed);await m.storePlaytestReport(b,{...req,format:3},fixed);await m.storePlaytestReport(b,req,fixed);
+ assert.equal((await m.readPlaytestReports(b,new URLSearchParams({build:m.previousCommunityVersion}),fixed)).reports[0].build,'wf008-v1');
  const prior=await m.readPlaytestReports(b,new URLSearchParams({build:m.priorCommunityVersion}),fixed);
  assert.equal(prior.reports.length,1);assert.equal(prior.reports[0].build,'wf007-v1');
  await assert.rejects(m.storePlaytestReport(b,req,fixed),e=>e.status===429);
  const current=await m.readPlaytestReports(b,new URLSearchParams(),fixed);
  assert.equal(current.reports.length,1);assert.equal(current.reports[0].build,m.outskirtsVersion);
- assert.equal(current.reports[0].category,'construction');assert.equal(current.reports[0].build,'wf008-v1');
+ assert.equal(current.reports[0].category,'construction');assert.equal(current.reports[0].build,'wf008-1');
  const archived=await m.readPlaytestReports(b,new URLSearchParams({build:m.archivedPlaytestVersion}),fixed);
  assert.equal(archived.reports.length,1);assert.equal(archived.reports[0].category,'controls');
  await assert.rejects(m.readPlaytestReports(b,new URLSearchParams({build:'unknown'}),fixed));
@@ -55,12 +56,12 @@ test('share card and locale canonicals are route-specific, player runtime suppre
  const gameDir=dirname('public'+m.outskirtsRuntime);
  assert.ok(readFileSync(join(gameDir,js)).length);
  const bundles=readdirSync(join(gameDir,'assets')).filter(file=>file.endsWith('.js')).map(file=>readFileSync(join(gameDir,'assets',file),'utf8'));
- for(const bundle of bundles)assert.doesNotMatch(bundle,/stopRecording|sourceRigNodes|lammbs\.outskirts\.wf001\.save\.v1/);
+ for(const bundle of bundles)assert.doesNotMatch(bundle,/window\.foundry|stopRecording|sourceRigNodes|lammbs\.outskirts\.wf001\.(save|pref)\.v1/);
  assert.ok(bundles.some(bundle=>bundle.includes('lammbs.outskirts.community.v1.save')));
 });
 
 test('multiple topics are additive and validate against the existing primary category',()=>{
- const req={...input,format:3,topics:['controls','graphics','performance']};
+ const req={...input,format:4,topics:['controls','graphics','performance']};
  assert.deepEqual(m.parsePlaytestReport(req).data.topics,req.topics);
  for(const topics of [[],['graphics','controls'],['controls','controls'],['controls','<other>'],'controls'])assert.throws(()=>m.parsePlaytestReport({...req,topics}));
  assert.equal(m.parsePlaytestReport({...req,topics:undefined}).data.topics,undefined);

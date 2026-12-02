@@ -26,7 +26,7 @@ export default function OutskirtsCommunityFeedback({lang}:{lang:PublicLanguage})
   sending.current=true;setStatus('busy');
   try {
    const r=await fetch('/api/outskirts/feedback',{method:'POST',credentials:'omit',headers:{'Content-Type':'application/json'},body:JSON.stringify({
-    format:3,visitor:dailyId(id),language:lang,category:topics[0],topics,rating:Number(f.get('rating')),message:f.get('message'),
+    format:4,visitor:dailyId(id),language:lang,category:topics[0],topics,rating:Number(f.get('rating')),message:f.get('message'),
     shareDevice:consent,...consent?{device:f.get('device')||undefined,browser:f.get('browser')||undefined}:{}
    })});
    if(r.ok)setStatus('ok');else if(r.status===429)setStatus('later');else {const reply:unknown=await r.json();setStatus(reply&&typeof reply==='object'&&'code' in reply&&reply.code==='feedback_privacy'?'private':'error');}

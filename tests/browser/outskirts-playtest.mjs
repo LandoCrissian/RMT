@@ -20,9 +20,12 @@ const split=(text)=>text.split('--> statement-breakpoint').map(x=>x.trim()).filt
 for(const name of migrations){
  const queries=split(await readFile('drizzle/'+name,'utf8'));if(queries.length)await state.batch(queries.map(x=>state.prepare(x)));
 }
-const b=await chromium.launch(portable?{executablePath:await portable.executablePath(),headless:true,args:[...portable.args.filter(x=>!x.startsWith('--headless')&&x!=='--in-process-gpu'&&x!=='--disable-web-security'),'--enable-unsafe-swiftshader']}:{headless:true,executablePath:process.env.CHROMIUM_PATH||undefined,args:['--enable-unsafe-swiftshader']});
+const b=await chromium.launch(portable?{executablePath:await portable.executablePath(),headless:true,args:[...portable.args.filter(x=>!x.startsWith('--headless')&&!['--in-process-gpu','--disable-web-security','--single-process','--no-zygote'].includes(x)),'--enable-unsafe-swiftshader']}:{headless:true,executablePath:process.env.CHROMIUM_PATH||undefined,args:['--enable-unsafe-swiftshader']});
 const owner={'oai-authenticated-user-id':'outskirts-owner-fixture','oai-authenticated-user-email':'owner@example.test'};
 const member={'oai-authenticated-user-id':'outskirts-member-fixture','oai-authenticated-user-email':'guest@example.test'};
+const gamePath='/play/outskirts-wf008-v1/index.html';
+const saveKey='lammbs.outskirts.community.v1.save';
+const ownerKey='lammbs.outskirts.wf001.save.v1';
 try {
  const f=(path,init)=>fetch(origin+path,init);
  assert.equal((await f('/api/outskirts/feedback')).status,401);
@@ -37,11 +40,14 @@ try {
   assert.match(html,/name="twitter:card" content="summary_large_image"/);
   assert.ok(html.includes('https://rmtlaunch.fun/social/outskirts-wf008-v1.jpg'));
   assert.ok(html.includes(lang==='en'?'Early development playtest':'Prueba en fase inicial'));
+  assert.ok(html.includes('WF008.1'));
  }
  const art=await f('/social/outskirts-wf008-v1.jpg');assert.equal(art.status,200);assert.match(art.headers.get('content-type'),/image\/jpeg/);
  const img=await art.arrayBuffer();assert.ok(img.byteLength>10000);
  for(const width of process.env.RMT_QUICK?[390]:[320,375,390,430,1320]){
-  const page=await b.newPage({viewport:{width,height:width<500?844:900}});
+  const guest=await b.newContext({viewport:{width,height:width<500?844:900}});
+  const page=await guest.newPage();
+  const errors=[];page.on('pageerror',error=>errors.push(error.message));
   await page.goto(origin+'/',{waitUntil:'domcontentloaded',timeout:75000});
   const spot=page.locator('.outskirts-spotlight').filter({has:page.getByRole('heading',{name:'LAMMBs: The Outskirts'})});await spot.waitFor({timeout:40000});
   assert.equal(await spot.count(),1);
@@ -54,7 +60,7 @@ try {
   assert.equal(await page.locator('iframe').count(),0);
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   if(width===390||width===1320)await page.screenshot({path:evidence+'/landing-'+width+'.jpg',type:'jpeg',quality:90,timeout:60000});
-  if(width!==390){await page.close();continue;}
+  if(width!==390){await guest.close();continue;}
   await page.getByRole('button',{name:'Play now'}).click();
   const stage=page.frameLocator('.outskirts-stage iframe');
   await stage.getByRole('button',{name:'New game',exact:true}).waitFor({timeout:80000});
@@ -64,17 +70,33 @@ try {
   await feedbackTab.waitForURL(origin+'/outskirts#feedback');
   await feedbackTab.locator('#feedback form').waitFor();
   await feedbackTab.close();
-  await stage.getByRole('button',{name:'New game',exact:true}).click();
+  const [desktopModel]=await Promise.all([page.waitForResponse(r=>r.url().includes('/wf008-1-character-desktop-')&&r.ok(),{timeout:65000}),stage.getByRole('button',{name:'New game',exact:true}).click()]);
+  assert.match(desktopModel.url(),/wf008-1-character-desktop-7364f69a1a90\.glb$/);
   assert.equal(await stage.locator('body').evaluate(()=>typeof window.foundry),'undefined');
   await stage.locator('canvas#view').waitFor({timeout:80000});
   await stage.locator('#bannerPrimary').waitFor({timeout:90000});
   await stage.locator('#bannerPrimary').click();
   await stage.locator('#hud').waitFor();
   await stage.getByText('Recover the pressure core',{exact:true}).first().waitFor();
-  assert.ok(await stage.locator('body').evaluate(()=>localStorage.getItem('lammbs.outskirts.community.v1.save')));
+  const saved=await stage.locator('body').evaluate((_,key)=>JSON.parse(localStorage.getItem(key)),saveKey);
+  assert.ok(saved.discovery&&saved.compound&&saved.rail);
+  assert.equal(await stage.locator('body').evaluate((_,key)=>localStorage.getItem(key),ownerKey),null);
+  const second=await guest.newPage();
+  await second.goto(origin+gamePath+'?lang=en&evidence=1&nobanner=1');
+  await second.getByRole('button',{name:'Continue game',exact:true}).click();
+  await second.getByText('This expedition is open in another tab.',{exact:false}).waitFor();
+  assert.equal(await second.evaluate(()=>typeof window.foundry),'undefined');
+  await second.close();
   await page.screenshot({path:evidence+'/launch.jpg',type:'jpeg',quality:89,timeout:65000});
   await page.getByRole('button',{name:'Return and give feedback'}).click();
   assert.equal(await page.locator('iframe').count(),0);
+  const resumed=await guest.newPage();
+  await resumed.goto(origin+gamePath+'?lang=en&evidence=1&nobanner=1');
+  await resumed.getByRole('button',{name:'Continue game',exact:true}).click();
+  await resumed.locator('#hud').waitFor({timeout:85000});
+  assert.equal(await resumed.evaluate(()=>typeof window.foundry),'undefined');
+  assert.equal(await resumed.evaluate(key=>JSON.parse(localStorage.getItem(key)).discovery.seed,saveKey),saved.discovery.seed);
+  await resumed.close();
   const note='Local QA fixture, not a live report. The map and controls were clear.';
   assert.equal(await page.getByLabel('Device',{exact:true}).count(),0);
   await page.getByLabel('Include my device or browser (optional)').check();
@@ -87,13 +109,14 @@ try {
   const [sent]=await Promise.all([page.waitForResponse(r=>r.url().endsWith('/api/outskirts/feedback')&&r.request().method()==='POST'),page.getByRole('button',{name:'Send feedback'}).click()]);
   assert.equal(sent.status(),201);
   await page.getByText('Feedback received.',{exact:false}).waitFor();
-  const repeated=await page.evaluate(async(req)=>{const visitor=localStorage.getItem('rmt.outskirts.community.feedback.day').split('/')[1];return (await fetch('/api/outskirts/feedback',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...req,visitor})})).status;},{format:3,language:'en',message:note,category:'controls',rating:4});
+  const repeated=await page.evaluate(async(req)=>{const visitor=localStorage.getItem('rmt.outskirts.community.feedback.day').split('/')[1];return (await fetch('/api/outskirts/feedback',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...req,visitor})})).status;},{format:4,language:'en',message:note,category:'controls',rating:4});
   assert.equal(repeated,429);
   const reports=await (await f('/api/outskirts/feedback',{headers:owner})).json();
-  assert.equal(reports.reports.length,1);assert.equal(reports.reports[0].message,note);assert.equal(reports.reports[0].build,'wf008-v1');
+  assert.equal(reports.reports.length,1);assert.equal(reports.reports[0].message,note);assert.equal(reports.reports[0].build,'wf008-1');
   assert.deepEqual(reports.reports[0].topics,['graphics','controls']);
   assert.equal(reports.reports[0].device,'iphone');assert.equal(reports.reports[0].browser,'safari');
-  await page.close();
+  assert.deepEqual(errors,[]);
+  await guest.close();
  }
  const es=await b.newPage({viewport:{width:375,height:812},hasTouch:true,isMobile:true});
  await es.goto(origin+'/es',{waitUntil:'domcontentloaded',timeout:60000});
@@ -102,7 +125,12 @@ try {
  assert.ok(await es.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
  await es.screenshot({path:evidence+'/landing-es.jpg',type:'jpeg',quality:89,timeout:60000});
  await es.getByRole('button',{name:'Jugar ahora'}).click();
- await es.frameLocator('.outskirts-stage iframe').getByRole('button',{name:'Nueva partida',exact:true}).waitFor();
+ const stageEs=es.frameLocator('.outskirts-stage iframe');
+ await stageEs.getByRole('button',{name:'Nueva partida',exact:true}).waitFor();
+ const [mobileModel]=await Promise.all([es.waitForResponse(r=>r.url().includes('/wf008-1-character-mobile-')&&r.ok(),{timeout:65000}),stageEs.getByRole('button',{name:'Nueva partida',exact:true}).click()]);
+ assert.match(mobileModel.url(),/wf008-1-character-mobile-ac729024aac6\.glb$/);
+ await stageEs.locator('#bannerPrimary').click();
+ await stageEs.locator('#hud').waitFor({timeout:85000});
  await es.close();
  const o=await b.newPage({viewport:{width:900,height:690},extraHTTPHeaders:owner});
  await o.goto(origin+'/outskirts/feedback');await o.getByText('Local QA fixture',{exact:false}).waitFor();

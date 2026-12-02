@@ -1,0 +1,11 @@
+# WF008.1 community promotion
+
+Source baseline is RMT Hub release 153, `ce497e58327478a843f04cef5fde7b55f557a611`. The existing listing, Spotlight, canonical artwork, public game URL and community save/preferences namespaces stay in place. The private art review remains a separate owner-only Site.
+
+The approved runtime is from art review Site v4, source `ad644ebd1fe64972079b5f440a7b165d3bab9b87`. This snapshot contains compiled files only. The assembly adapts the exact compiled build to the existing public shell without publishing the private gallery, owner save key, evidence flags or recorder/QA interface. The original community launcher still controls New/Continue, migration, the same-origin Web Locks save guard, language and game feedback. The corrected public railway gantry is ported onto the approved runtime because the owner snapshot predates that separate production adjustment. Both approved Lark models are byte-identical under new content-hashed public filenames. The existing licensed public credits are retained.
+
+`node scripts/assemble-outskirts-wf008-1.mjs <owner-v4-dist> <hub-v153-public-game-dir> <new-output-dir>` reproduces the directory. Extract the input trees from those exact commits in separate workspaces. The script validates exact assembly anchors, both entry modules, and relative JS dependencies; do not use it on later game builds. A later source checkout should carry the same public entry and gantry at source level. The release does not require a database migration, access change, dependency upgrade or new hosting.
+
+Feedback protocol 4 stamps WF008.1 reports with `wf008-1`. Formats 2 and 3 and the unversioned v7 protocol retain their prior storage prefixes. Existing reports remain accessible through the owner inbox filter. No production report is needed for validation; use isolated R2 fixtures.
+
+Run Hub typecheck, tests and build, then the local browser suite and WF008.1 runtime checks. Validate signed-out production paths after deployment. Compare the previously working custom-domain path and platform origin if they differ in this environment. If rollback is necessary, republish the exact version 153 archive without editing the owner Site or data bindings.
