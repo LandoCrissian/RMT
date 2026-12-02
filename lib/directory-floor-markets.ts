@@ -1,3 +1,4 @@
+import {hoodSurvivorsMarket,chainSocietyMarket} from './release003-projects';
 import {approvedMarkets} from './market-intelligence';
 
 export type DirectoryFloorMarket = {projectId:string;slug:string;contract:string};
@@ -15,6 +16,7 @@ export const directoryFloorMarkets:readonly DirectoryFloorMarket[]=[
  {projectId:'toys-rh',slug:'toysrh',contract:'0x3001c2f15147e7dc82e7afc7adf6fccc257ff85e'},
  {projectId:'hex-lings',slug:'hex-lings',contract:'0x506db44575fd9cd7e90b56f26fc26dae0ff85d85'},
  {projectId:'rektobear',slug:'rektobear',contract:'0xc0c986fded8545c16c9befe78af1913b4da67b67'},
+ hoodSurvivorsMarket,chainSocietyMarket,
  ...approvedMarkets.slice(1),
 ];
 

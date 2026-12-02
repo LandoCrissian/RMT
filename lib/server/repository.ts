@@ -1,3 +1,5 @@
+import {isSpotlight} from '@/lib/spotlight';
+import {hoodSurvivorsMarket,chainSocietyMarket} from '@/lib/release003-projects';
 import {isRadarProjectId,storefrontReady} from '@/lib/storefront-readiness';
 import {communitySlug} from '../project-permalinks';
 import {checkActiveSelection,readTaxonomy,activeCuratedClassification} from './taxonomy';
@@ -174,7 +176,7 @@ async function buildCatalog(db:D1Database,includeHidden=false) {
     const merged:Project = {...project,name,initials:control?.name_override?name.split(/\s+/).map(v=>v[0]).join('').slice(0,2).toUpperCase():project.initials,
       ...(contentOrigin ? {contentOrigin} : {}),
       claimed:ownerStatus?ownerStatus==='active':project.claimed,
-      ...(control?.spotlight_json && (includeHidden || control.featured===1 || (control.featured===null && ['lammbs','vamps'].includes(project.id)))
+      ...(control?.spotlight_json && (includeHidden || control.featured===1 || (control.featured===null && isSpotlight(project)))
         ? {spotlight: JSON.parse(control.spotlight_json) as Project['spotlight']} : {}),
       ...(control?.featured!==null&&control?.featured!==undefined?{featured:control.featured===1}:{}),
       ...(edit?{tagline:edit.summary,description:edit.summary,category:edit.category,stage:edit.stage,
@@ -201,7 +203,11 @@ async function buildCatalog(db:D1Database,includeHidden=false) {
 }
 export async function catalog(db:D1Database,options:{includeRadar?:boolean;radarReference?:string}={}){
   const {projects,categories}=await buildCatalog(db);
-  const storefront=projects.filter(storefrontReady);
+  const curatedContracts=new Set([hoodSurvivorsMarket,chainSocietyMarket]
+    .filter(pin=>projects.some(project=>project.id===pin.projectId)).map(pin=>'chain-4663-'+pin.contract.slice(2)));
+  // Keep any old Radar IDs addressable for saved links and admin review. Only
+  // suppress exact contract duplicates on public directory surfaces.
+  const storefront=projects.filter(project=>storefrontReady(project)&&!curatedContracts.has(project.id));
   const reference=options.radarReference;
   const linked=reference&&isRadarProjectId(reference)?projects.find(p=>p.id===reference):undefined;
   return {projects:options.includeRadar?projects:linked&&!storefront.includes(linked)?[...storefront,linked]:storefront,

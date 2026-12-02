@@ -1,6 +1,14 @@
 import type {PublicLanguage} from './public-locales';
 type Field = 'tagline' | 'description';
 const copy: Record<string, Record<Field, [string,string]>> = {
+  'hood-survivors': {
+    tagline:['Streetwear characters and head-to-head games on Robinhood Chain.','Personajes de estilo urbano y partidas uno contra uno en Robinhood Chain.'],
+    description:['Hood Survivors is a character collection on Robinhood Chain. Its official site links to Mr.BRC’s profile and describes head-to-head games including rock paper scissors, high card and Hood Dice. Browse the collection on OpenSea or visit the project site to see how the games work.','Hood Survivors es una colección de personajes en Robinhood Chain. Su sitio oficial enlaza al perfil de Mr.BRC y describe juegos uno contra uno como piedra, papel o tijera, carta alta y Hood Dice. Explora la colección en OpenSea o visita el sitio del proyecto para conocer los juegos.'],
+  },
+  fomo4nft: {
+    tagline:['Tools for launching and exploring NFTs on Robinhood Chain.','Herramientas para lanzar y explorar NFT en Robinhood Chain.'],
+    description:['FOMO4NFT runs an NFT app and the OnChain Launchpad for Robinhood Chain. Builders can use the launchpad to publish on-chain artwork and configure mint phases and allowlists. The documentation explains optional features such as wallets attached to NFTs and agent registration. Chain Society is listed here as an associated FOMO4NFT collection.','FOMO4NFT ofrece una aplicación de NFT y OnChain Launchpad para Robinhood Chain. Los creadores pueden publicar arte en la cadena y configurar fases de acuñación y listas de acceso. La documentación explica funciones opcionales como las billeteras vinculadas a NFT y el registro de agentes. Chain Society figura aquí como una colección asociada con FOMO4NFT.'],
+  },
   "vamps": {
     "tagline": [
       "A little after dark. A lot to explore.",

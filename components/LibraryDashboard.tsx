@@ -4,6 +4,7 @@ import {ArrowRight,ArrowUpRight,CalendarDays,ChevronDown,Clock3,FolderPlus,Pin,R
 import type {Project} from '@/lib/catalog';
 import {defaultLibraryPreferences,libraryBriefing,libraryPreferences,type LibraryDashboardData,type LibraryPreferences} from '@/lib/library-dashboard';
 import {directoryCardUsd,lastKnownFloorAge,validFloorPoint} from '@/lib/directory-floor-label';
+import {marketCollectionName} from '@/lib/release003-projects';
 import {directoryFloorMarkets} from '@/lib/directory-floor-markets';
 import {validOffer} from '@/lib/directory-offer';
 import CollectionOffer from './CollectionOffer';
@@ -182,7 +183,7 @@ export default function LibraryDashboard({visit,projects,account,ready,query,onO
     !data?<p role="status">{tr('Loading saved collection prices…','Cargando precios de las colecciones guardadas…')}</p>:
     <ul className="ld-watch-rows">{watch.map(p=>{const floor=savedFloor(p.id);return <li key={p.id}>
      <a href={path(projectPath(p))} onClick={e=>followPublicLink(e,()=>onOpen(p))}><LibraryArtwork project={p}/><strong>{p.name}</strong>{pinSet.has(p.id)&&<Pin size={14} aria-label={t('Pinned')}/>}</a>
-     <div className="ld-watch-quotes">{floor?<CompactFloorQuote floor={floor}/>:<span className="market-quote"><span>{t('Floor')}</span><strong>{tr('Unavailable','No disponible')}</strong></span>}<CollectionOffer offer={savedOffer(p.id)} compact/></div>
+     <div className="ld-watch-quotes" aria-label={marketCollectionName(p.id)}>{marketCollectionName(p.id)&&<small>{marketCollectionName(p.id)}</small>}{floor?<CompactFloorQuote floor={floor}/>:<span className="market-quote"><span>{t('Floor')}</span><strong>{tr('Unavailable','No disponible')}</strong></span>}<CollectionOffer offer={savedOffer(p.id)} compact/></div>
     </li>;})}</ul>}
   </section>}
   {ready&&view==='activity'&&<div className="ld-activity">
@@ -244,7 +245,7 @@ export default function LibraryDashboard({visit,projects,account,ready,query,onO
       <span><strong>{p.name}{pinSet.has(p.id)&&<Pin className="ld-pinned-mark" size={13} aria-label={t('Pinned')}/>}</strong><small>{t(projectCategoryLabels(p)[0])}</small></span>
      </a>
      <button type="button" className="ld-pin" title={t(pinSet.has(p.id)?'Unpin project':'Pin project')} aria-label={t(pinSet.has(p.id)?'Unpin {project}':'Pin {project}').replace('{project}',p.name)} aria-pressed={pinSet.has(p.id)} disabled={locked} onClick={()=>void pin(p.id)}><Pin size={16}/></button>
-     {floor&&<div className="ld-floor"><CompactFloorQuote floor={floor}/></div>}
+     {floor&&<div className="ld-floor" aria-label={marketCollectionName(p.id)}>{marketCollectionName(p.id)&&<small>{marketCollectionName(p.id)} · </small>}<CompactFloorQuote floor={floor}/></div>}
      <div className="ld-card-actions">{launch(p)}<details><summary>{t('Organize')}</summary>
       {prefs.collections.length?<fieldset disabled={locked}><legend>{t('Add to collections')}</legend>{prefs.collections.map(c=><label key={c.id}><input type="checkbox" checked={c.projects.includes(p.id)} onChange={e=>{const add=e.target.checked;void save({...prefs,collections:prefs.collections.map(v=>v.id!==c.id?v:{...v,projects:add?[...v.projects,p.id]:v.projects.filter(x=>x!==p.id)})});}}/>{c.name}</label>)}</fieldset>:<p>{t('Create a collection first.')}</p>}
       <button type="button" className="text-link" disabled={!canRemove} onClick={()=>onRemove(p)}>{t('Remove from library')}</button>

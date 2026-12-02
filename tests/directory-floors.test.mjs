@@ -38,12 +38,12 @@ test('floor reads are bounded and stop issuing requests after a provider rate li
  assert.equal(result.limited,true);
  assert.deepEqual(Object.keys(result.quotes),[pin.projectId]);
 });
-test('new floor-only mappings get a first pass and all 31 rotate within the 24-request budget',async()=>{
- const additions=['vamps','guns-of-the-hood','digital-humans','rh-machines','toys-rh','hex-lings','rektobear'];
+test('new floor-only mappings get a first pass and all 33 rotate within the 24-request budget',async()=>{
+ const additions=['vamps','guns-of-the-hood','digital-humans','rh-machines','toys-rh','hex-lings','rektobear','hood-survivors','fomo4nft'];
  assert.equal(api.approvedMarkets.length,24);
  assert.ok(additions.every(id=>!api.approvedMarkets.some(p=>p.projectId===id)));
- assert.equal(api.directoryFloorMarkets.length,31);
- for(const key of ['projectId','slug','contract'])assert.equal(new Set(api.directoryFloorMarkets.map(p=>p[key])).size,31);
+ assert.equal(api.directoryFloorMarkets.length,33);
+ for(const key of ['projectId','slug','contract'])assert.equal(new Set(api.directoryFloorMarkets.map(p=>p[key])).size,33);
  const first=api.directoryFloorBatch();
  assert.ok(additions.every(id=>first.pins.some(p=>p.projectId===id)));
  const checked=new Set();
@@ -57,11 +57,11 @@ test('new floor-only mappings get a first pass and all 31 rotate within the 24-r
  assert.equal(result.requests,24);
  assert.equal(result.tracked,24);
  assert.equal(result.covered,24);
- assert.equal(result.totalTracked,31);
+ assert.equal(result.totalTracked,33);
  assert.deepEqual(Object.keys(result.quotes),['vamps']);
  const second=await api.collectDirectoryFloors('test-token',now,fetcher,0,result.next);
  assert.equal(second.requests,24);
- assert.equal(checked.size,31);
+ assert.equal(checked.size,33);
  const bucket={get:async()=>({json:async()=>({attempt:now,quotes:result.quotes})})};
  assert.deepEqual((await api.readDirectoryFloorSnapshot(bucket,now)).quotes,result.quotes);
  assert.deepEqual(await api.readProjectFloorHistory(bucket,'vamps',now),[result.quotes.vamps]);

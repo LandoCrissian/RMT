@@ -61,8 +61,9 @@ test('all requested November listings point to unique Robinhood Chain OpenSea pa
   }
 });
 
-test('New to RMT includes the entire six-project batch in its default rotation',()=>{
+test('New to RMT shows the latest batch first without removing older listings',()=>{
   const newest=api.recentProjects(api.seedProjects);
   assert.equal(newest.length,6);
-  assert.deepEqual(new Set(newest.map(project=>project.id)), new Set(api.novemberCollections.map(project=>project.id)));
+  assert.deepEqual(newest.slice(0,2).map(project=>project.id),['fomo4nft','hood-survivors']);
+  assert.deepEqual(new Set(api.recentProjects(api.seedProjects,8).map(project=>project.id)),new Set([...api.novemberCollections.map(project=>project.id),'fomo4nft','hood-survivors']));
 });

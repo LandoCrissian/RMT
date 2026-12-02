@@ -1,4 +1,15 @@
 const messages: Record<string,string> = {
+  "Featured builder": "Creador destacado",
+  "Explore builder profile": "Explorar perfil del creador",
+  "Game and builder spotlights": "Juegos y creadores destacados",
+  "Open launchpad": "Abrir plataforma de lanzamiento",
+  "OnChain Launchpad": "OnChain Launchpad",
+  "Launchpad documentation": "Documentación de la plataforma",
+  "Creator tool": "Herramienta para creadores",
+  "Application": "Aplicación",
+  "By FOMO4NFT": "De FOMO4NFT",
+  "Detected collection": "Colección detectada",
+
   "The listing has no Robinhood Chain contract reference.": "La ficha no incluye una referencia a un contrato de Robinhood Chain.",
   "Proof link": "Enlace a la prueba",
   "FOR ROBINHOOD CHAIN BUILDERS": "PARA CREADORES DE ROBINHOOD CHAIN",

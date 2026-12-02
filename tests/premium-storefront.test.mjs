@@ -4,7 +4,8 @@ import {readFileSync} from 'node:fs';
 const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
 test('Featured leads the compact shelves, all discovery rails get the gated catalog',()=>{
  const hub=read('components/Hub.tsx');
- assert.ok(hub.indexOf('<OutskirtsSpotlight lang={language}/>')>=0 && hub.indexOf('<OutskirtsSpotlight lang={language}/>')<hub.indexOf('kind="arrivals"'));
+ assert.ok(hub.indexOf('<EcosystemSpotlight builder={ecosystemBuilder}')>=0 && hub.indexOf('<EcosystemSpotlight builder={ecosystemBuilder}')<hub.indexOf('kind="arrivals"'));
+ assert.match(read('components/EcosystemSpotlight.tsx'),/\[\{id:'outskirts',content:<OutskirtsSpotlight lang=\{language\}/);
  assert.doesNotMatch(hub,/<ProjectSpotlights/);
  assert.match(hub,/orderedSpotlights\(storefront\)/);
  assert.match(hub,/<DiscoveryMomentum projects=\{storefront\}/);

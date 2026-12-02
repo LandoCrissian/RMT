@@ -22,7 +22,7 @@ function approvedImage(image?: PublicArtwork) {
     && ['image/png','image/jpeg','image/webp'].includes(image.mime) ? image : undefined;
 }
 // These already-published cards retain their original URLs and artwork.
-const classicCards = new Set(['vamps','lammbs','suited-apes','ccff00','hood-vandalz','pixel-hood-arcade','cannacats-v2','robin-rabbits','1kiss','synchronized-mindz','cash-grab-rh','abstract-workers2','animal-pharm-71884901','pricedout','companions-by-wfit','tmo-initiates','rillaz-n-da-hood-apex-collection','claystonkz','stray-cucks','hoodfi','exit-liquidity-society-packs','cubist-hoods','the-syndicate',...novemberCollections.map(project=>project.id)]);
+const classicCards = new Set(['vamps','lammbs','suited-apes','ccff00','hood-vandalz','pixel-hood-arcade','cannacats-v2','robin-rabbits','1kiss','synchronized-mindz','cash-grab-rh','abstract-workers2','animal-pharm-71884901','pricedout','companions-by-wfit','tmo-initiates','rillaz-n-da-hood-apex-collection','claystonkz','stray-cucks','hoodfi','exit-liquidity-society-packs','cubist-hoods','the-syndicate','fomo4nft','hood-survivors',...novemberCollections.map(project=>project.id)]);
 export const artDirectedProjects = ['moneymomos','wif-outlaws','bored-traders'] as const;
 const defaultStyles:Record<string,'panorama'|'portrait'|'editorial'> = {'moneymomos':'editorial','wif-outlaws':'panorama','bored-traders':'portrait'};
 
@@ -43,7 +43,10 @@ export function shareCardPlan(project:ShareArtworkProject) {
   const enrichedAccent=project.links && project.category && typeof project.description==='string' && typeof project.tagline==='string'
     ? enrichProject(project as Project).accent : undefined;
   const accent = settings?.accent ?? enrichedAccent ?? project.accent ?? seed?.accent ?? '#ccff00';
-  const unchanged = !!seed && title===seed.name && art===seed.cover && !settings?.hero && !supporting && !settings?.accent && !settings?.cardStyle && accent===seed.accent;
+  const seedSupporting=seed?.presentation?.supporting;
+  const usesOnlySeedSupport=project.id==='fomo4nft'&&!!seedSupporting&&!!settings?.supporting
+    && Object.entries(settings.supporting).every(([url,asset])=>seedSupporting[url]===asset);
+  const unchanged = !!seed && title===seed.name && art===seed.cover && !settings?.hero && (!supporting || usesOnlySeedSupport) && !settings?.accent && !settings?.cardStyle && accent===seed.accent;
   const fallback = '/social/rmt-'+SOCIAL_IMAGE_VERSION+'.jpg';
   if (settings?.cardMode==='fallback' || !art || !title) return {kind:'fallback' as const,path:fallback};
   if (reviewed && title===reviewed.name && art===reviewed.cover && !project.artwork && !settings?.hero && !supporting && !settings?.accent && !settings?.cardStyle)

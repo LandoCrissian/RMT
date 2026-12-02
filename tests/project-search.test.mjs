@@ -82,3 +82,11 @@ test('reviewed project contract search requires the complete address and ignores
   assert.deepEqual(searchProjects(seedProjects,{query:contract.slice(0,-1)}),[]);
   assert.equal(projectMatchesSearch({...seedProjects[0],description:contract},contract),false);
 });
+
+
+test('release 003 maps the verified addresses to only one directory project each',()=>{
+  assert.deepEqual(searchProjects(seedProjects,{query:'0x2d77097530512dd9d3dbc6e80c36d5c9ce26effb'}).map(p=>p.id),['hood-survivors']);
+  assert.deepEqual(searchProjects(seedProjects,{query:'0x42411286529e1da56c7c8c7535737961b2e06955'}).map(p=>p.id),['fomo4nft']);
+  assert.equal(seedProjects.filter(p=>p.collections?.some(c=>c.name==='Chain Society')).length,1);
+  assert.equal(seedProjects.some(p=>p.slug==='chain-society'),false);
+});

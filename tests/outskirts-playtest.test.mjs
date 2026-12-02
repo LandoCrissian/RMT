@@ -58,3 +58,11 @@ test('share card and locale canonicals are route-specific, player runtime suppre
  for(const bundle of bundles)assert.doesNotMatch(bundle,/stopRecording|sourceRigNodes|lammbs\.outskirts\.wf001\.save\.v1/);
  assert.ok(bundles.some(bundle=>bundle.includes('lammbs.outskirts.community.v1.save')));
 });
+
+test('multiple topics are additive and validate against the existing primary category',()=>{
+ const req={...input,format:3,topics:['controls','graphics','performance']};
+ assert.deepEqual(m.parsePlaytestReport(req).data.topics,req.topics);
+ for(const topics of [[],['graphics','controls'],['controls','controls'],['controls','<other>'],'controls'])assert.throws(()=>m.parsePlaytestReport({...req,topics}));
+ assert.equal(m.parsePlaytestReport({...req,topics:undefined}).data.topics,undefined);
+ assert.equal(m.parsePlaytestReport({...req,format:2}).data.topics,undefined);
+});

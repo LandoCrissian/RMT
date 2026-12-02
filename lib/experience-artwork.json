@@ -171,5 +171,12 @@
     "project": "bored-traders", "destination": "https://boredtrader.co/art",
     "image": "/projects/bored-traders-art.webp", "alt": "Bored Trader number one from the collection.",
     "source": "https://storage.googleapis.com/bored-traders-nft/images/7117.png"
+  },
+  {
+    "project": "fomo4nft",
+    "destination": "https://opensea.io/collection/chain-society",
+    "image": "/projects/chain-society-logo.webp",
+    "alt": "Official Chain Society collection artwork.",
+    "source": "https://i2c.seadn.io/collection/chain-society/image_type_logo/ae1c064b4672d6d9c1d93e47b1d18a/27ae1c064b4672d6d9c1d93e47b1d18a.png?w=512"
   }
 ]

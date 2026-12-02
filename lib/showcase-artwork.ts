@@ -1,8 +1,15 @@
 import type {Project} from './catalog';
+import palette from './project-art-palette.json';
 
 export function projectAccent(project:Pick<Project,'accent'|'presentation'>){
   const safe=(color?:string)=>color&&/^#[\da-f]{6}$/i.test(color)?color:undefined;
   return safe(project.presentation?.accent) ?? safe(project.accent) ?? '#c5d0a9';
+}
+
+export function projectCardAccent(project:Project,thumbnail:boolean){
+  if(project.presentation?.accent)return projectAccent(project);
+  const preferred=thumbnail ? project.artwork?.logo?.url ?? project.logo ?? project.cover : project.cover;
+  return (palette as Record<string,string>)[preferred] ?? projectAccent(project);
 }
 
 function localAsset(url?:string):url is string{

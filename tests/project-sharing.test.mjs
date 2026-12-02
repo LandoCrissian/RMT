@@ -179,7 +179,7 @@ test('each destination preview belongs to its listed project and a local decodab
   const unique = new Set();
   for (const {project, destination, source, image, alt} of media) {
     const listing = api.seedProjects.find(item => item.id === project);
-    assert.ok(listing?.links.some(link => link.url === destination), destination);
+    assert.ok(listing && [...listing.links,...(listing.collections??[])].some(link => link.url === destination), destination);
     assert.ok(source.startsWith('https://') && alt);
     assert.ok(!unique.has(project + destination));
     unique.add(project + destination);

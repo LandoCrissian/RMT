@@ -163,23 +163,23 @@ test('ownership transfer cannot select a Firebase alias linked while the managem
 test('spotlights preserve the ordered free defaults and independently save reviewed placement and copy', async t => {
   const db=database(t);
   const lineup=async()=>api.orderedSpotlights((await api.catalog(db)).projects);
-  assert.deepEqual((await lineup()).map(p=>p.id),['vamps','lammbs']);
+  assert.deepEqual((await lineup()).map(p=>p.id),['vamps','lammbs','fomo4nft']);
   const item=await api.controlProject(db,'lammbs');
   const original=api.spotlightFor(item.project);
   assert.equal(original.headline,'Not your average flock.');
   const spotlight={...original,position:1,headline:'Updated by the owner',cta:'See the flock',accent:'#9354DE'};
   const saved=await change(db,'lammbs',{action:'spotlight',featured:true,spotlight});
   assert.deepEqual(saved.project.spotlight,spotlight);
-  assert.deepEqual((await lineup()).map(p=>p.id),['lammbs','vamps']);
+  assert.deepEqual((await lineup()).map(p=>p.id),['lammbs','vamps','fomo4nft']);
   assert.equal(saved.project.cover,item.project.cover);
   await assert.rejects(api.changeControlProject(db,actor,'lammbs',{action:'spotlight',featured:true,spotlight,expectedRevision:0,expectedListingRevision:0,reason:'Stale spotlight editor'}),reject(409));
   await change(db,'lammbs',{action:'feature',featured:false});
-  assert.deepEqual((await lineup()).map(p=>p.id),['vamps']);
+  assert.deepEqual((await lineup()).map(p=>p.id),['vamps','fomo4nft']);
   assert.equal((await api.findPublicProject(db,'lammbs')).spotlight,undefined);
   assert.deepEqual((await api.controlProject(db,'lammbs')).project.spotlight,spotlight);
   await change(db,'lammbs',{action:'feature',featured:null});
   await change(db,'lammbs',{action:'visibility',visibility:'hidden'});
-  assert.deepEqual((await lineup()).map(p=>p.id),['vamps']);
+  assert.deepEqual((await lineup()).map(p=>p.id),['vamps','fomo4nft']);
   for(const bad of [{position:0},{accent:'lime'},{cta:''},{artwork:'https://example.org/image.png'}]) {
     assert.throws(()=>api.validateSpotlight({...original,...bad},'lammbs'));
   }

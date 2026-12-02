@@ -26,7 +26,7 @@ export default function OutskirtsFeedbackInbox(){
  <p>Owner inbox. Dates are UTC and reports are not public.</p>
  <form onSubmit={filter}><label>Release<select value={build} onChange={e=>{setBuild(e.target.value);setReply(null);}}><option value={outskirtsVersion}>WF008 Community v1</option><option value={priorCommunityVersion}>WF007 Community v1 (archive)</option><option value={archivedPlaytestVersion}>WF004 v7 (archive)</option></select></label><label>Report date (UTC)<input aria-label="Report date" type="date" value={day} onChange={e=>{setDay(e.target.value);setReply(null);}}/></label><button className="outskirts-action outskirts-secondary" disabled={loading}>Load reports</button></form>
  <p role="status">{status}</p>
- {reply?.reports.map(r=><article key={r.id}><strong>{[r.rating+'/5',r.category,r.device,r.browser,r.outcome].filter(Boolean).join(' · ')}</strong><p>{r.message}</p><small>{r.createdAt.replace('T',' ').slice(0,16)} UTC · {r.language.toUpperCase()} · {r.build}</small></article>)}
+ {reply?.reports.map(r=><article key={r.id}><strong>{[r.rating+'/5',(r.topics??[r.category]).join(', '),r.device,r.browser,r.outcome].filter(Boolean).join(' · ')}</strong><p>{r.message}</p><small>{r.createdAt.replace('T',' ').slice(0,16)} UTC · {r.language.toUpperCase()} · {r.build}</small></article>)}
  {reply?.nextCursor?<button className="outskirts-action outskirts-secondary" type="button" disabled={loading} onClick={()=>void load(reply.day,reply.nextCursor??'',build)}>Next page</button>:null}
  <p><a href="/#account">RMT account</a></p>
  </main>;

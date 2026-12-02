@@ -12,7 +12,7 @@ export type Spotlight = {
 };
 
 export function isSpotlight(project: Pick<Project, 'id' | 'featured'>) {
-  return project.featured ?? (project.id === 'vamps' || project.id === 'lammbs');
+  return project.featured ?? (project.id === 'vamps' || project.id === 'lammbs' || project.id === 'fomo4nft');
 }
 
 export function spotlightFor(project: Project): Spotlight {

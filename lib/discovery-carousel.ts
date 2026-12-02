@@ -1,6 +1,6 @@
 import type {WidgetKey} from './mobile-discovery';
 
-export const carouselInterval = { arrivals: 5500, calendar: 5900, featured: 6000 } as const;
+export const carouselInterval = { arrivals: 5500, calendar: 5900, featured: 6000, ecosystem: 6000 } as const;
 export function canAutoAdvance({count,visible,reducedMotion,paused,interacting}:{
   count:number;visible:boolean;reducedMotion:boolean;paused:boolean;interacting:boolean;
 }) {

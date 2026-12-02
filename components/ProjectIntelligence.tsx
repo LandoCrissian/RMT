@@ -2,6 +2,7 @@
 import {useEffect,useState} from 'react';
 import {ArrowUpRight,CalendarDays,ChartNoAxesCombined,Compass,Radio} from 'lucide-react';
 import type {Project} from '@/lib/catalog';
+import {marketCollectionName} from '@/lib/release003-projects';
 import type {ActivityItem} from '@/lib/activity';
 import {projectProfileFloor,validFloorPoint,type FloorPoint,type ProjectFloor} from '@/lib/directory-floor-label';
 import {usePublicLocale} from './PublicLocaleContext';
@@ -34,12 +35,13 @@ export default function ProjectIntelligence({project,floor,offer,onUpdates,conne
  const eth=current&&display?.approximate?marketPrice(current.wei,undefined,'ETH',language).text:null;
  const date=(at:number)=>new Intl.DateTimeFormat(language==='es'?'es-US':'en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit',timeZoneName:'short'}).format(at);
  const profile=project.classification?.primary;
- const label=profile==='gaming'?'Game brief':profile==='nft'||project.collections?.length?'Collection brief':profile==='defi'||profile==='infrastructure'?'Protocol brief':'Project brief';
- const stats=d?.metrics;
+ const label=profile==='gaming'?'Game brief':profile==='nft'||(!profile&&project.collections?.length)?'Collection brief':profile==='defi'||profile==='infrastructure'?'Protocol brief':'Project brief';
+ const stats=d?.metrics,collection=marketCollectionName(project.id);
  const news=d?.activity.filter(item=>item.updateId).slice(0,4)??[];
  if(!connections.length&&!current&&!offer&&!stats&&momentum===null&&!news.length&&!d?.events.length&&!hasHistory)return null;
  return <section className="pi" aria-label={t('Project intelligence')}>
   <header className="pi-head"><h2><Compass size={16} aria-hidden="true"/>{t(label)}</h2>{(current||offer||hasHistory)&&<MarketCurrencyControl/>}</header>
+  {collection&&(current||offer||hasHistory)&&<p className="pi-market-collection">{collection} · OpenSea</p>}
   {(current||offer||stats||momentum!==null)&&<div className="pi-signals">
    {current&&<div className="pi-signal"><span>{t(current.stale||display?.approximate&&usd?.stale?'Last known floor':'OpenSea floor')}</span><strong>{display?.text}</strong>
     {eth&&usd&&<small>{eth} · {t(usd.stale?'Last known USD estimate':'USD estimate')}{usd.stale&&usd.asOf!==current.observedAt&&<> · <time dateTime={new Date(usd.asOf).toISOString()}>{date(usd.asOf)}</time></>}</small>}<small><time dateTime={new Date(current.observedAt).toISOString()}>{date(current.observedAt)}</time></small></div>}

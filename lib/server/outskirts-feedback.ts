@@ -4,7 +4,7 @@ import {archivedPlaytestVersion,communityTopics,outskirtsVersion,priorCommunityV
 const prefix=(build:string)=>'feedback/outskirts/'+build+'/';
 const uuid=/^[a-f\d]{8}-[a-f\d]{4}-4[a-f\d]{3}-[89ab][a-f\d]{3}-[a-f\d]{12}$/i;
 const dayRegex=/^\d{4}-\d{2}-\d{2}$/;
-export type FeedbackReport={category:string;device?:string;browser?:string;outcome?:string;rating:number;message:string;language:'en'|'es';createdAt:string;build:string;id:string};
+export type FeedbackReport={category:string;topics?:string[];device?:string;browser?:string;outcome?:string;rating:number;message:string;language:'en'|'es';createdAt:string;build:string;id:string};
 function choose(value:unknown, options:readonly string[]){
  if(typeof value!=='string'||!options.includes(value))throw new InputError('Choose an option in each field.');
  return value;
@@ -22,8 +22,15 @@ export function parsePlaytestReport(input:unknown){
  if(/\b[^\s@]+@[^\s@]+\.[^\s@]+|\b0x[a-f\d]{40}\b|\b(?:bc1|tb1)[a-z\d]{25,80}\b/i.test(message))throw new InputError('Remove contact or wallet details.',400,'feedback_privacy');
  if(typeof b.rating!=='number'||!Number.isInteger(b.rating)||b.rating<1||b.rating>5)throw new InputError('Choose a rating from 1 to 5.');
  if(!community)choose(b.device,playtestDevices); // Previously cached v7 clients still submit this field.
+ const category=choose(b.category,community?communityTopics:playtestCategories);
+ let topics:string[]|undefined;
+ if(b.format===3&&b.topics!==undefined){
+  if(!Array.isArray(b.topics)||!b.topics.length||b.topics.length>communityTopics.length)throw new InputError('Choose one or more valid feedback topics.');
+  topics=b.topics.map(value=>choose(value,communityTopics));
+  if(new Set(topics).size!==topics.length||topics[0]!==category)throw new InputError('Choose distinct feedback topics.');
+ }
  const sharing=community&&b.shareDevice===true;
- return {visitor:b.visitor.toLowerCase(),data:{build:b.format===3?outskirtsVersion:community?priorCommunityVersion:archivedPlaytestVersion,category:choose(b.category,community?communityTopics:playtestCategories),
+ return {visitor:b.visitor.toLowerCase(),data:{build:b.format===3?outskirtsVersion:community?priorCommunityVersion:archivedPlaytestVersion,category,...topics?{topics}:{},
   ...sharing&&b.device?{device:choose(b.device,playtestDevices)}:{},
   ...sharing&&b.browser?{browser:choose(b.browser,playtestBrowsers)}:{},
   ...community?{}:{outcome:choose(b.outcome,playtestOutcomes)},
