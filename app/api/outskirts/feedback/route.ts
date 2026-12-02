@@ -16,5 +16,5 @@ export function POST(request:Request){return handle(async()=>{
 export function GET(request:Request){return handle(async()=>{
  const actor=await requireAdmin(request);
  if(actor.role!=='owner')throw new InputError('RMT owner access is required.',403);
- return json(await readPlaytestReports(feedbackBucket(),controlQuery(request,['day','cursor'])));
+ return json(await readPlaytestReports(feedbackBucket(),controlQuery(request,['day','cursor','build'])));
 });}
