@@ -19,10 +19,27 @@ test('feedback validates enums and bounds, never accepts a client clock or build
 test('conditional feedback write is durable, one daily report per visitor, and excludes raw visitor IDs',async()=>{
  const b=new Bucket();assert.deepEqual(await m.storePlaytestReport(b,input,fixed),{ok:true});
  await assert.rejects(m.storePlaytestReport(b,input,fixed),err=>err.status===429);
- const r=await m.readPlaytestReports(b,new URLSearchParams(),fixed);
- assert.equal(r.day,'2026-11-30');assert.equal(r.reports.length,1);assert.equal(r.reports[0].build,m.outskirtsVersion);assert.ok(!JSON.stringify(r).includes(input.visitor));
+ const r=await m.readPlaytestReports(b,new URLSearchParams({build:m.archivedPlaytestVersion}),fixed);
+ assert.equal(r.day,'2026-11-30');assert.equal(r.reports.length,1);assert.equal(r.reports[0].build,m.archivedPlaytestVersion);assert.ok(!JSON.stringify(r).includes(input.visitor));
  assert.equal((await m.readPlaytestReports(b,new URLSearchParams('day=2026-11-29'),fixed)).reports.length,0);
  await assert.rejects(m.readPlaytestReports(b,new URLSearchParams('day=2026-11-31'),fixed));
+});
+test('WF007 stores only consented coarse device data, keeps daily retries atomic and preserves the legacy inbox',async()=>{
+ const b=new Bucket(),req={...input,format:2,category:'construction',message:'',shareDevice:false,browser:'safari',email:'unused',userAgent:'unused',build:'untrusted'};
+ for(const category of m.communityTopics)assert.equal(m.parsePlaytestReport({...req,category}).data.category,category);
+ for(const field of ['visitor','device','browser','email','userAgent','outcome'])assert.ok(!(field in m.parsePlaytestReport(req).data));
+ assert.equal(m.parsePlaytestReport({...req,shareDevice:true}).data.browser,'safari');
+ assert.throws(()=>m.parsePlaytestReport({...req,shareDevice:true,browser:'arbitrary'}));
+ assert.throws(()=>m.parsePlaytestReport({...req,message:'example@invalid.test'}),e=>e.code==='feedback_privacy');
+ assert.throws(()=>m.parsePlaytestReport({...req,message:'0x'+'a'.repeat(40)}),e=>e.code==='feedback_privacy');
+ await m.storePlaytestReport(b,input,fixed);await m.storePlaytestReport(b,req,fixed);
+ await assert.rejects(m.storePlaytestReport(b,req,fixed),e=>e.status===429);
+ const current=await m.readPlaytestReports(b,new URLSearchParams(),fixed);
+ assert.equal(current.reports.length,1);assert.equal(current.reports[0].build,m.outskirtsVersion);
+ assert.equal(current.reports[0].category,'construction');
+ const archived=await m.readPlaytestReports(b,new URLSearchParams({build:m.archivedPlaytestVersion}),fixed);
+ assert.equal(archived.reports.length,1);assert.equal(archived.reports[0].category,'controls');
+ await assert.rejects(m.readPlaytestReports(b,new URLSearchParams({build:'unknown'}),fixed));
 });
 test('share card and locale canonicals are route-specific, player runtime suppresses private QA hooks',()=>{
  for(const lang of ['en','es']){
@@ -34,5 +51,5 @@ test('share card and locale canonicals are route-specific, player runtime suppre
  const html=readFileSync('public'+m.outskirtsRuntime,'utf8');const js=html.match(/src="\.\/(assets\/[^"]+\.js)"/)[1];
  const bundle=readFileSync('public'+m.outskirtsRuntime.replace(/index\.html$/,js),'utf8');
  assert.doesNotMatch(bundle,/stopRecording|sourceRigNodes|lammbs\.outskirts\.wf001\.save\.v1/);
- assert.match(bundle,/rmt\.outskirts\.wf004\.community\.save\.v1/);
+ assert.match(bundle,/lammbs\.outskirts\.community\.v1\.save/);
 });
