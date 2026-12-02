@@ -35,9 +35,10 @@ try {
   assert.equal(res.status,200);assert.match(html,new RegExp('<html[^>]+lang="'+lang+'"'));
   assert.ok(html.includes('https://rmtlaunch.fun'+path));
   assert.match(html,/name="twitter:card" content="summary_large_image"/);
-  assert.ok(html.includes('https://rmtlaunch.fun/social/outskirts-wf007-v1.jpg'));
+  assert.ok(html.includes('https://rmtlaunch.fun/social/outskirts-wf008-v1.jpg'));
+  assert.ok(html.includes(lang==='en'?'EARLY DEVELOPMENT PLAYTEST':'PRUEBA EN FASE INICIAL DE DESARROLLO'));
  }
- const art=await f('/social/outskirts-wf007-v1.jpg');assert.equal(art.status,200);assert.match(art.headers.get('content-type'),/image\/jpeg/);
+ const art=await f('/social/outskirts-wf008-v1.jpg');assert.equal(art.status,200);assert.match(art.headers.get('content-type'),/image\/jpeg/);
  const img=await art.arrayBuffer();assert.ok(img.byteLength>10000);
  for(const width of process.env.RMT_QUICK?[390]:[320,375,390,430,1320]){
   const page=await b.newPage({viewport:{width,height:width<500?844:900}});
@@ -85,10 +86,10 @@ try {
   const [sent]=await Promise.all([page.waitForResponse(r=>r.url().endsWith('/api/outskirts/feedback')&&r.request().method()==='POST'),page.getByRole('button',{name:'Send feedback'}).click()]);
   assert.equal(sent.status(),201);
   await page.getByText('Feedback received.',{exact:false}).waitFor();
-  const repeated=await page.evaluate(async(req)=>{const visitor=localStorage.getItem('rmt.outskirts.community.feedback.day').split('/')[1];return (await fetch('/api/outskirts/feedback',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...req,visitor})})).status;},{format:2,language:'en',message:note,category:'controls',rating:4});
+  const repeated=await page.evaluate(async(req)=>{const visitor=localStorage.getItem('rmt.outskirts.community.feedback.day').split('/')[1];return (await fetch('/api/outskirts/feedback',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...req,visitor})})).status;},{format:3,language:'en',message:note,category:'controls',rating:4});
   assert.equal(repeated,429);
   const reports=await (await f('/api/outskirts/feedback',{headers:owner})).json();
-  assert.equal(reports.reports.length,1);assert.equal(reports.reports[0].message,note);
+  assert.equal(reports.reports.length,1);assert.equal(reports.reports[0].message,note);assert.equal(reports.reports[0].build,'wf008-v1');
   assert.equal(reports.reports[0].device,'iphone');assert.equal(reports.reports[0].browser,'safari');
   await page.close();
  }
@@ -103,6 +104,8 @@ try {
  await es.close();
  const o=await b.newPage({viewport:{width:900,height:690},extraHTTPHeaders:owner});
  await o.goto(origin+'/outskirts/feedback');await o.getByText('Local QA fixture',{exact:false}).waitFor();
+ await o.getByRole('option',{name:'WF007 Community v1 (archive)'}).count().then(n=>assert.equal(n,1));
+ await o.getByRole('option',{name:'WF004 v7 (archive)'}).count().then(n=>assert.equal(n,1));
  await o.screenshot({path:evidence+'/inbox-local-fixture.jpg',type:'jpeg',quality:89,timeout:60000});
  console.log('PASS single Spotlight, 320/375/390/430/1320 layouts, ES, SSR cards, WebGL launch, guest feedback, daily dedupe, cross-origin rejection, and owner-only inbox using isolated R2.');
 }finally{await b.close();await worker.dispose();}

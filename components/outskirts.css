@@ -45,9 +45,12 @@
 .outskirts-feedback h2{font-size:clamp(24px,3.7vw,42px);font-weight:780}
 .outskirts-feedback p:not(.outskirts-kicker){color:var(--outskirts-muted);margin-top:8px}
 .outskirts-feedback form{min-width:0;display:grid;gap:12px}
-.outskirts-gallery{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:clamp(12px,2vw,22px);margin:0 0 24px}
+.outskirts-gallery{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,.27fr);gap:clamp(12px,2vw,22px);margin:0 0 24px}
 .outskirts-gallery figure{min-width:0;margin:0}
 .outskirts-gallery img{display:block;width:100%;height:auto;aspect-ratio:16/9;object-fit:contain;background:#141412;border-radius:9px;border:1px solid var(--outskirts-line)}
+.outskirts-gallery .outskirts-phone-figure img{aspect-ratio:390/844}
+.outskirts-gallery .outskirts-phone-figure a{color:inherit}
+@media(max-width:640px){.outskirts-gallery{grid-template-columns:1fr}.outskirts-phone-figure{width:min(100%,260px);justify-self:center}}
 .outskirts-gallery figcaption{margin:6px 0;color:var(--outskirts-muted);font-size:13px}
 .outskirts-hero-art img,.outskirts-spotlight-art img{object-position:56% center}
 .outskirts-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}

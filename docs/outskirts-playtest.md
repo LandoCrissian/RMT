@@ -1,6 +1,6 @@
 # The Outskirts on RMT
 
-The staged WF007 community release has its own [publication and recovery guide](outskirts-wf007.md).
+The WF008 community release uses the existing Spotlight and versioned feedback inbox. [WF008 release guide](outskirts-wf008.md) · [Previous WF007 candidate](outskirts-wf007.md)
 
 ## WF004 v7 on Hub version 151
 

@@ -1,5 +1,5 @@
 import {InputError} from '@/lib/submission-validation';
-import {archivedPlaytestVersion,communityTopics,outskirtsVersion,playtestBrowsers,playtestCategories,playtestDevices,playtestOutcomes} from '@/lib/outskirts-playtest';
+import {archivedPlaytestVersion,communityTopics,outskirtsVersion,priorCommunityVersion,playtestBrowsers,playtestCategories,playtestDevices,playtestOutcomes} from '@/lib/outskirts-playtest';
 
 const prefix=(build:string)=>'feedback/outskirts/'+build+'/';
 const uuid=/^[a-f\d]{8}-[a-f\d]{4}-4[a-f\d]{3}-[89ab][a-f\d]{3}-[a-f\d]{12}$/i;
@@ -14,7 +14,7 @@ export function parsePlaytestReport(input:unknown){
  if(!input||typeof input!=='object'||Array.isArray(input))throw new InputError('Check your playtest feedback.');
  const b=input as Record<string,unknown>;
  if(typeof b.visitor!=='string'||!uuid.test(b.visitor))throw new InputError('Refresh the playtest page and try again.');
- const community=b.format===2;
+ const community=b.format===2||b.format===3;
  if(!community&&b.format!==undefined)throw new InputError('Unknown feedback format.');
  if(typeof b.message!=='string')throw new InputError('Check your comment.');
  const message=b.message.normalize('NFC').replace(/\r\n?/g,'\n').trim();
@@ -23,7 +23,7 @@ export function parsePlaytestReport(input:unknown){
  if(typeof b.rating!=='number'||!Number.isInteger(b.rating)||b.rating<1||b.rating>5)throw new InputError('Choose a rating from 1 to 5.');
  if(!community)choose(b.device,playtestDevices); // Previously cached v7 clients still submit this field.
  const sharing=community&&b.shareDevice===true;
- return {visitor:b.visitor.toLowerCase(),data:{build:community?outskirtsVersion:archivedPlaytestVersion,category:choose(b.category,community?communityTopics:playtestCategories),
+ return {visitor:b.visitor.toLowerCase(),data:{build:b.format===3?outskirtsVersion:community?priorCommunityVersion:archivedPlaytestVersion,category:choose(b.category,community?communityTopics:playtestCategories),
   ...sharing&&b.device?{device:choose(b.device,playtestDevices)}:{},
   ...sharing&&b.browser?{browser:choose(b.browser,playtestBrowsers)}:{},
   ...community?{}:{outcome:choose(b.outcome,playtestOutcomes)},
@@ -40,7 +40,7 @@ export async function storePlaytestReport(bucket:R2Bucket,input:unknown,now=Date
 export async function readPlaytestReports(bucket:R2Bucket,query:URLSearchParams,now=Date.now()){
  const day=query.get('day')??date(now),cursor=query.get('cursor');
  if(!dayRegex.test(day)||!Number.isFinite(Date.parse(day))||new Date(day).toISOString().slice(0,10)!==day||day>date(now)||cursor&&cursor.length>2048)throw new InputError('Choose a valid date.');
- const build=choose(query.get('build')??outskirtsVersion,[outskirtsVersion,archivedPlaytestVersion]);
+ const build=choose(query.get('build')??outskirtsVersion,[outskirtsVersion,priorCommunityVersion,archivedPlaytestVersion]);
  const list=await bucket.list({prefix:prefix(build)+day+'/',limit:40,...cursor?{cursor}:{}});
  const reports=await Promise.all(list.objects.map(async x=>(await bucket.get(x.key))?.json<FeedbackReport>()));
  return {day,reports:reports.filter((x):x is FeedbackReport=>!!x).sort((a,b)=>b.createdAt.localeCompare(a.createdAt)),nextCursor:list.truncated?list.cursor:null};

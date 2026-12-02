@@ -9,8 +9,8 @@ import './outskirts.css';
 
 const copy = {
   en: {
-    back: 'RMT home', feature: 'Community playtest', lede: 'The Living Frontier',
-    summary: 'Follow the railway out of Last Light. Bring back salvage to keep your crew supplied, restore the handcar and build your settlement where you choose.',
+    back: 'RMT home', feature: 'Early development playtest', lede: 'Out from Last Light',
+    summary: 'Guide Lark through the woodlands beyond Last Light. Bring back salvage to supply your crew, restore the handcar and choose a site for your settlement.',
     play: 'Play now', feedback: 'Give feedback', full: 'Open full-page game', close: 'Return and give feedback',
     compatibility: 'Free · Desktop and mobile browsers · No account or wallet',
     controls: 'Controls and playtest limits',
@@ -18,13 +18,13 @@ const copy = {
     touch: 'On touchscreens, use the left stick to move and drag on the right to look. Use the camera button to change perspective. Landscape gives you more room to build.',
     limits: 'Progress stays in this browser profile on this device. Clearing site data erases the local save. Frame rate varies by device. You can change graphics quality in Settings.',
     share: 'Download share card', copy: 'Copy playtest link', copied: 'Link copied.', game: 'LAMMBs: The Outskirts game',
-    heroAlt: 'A fleeced settler waits beside a workbench at Last Light.',
-    gallery: 'In-game screenshots', railAlt: 'Two riders travel through open country on a restored rail handcar.', rail: 'Taking the handcar beyond Last Light',
-    worksAlt: 'Overseer view with a green construction footprint beside a brick building.', works: 'Choosing a building site in Overseer view'
+    heroAlt: 'Lark stands beside the railway under the Last Light signal gantry.',
+    gallery: 'In-game screenshots', packAlt: 'The Backpack shows Lark’s portrait, supplies and locker.', pack: 'Checking supplies in Lark’s backpack',
+    worksAlt: 'Spanish Overseer touch controls and a green building preview in the refuge yard.', works: 'Planning construction on a phone', openImage: 'Open full-size screenshot'
   },
   es: {
-    back: 'Inicio de RMT', feature: 'Prueba comunitaria', lede: 'La frontera viva',
-    summary: 'Sigue las vías más allá de Last Light. Regresa con piezas para abastecer a tu gente, restaurar la vagoneta y construir el asentamiento donde tú elijas.',
+    back: 'Inicio de RMT', feature: 'Prueba en fase inicial de desarrollo', lede: 'Más allá de Last Light',
+    summary: 'Guía a Lark por los bosques que rodean Last Light. Recupera piezas para abastecer a tu gente, restaurar la vagoneta y elegir dónde construir tu asentamiento.',
     play: 'Jugar ahora', feedback: 'Enviar comentarios', full: 'Abrir el juego a página completa', close: 'Volver y enviar comentarios',
     compatibility: 'Gratis · Navegadores de móvil y ordenador · Sin cuenta ni cartera',
     controls: 'Controles y límites de la prueba',
@@ -32,9 +32,9 @@ const copy = {
     touch: 'En pantallas táctiles, muévete con la palanca izquierda y arrastra a la derecha para mirar. Toca el botón de cámara para cambiar de vista. En horizontal tendrás más espacio para construir.',
     limits: 'La partida se guarda en este perfil del navegador y en este dispositivo. Si borras los datos del sitio, perderás la partida local. El rendimiento varía según el dispositivo. Puedes cambiar la calidad gráfica en Ajustes.',
     share: 'Descargar imagen para compartir', copy: 'Copiar enlace de la prueba', copied: 'Enlace copiado.', game: 'Juego LAMMBs: The Outskirts',
-    heroAlt: 'Un colono de espeso vellón junto a un banco de trabajo en Last Light.',
-    gallery: 'Capturas del juego', railAlt: 'Dos viajeros recorren terreno abierto en una vagoneta restaurada.', rail: 'En vagoneta más allá de Last Light',
-    worksAlt: 'Vista de supervisor con una silueta de construcción verde junto a un edificio de ladrillo.', works: 'Elección del terreno en la vista de supervisor'
+    heroAlt: 'Lark junto a las vías y al pórtico de señales de Last Light.',
+    gallery: 'Capturas del juego', packAlt: 'La mochila muestra el retrato de Lark, sus provisiones y la taquilla.', pack: 'Revisión de las provisiones de Lark',
+    worksAlt: 'Controles táctiles de supervisión y vista previa verde de una obra en el patio del refugio.', works: 'Planificación de una obra en el móvil', openImage: 'Abrir la captura a tamaño completo'
   }
 } as const;
 
@@ -94,13 +94,13 @@ export default function OutskirtsPlaytest({lang}: {lang: PublicLanguage}) {
       <details><summary>{t.controls}</summary><p>{t.keyboard}</p><p>{t.touch}</p><p>{t.limits}</p></details>
       <div className="outskirts-share">
         <button className="outskirts-action outskirts-small" type="button" onClick={() => void copyLink()}><Copy size={15}/>{t.copy}</button>
-        <a className="outskirts-action outskirts-small" download="LAMMBs-The-Outskirts-WF007.jpg" href={outskirtsArtwork}><Download size={15}/>{t.share}</a>
+        <a className="outskirts-action outskirts-small" download="LAMMBs-The-Outskirts-WF008.jpg" href={outskirtsArtwork}><Download size={15}/>{t.share}</a>
         <span role="status">{notice}</span>
       </div>
     </div>
     {!playing && <section className="outskirts-gallery" aria-label={t.gallery}>
-      <figure><img src="/social/outskirts-wf007-rail.webp" alt={t.railAlt} width="864" height="486" loading="lazy" decoding="async"/><figcaption>{t.rail}</figcaption></figure>
-      <figure><img src="/social/outskirts-wf007-works.webp" alt={t.worksAlt} width="864" height="540" loading="lazy" decoding="async"/><figcaption>{t.works}</figcaption></figure>
+      <figure><img src="/social/outskirts-wf008-pack.webp" alt={t.packAlt} width="864" height="486" loading="lazy" decoding="async"/><figcaption>{t.pack}</figcaption></figure>
+      <figure className="outskirts-phone-figure"><a href="/social/outskirts-wf008-works.webp" aria-label={t.openImage}><img src="/social/outskirts-wf008-works.webp" alt={t.worksAlt} width="390" height="844" loading="lazy" decoding="async"/></a><figcaption>{t.works} · <a href="/social/outskirts-wf008-works.webp">{t.openImage}</a></figcaption></figure>
     </section>}
     <section className="outskirts-feedback" id="feedback" ref={feedback} tabIndex={-1} aria-labelledby="outskirts-feedback-title">
       <OutskirtsCommunityFeedback lang={lang}/>

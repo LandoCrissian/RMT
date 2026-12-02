@@ -1,0 +1,35 @@
+LAMMBs: The Outskirts — WF008 Community Playtest
+
+Original characters, equipment, modular structures, environments, generated textures, UI, game logic and sound design produced for LAMMBs: The Outskirts. These assets are supplied for play in this game.
+
+Babylon.js core and glTF loaders
+Apache License 2.0. See Babylon-Apache-2.0.txt and Babylon-NOTICE.txt in this directory.
+
+Vite browser module loader
+MIT License. See Vite-MIT.txt in this directory.
+
+Poly Haven
+Diffuse and normal texture derivatives: Forest Ground 04, Rock Boulder Dry, Brick Wall 001, Corrugated Iron 02, Rusty Metal 02. Vegetation cards derived from Pine Sapling Small and Fern 02.
+https://polyhaven.com/license
+https://polyhaven.com/a/forest_ground_04
+https://polyhaven.com/a/rock_boulder_dry
+https://polyhaven.com/a/brick_wall_001
+https://polyhaven.com/a/corrugated_iron_02
+https://polyhaven.com/a/rusty_metal_02
+https://polyhaven.com/a/pine_sapling_small
+https://polyhaven.com/a/fern_02
+License: Creative Commons CC0 1.0 Universal.
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Municipal equipment lettering
+Aileron by Sora Sagano / DOT COLON. Lettering is rasterized into the equipment textures.
+https://dotcolon.net/fonts/aileron/
+
+
+WF008 additions
+Local sky, lighting, fir canopy and streambed derivatives use the following CC0 assets from Poly Haven.
+https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky
+https://polyhaven.com/a/fir_tree_01
+https://polyhaven.com/a/river_small_rocks
+
+Lark, the refuge and pump kit, field equipment plates, menu illustration and interface are original project work.

@@ -8,12 +8,12 @@ export function OutskirtsSpotlight({lang}: {lang: PublicLanguage}) {
   return <section className="outskirts-spotlight" aria-labelledby="outskirts-spotlight-title">
     <div className="outskirts-spotlight-art">
       <img src={outskirtsHomeArt} width="1152" height="648" fetchPriority="high"
-        alt={es ? 'Un colono trabaja junto al taller de Last Light.' : 'A settler at work outside the workshop in Last Light.'}/>
+        alt={es ? 'Lark junto a las vías y al pórtico de señales de Last Light.' : 'Lark beside the railway and signal gantry at Last Light.'}/>
     </div>
     <div className="outskirts-spotlight-copy">
-      <p className="outskirts-kicker"><span/>SPOTLIGHT <i/>{es ? 'PRUEBA COMUNITARIA' : 'COMMUNITY PLAYTEST'} · {outskirtsVersionLabel}</p>
+      <p className="outskirts-kicker"><span/>SPOTLIGHT <i/>{es ? 'DESARROLLO INICIAL' : 'EARLY DEVELOPMENT'} · {outskirtsVersionLabel}</p>
       <h2 id="outskirts-spotlight-title">{outskirtsTitle}</h2>
-      <p>{es ? 'Explora más allá de las vías de Last Light. Regresa con piezas, recluta colonos y decide dónde construir.' : 'Follow the tracks out of Last Light. Bring back parts, recruit settlers and choose where to build.'}</p>
+      <p>{es ? 'Acompaña a Lark por las vías de Last Light. Recupera piezas para abastecer a tu gente y restaurar el ferrocarril.' : 'Follow Lark along the tracks from Last Light. Recover the parts your crew needs to restore the railway.'}</p>
       <a className="outskirts-action outskirts-primary" href={outskirtsPath[lang]}>{es ? 'Jugar ahora' : 'Play now'}<ArrowUpRight size={17} aria-hidden="true"/></a>
     </div>
   </section>;
