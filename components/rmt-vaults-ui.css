@@ -42,3 +42,22 @@
 .rv-tabs a{display:grid;place-content:center;text-align:center;min-height:44px;padding:3px 2px;border-radius:8px;color:#aeb9be;font-size:.875rem;line-height:1.15}
 .rv-tabs a[aria-current]{background:#2b3522;color:#d5f59a;font-weight:700}
 .rv-main .rv-preview-note{font-size:.875rem;margin-top:10px}
+.rv-detail-nav{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.35rem}
+.rv-detail-nav a{display:grid;place-items:center;text-align:center;min-height:44px;padding:.2rem;color:#c7d7c7;border-radius:.55rem;border:1px solid #6d8b6c56;font-size:.86rem;line-height:1.1;overflow-wrap:anywhere;background:#191f20}
+.rv-detail-nav a:hover{color:#d9f49e;border-color:#95bb67}
+.rv-content-card{min-width:0;background:#191e22;border:1px solid #343d43;border-radius:16px;padding:clamp(14px,4vw,24px)}
+.rv-content-card h2{display:flex;align-items:center;gap:.5rem}
+.rv-content-card h2 svg{color:#d5f59a;flex:none}
+.rv-detail-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem}
+.rv-detail-grid>section{min-width:0}
+.rv-summary-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding:0 .55rem;margin-top:.5rem}
+.rv-summary-grid>div{display:grid;gap:.35rem;padding:.85rem .55rem;align-content:start}
+.rv-summary-grid>div+div{border-top:0;border-inline-start:1px solid #343d43}
+.rv-summary-grid dd{text-align:start}
+.rv-asset-rules{margin-top:.75rem}
+.rv-history{width:100%;border-collapse:collapse;margin-top:.8rem;text-align:start;table-layout:fixed}
+.rv-history :is(td,th){padding:.65rem .5rem;text-align:start;overflow-wrap:anywhere;border-top:1px solid #343d43}
+.rv-history th{font-weight:650;color:#c1cfc8}
+.rv-history td{color:#aeb9be}
+.rv-main :is(#overview,#eligibility,#assets,#history){scroll-margin-block-start:1rem}
+@media(max-width:640px){.rv-detail-grid{grid-template-columns:minmax(0,1fr)}.rv-summary-grid{display:block}.rv-summary-grid>div{display:flex;align-items:baseline}.rv-summary-grid>div+div{border-inline-start:0;border-top:1px solid #343d43}.rv-summary-grid dd{text-align:end}}

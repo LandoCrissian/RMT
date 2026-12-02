@@ -6,6 +6,7 @@ import {followedProjects} from './following';
 import {publicActivity} from './activity';
 import {discoveryEvents} from './calendar';
 import {readDirectoryFloorSnapshot} from './directory-floors';
+import {readDirectoryOfferSnapshot} from './directory-offers';
 import {readDirectoryUsdSnapshot} from './directory-usd';
 import {readMarket} from './market-intelligence';
 import {dedupePulseEvents,pulseMarket} from '../pulse';
@@ -54,16 +55,19 @@ export async function libraryDashboard(db:D1Database,bucket:R2Bucket|undefined,a
  const persisted=stored?.data??empty(),previous=deviceSeen===0?null:deviceSeen??(account?persisted.seenAt:null);
  const seenAt=previous!==null&&previous>=0&&previous<=asOf?previous:null;
  const scope={projects,publishedWindow:{from:(seenAt??Math.max(0,asOf-7*86_400_000))+1,through:asOf}};
- const [activity,events,prices,rate,market]=await Promise.all([
+ const [activity,events,prices,rate,market,topOffers]=await Promise.all([
   projects.length?publicActivity(db,{kind:'all',limit:8,cursor:null},scope):null,
   discoveryEvents(db,calendarScope,null,asOf),
   projects.length&&bucket?readDirectoryFloorSnapshot(bucket,asOf).catch(()=>null):null,
   projects.length&&bucket?readDirectoryUsdSnapshot(bucket,asOf).catch(()=>null):null,
   projects.length&&bucket?readMarket(bucket,asOf).catch(()=>null):null,
+  projects.length&&bucket?readDirectoryOfferSnapshot(bucket,asOf).catch(()=>null):null,
  ]);
  const floors:LibraryDashboardData['floors']=Object.create(null);
  if(prices)for(const p of projects){const point=prices.quotes[p.id]??prices.lastKnown[p.id];if(point)floors[p.id]=point;}
+ const offers:NonNullable<LibraryDashboardData['offers']>=Object.create(null);
+ if(topOffers)for(const p of projects){const entry=topOffers.quotes[p.id];if(entry)offers[p.id]=entry;}
  return {asOf,account:!!account,sync:!!stored,revision:persisted.revision,preferences:persisted.preferences,seenAt,
   changes:dedupePulseEvents(activity?.items??[],events).map(i=>({id:i.id,name:i.project.name,slug:i.project.slug,title:i.title,at:i.publishedAt,update:!!i.updateId})),
-  moreChanges:activity?.hasMore??false,events,floors,usdRate:rate?.rate??null,lastUsdRate:rate?.lastRate??null,market:pulseMarket(market,projects,asOf)};
+  moreChanges:activity?.hasMore??false,events,floors,offers,usdRate:rate?.rate??null,lastUsdRate:rate?.lastRate??null,market:pulseMarket(market,projects,asOf)};
 }

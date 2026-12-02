@@ -8,7 +8,7 @@ type SafeNavigation={
  entries():BackEntry[];
  traverseTo(key:string):{finished:Promise<unknown>};
 };
-type Candidate={id:number;x:number;y:number;started:number;from:string;target:string};
+type Candidate={id:number;x:number;y:number;started:number;from:string;target:string;element:Element};
 const excludedStart='a,button,input,textarea,select,summary,form,[contenteditable]:not([contenteditable=false]),[role=button],[role=slider],[role=listbox],[role=tablist],table,.fresh-carousel,.spot-viewport,[data-no-swipe-back]';
 const editable='input,textarea,select,[contenteditable]:not([contenteditable=false])';
 
@@ -42,7 +42,7 @@ export default function MobileSwipeBack(){
       ||window.innerWidth>1024||(window.visualViewport?.scale??1)>1.05
       ||touch.clientX<swipeBackEdge.start||touch.clientX>swipeBackEdge.end||blocked(element))return;
    const from=nav.currentEntry,target=mobileBackTarget(from,nav.entries(),location.origin);
-   if(from&&target)candidate={id:touch.identifier,x:touch.clientX,y:touch.clientY,started:performance.now(),from:from.key,target:target.key};
+   if(from&&target)candidate={id:touch.identifier,x:touch.clientX,y:touch.clientY,started:performance.now(),from:from.key,target:target.key,element};
   };
   const move=(event:TouchEvent)=>{
    if(!candidate)return;
@@ -53,7 +53,8 @@ export default function MobileSwipeBack(){
   };
   const end=(event:TouchEvent)=>{
    const swipe=candidate;clear();
-   if(!swipe||event.defaultPrevented||event.touches.length||nav.currentEntry?.key!==swipe.from)return;
+   const origin=swipe?.element;
+   if(!swipe||!origin?.isConnected||blocked(origin)||event.defaultPrevented||event.touches.length||nav.currentEntry?.key!==swipe.from)return;
    const point=Array.from(event.changedTouches).find(touch=>touch.identifier===swipe.id);
    const target=mobileBackTarget(nav.currentEntry,nav.entries(),location.origin);
    if(!point||target?.key!==swipe.target||

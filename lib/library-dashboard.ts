@@ -1,4 +1,5 @@
 import type {FloorPoint,FloorUsdRate} from './directory-floor-label';
+import type {OfferObservation} from './directory-offer';
 import type {PulseMarket} from './pulse';
 export type LibraryPreferences={
  sort:'saved'|'name'|'recent'; display:'cards'|'compact'; pinned:string[];
@@ -28,7 +29,7 @@ export type LibraryDashboardData={
  asOf:number; account:boolean; sync:boolean; revision:number; preferences:LibraryPreferences; seenAt:number|null;
  changes:{id:string;name:string;slug:string;title:string;at:number;update:boolean}[];moreChanges:boolean;
  events:{id:string;title:string;projectName:string;startsAt:number;es?:{title:string}}[];
- floors:Record<string,FloorPoint>; usdRate:FloorUsdRate|null; lastUsdRate:FloorUsdRate|null; market:PulseMarket|null;
+ floors:Record<string,FloorPoint>; offers?:Record<string,OfferObservation>; usdRate:FloorUsdRate|null; lastUsdRate:FloorUsdRate|null; market:PulseMarket|null;
 };
 
 /** Select from the existing reviewed feed. Nothing here creates or infers a signal. */

@@ -1,0 +1,41 @@
+/* Connected surfaces share compact controls and keep artwork in the lead. */
+.market-unit-switch{display:inline-grid;grid-template-columns:repeat(2,minmax(44px,1fr));align-items:center;flex:none;border:1px solid #3c4b43;border-radius:.6rem;background:#14191c;align-self:start}
+.market-unit-switch button{font:inherit;font-size:.82rem;font-weight:700;min-height:44px;padding:0 .32rem;border-radius:.5rem;color:#d3ded5}
+.market-unit-switch button[aria-pressed=true]{background:#2a3924;color:#d9f49e}
+.market-quote{display:inline-grid;grid-template-columns:minmax(0,1fr) auto;align-items:baseline;gap:.28rem .45rem;max-width:100%;min-width:0;overflow-wrap:anywhere}
+.market-quote strong{font-variant-numeric:tabular-nums;font-weight:700}
+.hub .browse-card .directory-market-quotes{gap:.25rem;width:100%}
+.hub .browse-card .directory-market-quotes .market-quote{display:grid;width:max-content;margin:0}
+.hub .browse-options{flex-wrap:wrap}
+.pi-head{display:flex;align-items:center;justify-content:space-between;gap:.6rem;margin-bottom:.3rem}
+.pi-head .market-unit-switch{align-self:center}
+.pi .connected-history{margin:.25rem 0 .45rem;display:grid;grid-template-columns:auto minmax(0,1fr);align-items:stretch;gap:.4rem}
+.connected-history-axis{display:flex;flex-direction:column;justify-content:space-between;align-items:end;padding:.25rem 0;color:#b5c7b8;font-size:.72rem;font-variant-numeric:tabular-nums}
+.hub .discovery-intro{border-bottom:1px solid #8aab912a;padding-bottom:clamp(.85rem,2vw,1.55rem)}
+.hub .discovery-intro .fresh-radar-link{border-color:#79946066}
+.hub .connected-fresh{gap:.8rem}
+.hub .discovery-directory .section-heading{padding-top:.35rem}
+.connected-loading{max-width:55rem;min-height:9rem}
+.connected-skeleton{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.6rem;margin:.4rem 0}
+.connected-skeleton i{display:block;height:4.6rem;border-radius:.75rem;border:1px solid #7a93882b;background:linear-gradient(125deg,#181f22,#222b2a)}
+.connected-loading,.ld-watch,.rv-content-card{animation:connected-arrive 150ms ease-out}
+@keyframes connected-arrive{from{opacity:.72}to{opacity:1}}
+@media(prefers-reduced-motion:reduce){.connected-loading,.ld-watch,.rv-content-card{animation:none}}
+.ld-collection-rail{display:flex;flex-wrap:wrap;gap:.36rem}
+.ld-collection-rail button,.workspace-tabs .st-vault-link{display:inline-flex;align-items:center;justify-content:center;min-height:44px;gap:.35rem;border:1px solid #82998758;border-radius:.58rem;padding:.25rem .65rem;color:inherit;text-decoration:none;line-height:1.2;max-width:100%;overflow-wrap:anywhere}
+.ld-collection-rail button[aria-pressed=true]{background:#293524;color:#d9f49e;border-color:#8dba59}
+.ld-watch .ld-section-head{align-items:flex-start;gap:.5rem}
+.ld-watch .ld-section-head p{margin:.35rem 0}
+.ld-watch-rows{list-style:none;margin:.55rem 0 0;padding:0}
+.ld-watch-rows li{display:grid;grid-template-columns:minmax(10rem,1fr) minmax(11rem,auto);gap:.5rem;padding:.65rem 0;border-top:1px solid #a2b5ab30;align-items:center}
+.ld-watch-rows li>a{display:flex;align-items:center;gap:.55rem;min-height:44px;min-width:0;text-decoration:none;color:inherit}
+.ld-watch-rows li>a strong {min-width:0;overflow-wrap:anywhere}
+.ld-watch .ld-watch-quotes{display:grid;align-content:start;gap:.3rem;font-size:.82rem}
+.ld-watch-rows .ld-art,.ld-watch-rows .ld-monogram{flex:none}
+.ld-floor .market-quote{font-weight:500}
+.workspace-tabs .st-vault-link{color:#d9f49e}
+@media(max-width:540px){.ld-watch-rows li{grid-template-columns:minmax(0,1fr);gap:.1rem}.ld-watch .ld-section-head{align-items:flex-start}.hub .browse-card .directory-market-quotes .market-quote{grid-template-columns:minmax(0,1fr)}}
+.hub .discovery-directory>.section-heading{gap:.3rem .55rem;align-items:center}
+.hub .discovery-directory>.section-heading>div:first-child{min-width:0}
+.hub .discovery-intro h1{max-width:20ch}
+.hub .connected-fresh :is(.fresh-carousel,.dw-events){min-width:0}

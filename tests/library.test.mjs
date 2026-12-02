@@ -236,8 +236,11 @@ test('dashboard scopes cache-only evidence to saved projects, not arbitrary acco
  await api.saveLibraryProject(db,'reader','ccff00');
  const q={wei:'100000000000000000',observedAt:now-1000,expiresAt:now+20_000};
  await bucket.put('intelligence/directory-floors-v1.json',JSON.stringify({attempt:now,quotes:{ccff00:q,lammbs:q}}));
+ await bucket.put('intelligence/directory-offers-v1.json',JSON.stringify({attempt:now,next:0,quotes:{ccff00:{kind:'offer',...q},lammbs:{kind:'offer',...q}}}));
  const member=await api.libraryDashboard(db,bucket,'reader',['lammbs'],null,now);
  const local=await api.libraryDashboard(db,bucket,null,['lammbs'],null,now);
+ assert.deepEqual(Object.keys(member.offers),['ccff00']);
+ assert.deepEqual(Object.keys(local.offers),['lammbs']);
  assert.deepEqual(Object.keys(member.floors),['ccff00']);
  assert.deepEqual(Object.keys(local.floors),['lammbs']);
  assert.equal(provider.mock.callCount(),0);

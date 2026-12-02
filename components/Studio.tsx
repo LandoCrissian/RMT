@@ -8,7 +8,7 @@ import {applicationIssue,applicationFieldSteps,type ApplicationStep} from "@/lib
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { signInHref, studioSectionFromSearch } from "@/lib/account-navigation";
 import {forgetSubmissionDraft, restoreSubmissionDraft, saveSubmissionDraft, type SubmissionForm} from "@/lib/submission-draft";
-import { ArrowLeft, ArrowRight, CheckCircle2, Clock3, Copy, ExternalLink, LoaderCircle, Plus, ShieldCheck, FolderKanban, KeyRound, ImageOff } from "lucide-react";
+import { ArrowLeft, ArrowRight, CheckCircle2, Clock3, Copy, ExternalLink, LoaderCircle, Plus, ShieldCheck, FolderKanban, KeyRound, ImageOff, Landmark } from "lucide-react";
 import "./studio.css";
 import "./workspace-polish.css";
 import "./studio-owner-polish.css";
@@ -170,6 +170,7 @@ export default function Studio({ session, onToast, catalogCategories }: StudioPr
         <button type="button" className={section === "add" ? "active" : ""} aria-pressed={section === "add"} onClick={() => choose("add")}><Plus size={15} /> {t("Add a project")}</button>
         <button type="button" className={section === "projects" ? "active" : ""} aria-pressed={section === "projects"} onClick={() => choose("projects")}><FolderKanban size={15} /> {t("My projects")}</button>
         <button type="button" className={section === "claims" ? "active" : ""} aria-pressed={section === "claims"} onClick={() => choose("claims")}><KeyRound size={15} /> {t("Ownership claims")}</button>
+        <a href={path('/vaults/studio')} className="st-vault-link"><Landmark size={15} aria-hidden="true"/> {language==='es'?'Estudio de bóvedas':'Vault Studio'}</a>
       </nav>
       {section === "projects" && <ManageProjects session={session} onToast={onToast} onAddProject={() => choose("add")} />}
       {section === "claims" && <MyClaims session={session} onToast={onToast} />}
