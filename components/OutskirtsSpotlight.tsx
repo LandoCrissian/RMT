@@ -7,8 +7,8 @@ export function OutskirtsSpotlight({lang}: {lang: PublicLanguage}) {
   const es = lang === 'es';
   return <section className="outskirts-spotlight" aria-labelledby="outskirts-spotlight-title">
     <div className="outskirts-spotlight-art">
-      <img src={outskirtsHomeArt} width="1152" height="648" fetchPriority="high"
-        alt={es ? 'Lark junto a las vías y al pórtico de señales de Last Light.' : 'Lark beside the railway and signal gantry at Last Light.'}/>
+      <img src={outskirtsHomeArt} width="960" height="540" fetchPriority="high"
+        alt={es ? 'Lark en una ladera junto a la vía en Outer Reach.' : 'Lark runs beside the railway in the Outer Reach.'}/>
     </div>
     <div className="outskirts-spotlight-copy">
       <p className="outskirts-kicker"><span/>{es ? 'DESTACADO' : 'SPOTLIGHT'} <i/>{es ? 'DESARROLLO INICIAL' : 'EARLY DEVELOPMENT'} · {outskirtsVersionLabel}</p>

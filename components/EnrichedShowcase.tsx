@@ -1,6 +1,7 @@
 import {usePublicLocale} from './PublicLocaleContext';
 import {ArrowLeft, ArrowUpRight, Layers3} from 'lucide-react';
 import {useState,type ReactNode} from 'react';
+import {roleLabel} from '@/lib/premium-experience';
 import {showcaseArtwork} from '@/lib/showcase-artwork';
 import {projectCopy,translatedProjectCopy} from '@/lib/spanish-project-copy';
 import type {Project} from '@/lib/catalog';
@@ -50,19 +51,19 @@ export function ShowcaseHero({project, enrichment, experiences, logo, onBack, st
 export function ShowcaseExperiences({items, intro, onOptions}: {
   items: Destination[]; intro: string; onOptions: (link:DestinationLink) => void;
 }) {
-  const {t}=usePublicLocale();
+  const {t,language}=usePublicLocale();
   if (!items.length) return null;
   return <section className="showcase-destinations enriched-experiences" aria-labelledby="experience-heading">
     <div className="showcase-section-heading"><h3 id="experience-heading" tabIndex={-1}>{t(items.length === 1 ? 'Project experience' : 'Explore the experiences')}</h3></div>
-    {intro && <p className="enriched-intro">{intro}</p>}
+    {intro && language==='en' && <p className="enriched-intro">{intro}</p>}
     <div className={'enriched-grid' + (items.length === 1 ? ' enriched-feature' : '')}>
-      {items.map(link => <article className="enriched-stop experience-entry" key={link.url}>
+      {items.map(link => <article className="enriched-stop experience-entry" data-destination-kind={roleLabel(link.type).toLowerCase()} key={link.url}>
         <a href={link.url} className="enriched-stop-link" target="_top" rel="noopener noreferrer">
           {link.image && <div className="enriched-stop-art"><img src={link.image} alt={link.alt || ''} loading="lazy" decoding="async" /></div>}
           <div className="enriched-stop-copy">
-            {link.type && <small>{link.type}</small>}
-            <h4>{link.label}<ArrowUpRight size={16}/></h4>
-            {link.copy && <p>{link.copy}</p>}
+            {link.type && <small>{t(link.type)}</small>}
+            <h4>{t(link.label)}<ArrowUpRight size={16}/></h4>
+            {link.copy && <p lang={language==='es'?'en':undefined}>{link.copy}</p>}
           </div>
         </a>
         <LinkOptions href={link.url} label={link.label} onOpen={onOptions}/>

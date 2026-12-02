@@ -75,3 +75,10 @@ export default function ProjectUpdates({project, onBuilder}: {project: Project; 
     {page && page.updates.length > 0 && (cursors.length > 1 || page.nextCursor) && <nav className="pu-pagination" aria-label={t("Project update pages")}><button type="button" className="button button-outline" disabled={cursors.length <= 1} onClick={() => move(cursors.slice(0, -1))}><ArrowLeft size={14} /> {t("Newer")}</button><span aria-live="polite">{t("Page")} {cursors.length}</span><button type="button" className="button button-outline" disabled={!page.nextCursor} onClick={() => {if (page.nextCursor) move([...cursors, page.nextCursor]);}}>{t("Older")} <ArrowRight size={14} /></button></nav>}
   </section>;
 }
+
+/** Mount only on first open, then keep archive pagination when tabs switch. */
+export function DeferredProjectUpdates({active,project,onBuilder}:{active:boolean;project:Project;onBuilder:()=>void}){
+  const [opened,setOpened]=useState(active);
+  useEffect(()=>{if(active)setOpened(true);},[active]);
+  return active||opened?<ProjectUpdates project={project} onBuilder={onBuilder}/>:null;
+}

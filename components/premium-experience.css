@@ -1,0 +1,59 @@
+/* Release 004: preserve RMT's global brand. The listing's approved art supplies the accent. */
+.hub .premium-modes{display:inline-flex;flex-wrap:wrap;gap:3px;padding:3px;border:1px solid #34413d;border-radius:10px;background:#141c1c}
+.hub .premium-modes button,.premium-history-tools button{min-height:44px;padding:.1rem .65rem;border-radius:7px;color:#c4d3c7;font-size:.83rem;font-weight:650}
+.hub .premium-modes button[aria-pressed=true],.premium-history-tools button[aria-pressed=true]{background:#2a3726;color:#e4fabb;box-shadow:inset 0 0 0 1px #5c7745}
+.hub .premium-modes button:hover,.premium-history-tools button:hover{color:#f2ffd8}
+.hub .browse-grid[data-card-mode=compact] .browse-card .project-card-body>p{display:none}
+.hub .browse-grid[data-card-mode=compact] .browse-card .project-card-footer{min-height:44px}
+.hub .browse-grid[data-card-mode=market] .browse-card .project-image-button{aspect-ratio:2.9;min-height:40px}
+.hub .browse-grid[data-card-mode=market] .browse-card .project-card-body>p{display:none}
+.hub .browse-grid[data-card-mode=market] .browse-card h3{font-variant-numeric:tabular-nums;min-height:0}
+.hub .browse-grid[data-card-mode=market] .directory-market-values{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:.35rem;width:100%}
+.hub .browse-grid[data-card-mode=market] .directory-market-values .market-quote{min-width:0;width:100%;display:grid;gap:2px;padding:.32rem .38rem;border:0;border-radius:6px;background:#121b1c;color:#c4d6c8;overflow-wrap:anywhere;font-size:.68rem;line-height:1.26}
+.hub .browse-grid[data-card-mode=market] .directory-market-values .market-quote strong{font-size:.78rem;color:#e2f1ce}
+.hub .browse-grid[data-card-mode=market] .directory-market-values :is(.directory-floor-stale,:not(.is-quoted).directory-offer-badge,.premium-quote-empty) strong{color:#b5c2bc}
+.hub .browse-card .premium-card-ratio,.hub .browse-card .premium-quote-empty{color:#bccbbd;font-size:.68rem;overflow-wrap:anywhere}
+.hub .premium-profile .project-hero{background-color:color-mix(in srgb,var(--project-accent) 13%,#111b1b);border-color:color-mix(in srgb,var(--project-accent) 35%,#27342e)}
+.hub .premium-profile .project-hero-heading h1,.hub .premium-profile .project-hero-heading h2{font-size:clamp(1.85rem,6vw,4.25rem);letter-spacing:-.046em;line-height:1.03;text-wrap:balance}
+.hub .premium-profile[data-profile-kind=builder] .project-hero{min-height:clamp(280px,36vw,450px)}
+.hub .premium-profile[data-profile-kind=collection] .project-hero{border-radius:14px}
+.hub .premium-profile :is(.showcase-about,.collections-section,.enriched-experiences){border-top:1px solid color-mix(in srgb,var(--project-accent) 29%,#263733);padding-top:.75rem}
+.hub .premium-profile .showcase-section-heading h3{font-size:clamp(1.08rem,2.2vw,1.38rem);letter-spacing:-.025em}
+.hub .premium-profile .detail-description{font-size:clamp(.93rem,2.7vw,1rem);line-height:1.65;max-width:70ch}
+.premium-game-link,.premium-media{margin:.85rem 0;border:1px solid #354940;border-radius:11px;padding:.65rem .7rem;background:#182321;color:#f0f5ed}
+.premium-game-link{display:flex;justify-content:space-between;gap:.65rem;align-items:center;flex-wrap:wrap}
+.premium-game-link h3{font-size:1rem;margin:0 0 .25rem}
+.premium-game-link h3:focus-visible{outline:2px solid var(--lime);outline-offset:4px}
+.premium-game-link small,.premium-media small{font-size:.78rem;color:#bdcdbc}
+.premium-media summary{display:flex;align-items:center;justify-content:space-between;gap:.5rem;min-height:44px;padding:0 .25rem;cursor:pointer;list-style:none;font-weight:700}
+.premium-media summary::-webkit-details-marker{display:none}
+.premium-media summary small{margin-left:auto}
+.premium-media summary::after{content:'+';color:#d5eca8;font-size:1.1rem}
+.premium-media[open] summary::after{content:'−'}
+.premium-media-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem}
+.premium-media-grid figure{min-width:0;margin:0}
+.premium-media-grid a{display:block;border:1px solid #344944;border-radius:7px;background:#111a19;overflow:hidden}
+.premium-media-grid img{display:block;aspect-ratio:16/9;width:100%;object-fit:contain}
+.premium-media-grid figcaption{font-size:.78rem;color:#ccd9ce;margin:.3rem 0 .55rem;overflow-wrap:anywhere}
+.premium-observation{font-size:.74rem;font-weight:700;color:#c7e6ab}
+.premium-observation[data-stale=true]{color:#f5d39a}
+.premium-ratio{display:grid;gap:.3rem;border:1px solid #405343;border-radius:10px;padding:.6rem .7rem;margin-top:.55rem;background:#182720}
+.premium-ratio strong{font-size:1.18rem;font-variant-numeric:tabular-nums;color:#dff6b9}
+.premium-ratio small{font-size:.77rem;color:#c9d4c6}
+.premium-history-tools{display:flex;flex-wrap:wrap;gap:.25rem;padding:.3rem 0}
+.premium-history-table>summary{min-height:44px;font-size:.84rem}
+.premium-history-table table{width:100%;font-size:.82rem;border-collapse:collapse;table-layout:fixed;overflow-wrap:anywhere}
+.premium-history-table :is(th,td){border-bottom:1px solid #394c42;padding:.45rem .35rem;text-align:start}
+.premium-history-table button{min-height:44px;margin:.3rem 0}
+@media(max-width:610px){
+ .hub .browse-controls{flex-wrap:wrap;row-gap:.35rem}
+ .hub .browse-controls .premium-modes{flex-basis:100%;display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+ .hub .premium-modes button{padding:0 .2rem}
+ .hub .browse-grid[data-card-mode=market][data-density="4"] .directory-market-values,.hub .browse-grid[data-card-mode=market][data-density="3"] .directory-market-values{grid-template-columns:minmax(0,1fr);gap:.18rem}
+ .hub .browse-grid[data-card-mode=market] .directory-market-values .market-quote strong{font-size:.7rem}
+ .hub .premium-profile[data-profile-kind=builder] .project-hero{min-height:clamp(230px,78vw,335px)}
+}
+.hub .premium-profile .premium-ecosystem-jumps{padding:.55rem .6rem;border:1px solid #374940;border-radius:10px;background:#182320}
+.premium-ecosystem-jumps>span{width:100%;margin:.12rem .3rem .32rem;font-size:.82rem;color:#d8e8cd;font-weight:750}
+.hub .browse-grid[data-card-mode=market] .directory-market-values time{font-size:.68rem;color:#bccbc1;white-space:normal}
+@media(max-width:610px){.hub .browse-grid[data-card-mode=market]:is([data-density="3"],[data-density="4"]) .directory-market-values time{display:none}}

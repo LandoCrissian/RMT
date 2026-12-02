@@ -77,3 +77,22 @@
 .gs-feedback-options label>input:checked+span{background:#314123;color:#e1fcb5;border-color:#b7d879}
 .gs-feedback-options label>input:focus-visible+span{outline:2px solid #d5ff77;outline-offset:2px}
 .gs-rating-ends{display:flex;justify-content:space-between;margin-top:.25rem;color:#bcc7b8}
+
+/* Keep the expedition image distinct from the controls and keep old releases out of the primary view. */
+.gs-hero-art{object-position:48% center}
+
+.gs-hero:before{background:linear-gradient(90deg,#101610bb 0%,#10161052 52%,transparent 87%),linear-gradient(0deg,#101510f7,transparent 70%)}
+@media(min-width:900px){.gs-hero-art{left:auto;width:83%;object-position:left center}.gs-hero:before{background:linear-gradient(90deg,#171c18 0%,#161c17 18%,#10161071 42%,transparent 76%),linear-gradient(0deg,#101510ed,transparent 64%)}}
+.gs-hero h1{max-width:14ch;font-size:clamp(2rem,6vw,4.3rem)}
+.gs-hero-content{padding-block:clamp(24px,4vw,49px)}
+.gs-archive{margin-top:.75rem;border-top:1px solid #405343;padding:.25rem 0 0}
+.gs-archive summary{min-height:44px;padding:.68rem .25rem;cursor:pointer;color:#dff4c6;font-size:.93rem;font-weight:670}
+.gs-archive summary small{margin-inline-start:.5rem;color:#c1cebc}
+.gs-release-list{display:grid;gap:.5rem}
+.gs-release-list article{padding:.6rem .7rem;border:1px solid #36463d;border-radius:8px;background:#151f1b}
+.gs-panel .gs-media-track:has(figure:nth-child(2):last-child){grid-auto-columns:minmax(0,1fr)}
+@media(max-width:640px){
+ .gs-hero-art{object-position:40% top}
+ .gs-hero:before{background:linear-gradient(0deg,#101510fa 4%,#101510c2 36%,#1015100c 79%)}
+ .gs-panel .gs-media-track:has(figure:nth-child(2):last-child){grid-auto-columns:minmax(0,74%)}
+}

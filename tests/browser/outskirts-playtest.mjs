@@ -38,11 +38,11 @@ try {
   assert.equal(res.status,200);assert.match(html,new RegExp('<html[^>]+lang="'+lang+'"'));
   assert.ok(html.includes('https://rmtlaunch.fun'+path));
   assert.match(html,/name="twitter:card" content="summary_large_image"/);
-  assert.ok(html.includes('https://rmtlaunch.fun/social/outskirts-wf008-v1.jpg'));
+  assert.ok(html.includes('https://rmtlaunch.fun/social/outskirts-wf008-1.jpg'));
   assert.ok(html.includes(lang==='en'?'Early development playtest':'Prueba en fase inicial'));
   assert.ok(html.includes('WF008.1'));
  }
- const art=await f('/social/outskirts-wf008-v1.jpg');assert.equal(art.status,200);assert.match(art.headers.get('content-type'),/image\/jpeg/);
+ const art=await f('/social/outskirts-wf008-1.jpg');assert.equal(art.status,200);assert.match(art.headers.get('content-type'),/image\/jpeg/);
  const img=await art.arrayBuffer();assert.ok(img.byteLength>10000);
  for(const width of process.env.RMT_QUICK?[390]:[320,375,390,430,1320]){
   const guest=await b.newContext({viewport:{width,height:width<500?844:900}});
