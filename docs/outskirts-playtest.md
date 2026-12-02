@@ -1,5 +1,9 @@
 # The Outskirts on RMT
 
+The staged WF007 community release has its own [publication and recovery guide](outskirts-wf007.md).
+
+## WF004 v7 on Hub version 151
+
 The Discover Spotlight hosts a single bilingual community playtest placement. The project's spotlight settings in Control Center and all catalog entries remain unchanged so the editorial carousel can return without recreating any data. Restore the former conditional ProjectSpotlights JSX in Hub to end the takeover.
 
 - Player and share page: https://rmtlaunch.fun/outskirts or https://rmtlaunch.fun/es/outskirts.
