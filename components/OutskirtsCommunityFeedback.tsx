@@ -27,7 +27,7 @@ export default function OutskirtsCommunityFeedback({lang}:{lang:PublicLanguage})
     format:2,visitor:dailyId(id),language:lang,category:f.get('category'),rating:Number(f.get('rating')),message:f.get('message'),
     shareDevice:consent,...consent?{device:f.get('device')||undefined,browser:f.get('browser')||undefined}:{}
    })});
-   if(r.ok)setStatus('ok');else if(r.status===429)setStatus('later');else {const reply=await r.json();setStatus(reply.code==='feedback_privacy'?'private':'error');}
+   if(r.ok)setStatus('ok');else if(r.status===429)setStatus('later');else {const reply:unknown=await r.json();setStatus(reply&&typeof reply==='object'&&'code' in reply&&reply.code==='feedback_privacy'?'private':'error');}
   }catch{setStatus('error');}finally{sending.current=false;}
  }
  return <><div><h2 id="outskirts-feedback-title">{t.title}</h2><p>{t.intro}</p></div>
