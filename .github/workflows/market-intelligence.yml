@@ -50,5 +50,5 @@ jobs:
           node-version: '24'
       - name: Scan finalized Robinhood NFT activity and reconcile Mint Radar
         env:
-          RMT_DISCOVERY_CATCH_UP: ${{ inputs.historical_catch_up && inputs.discovery_only }}
+          RMT_DISCOVERY_CATCH_UP: ${{ github.event_name == 'schedule' || (inputs.historical_catch_up && inputs.discovery_only) }}
         run: node scripts/refresh-market-intelligence.mjs --nft-discovery-shadow
