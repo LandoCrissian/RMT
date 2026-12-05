@@ -344,3 +344,39 @@ test('provider-wide denial fails over without exhausting the shared budget on sm
   assert.equal(next.queries.find(q=>q.topics[0]===u.topics.erc721).from,139233);
  }
 });
+test('a 3600-mint block survives a later rate limit; every independently proven page replays exactly once',async()=>{
+ const n=140041,end=n+3400,start=140001;
+ const txFor=block=>id(block+17);
+ const rows=[];
+ for(const [block,count] of [[n,3600],[n+1,800],[n+2,800],[n+3,800],[n+4,800],[n+5,800],[n+6,800],[end,1]]){
+  for(let i=0;i<count;i++)rows.push(log({blockNumber:hex(block),blockHash:id(block),transactionHash:txFor(block),logIndex:hex(i),
+   topics:[...mints[0].topics.slice(0,3),id(i+1)]}));
+ }
+ const p=fake({rows,tip:end}),base=p.rpc;let fail=true,receipts=0;
+ p.rpc=async(method,params)=>{
+  if(method==='eth_getBlockByNumber'&&Number(params[0])===n)return {number:hex(n),hash:id(n),timestamp:hex(timestamp),transactions:[txFor(n)]};
+  if(method==='eth_getBlockReceipts'){
+   assert.equal(Number(params[0]),n);receipts++;
+   return [{transactionHash:txFor(n),blockHash:id(n),blockNumber:hex(n),transactionIndex:'0x0',logs:rows.filter(row=>Number(row.blockNumber)===n)}];
+  }
+  if(method==='eth_getLogs'&&params[0].topics[0]===u.topics.erc721){
+   const lo=Number(params[0].fromBlock),hi=Number(params[0].toBlock);
+   if(fail&&lo>n)throw Error('provider unavailable HTTP 429');
+   if(lo===start&&hi===end)return rows.slice(0,1200); // truncated hint omits the tail
+  }
+  return base(method,params);
+ };
+ const box=memory();await u.advanceDiscovery(box,[fake()],now);
+ const first=await u.advanceDiscovery(box,[p],now);
+ assert.equal(first.lanes.mints.through,n);
+ assert.equal(first.lanes.mints.observations,3600);
+ assert.equal(receipts,1);
+ fail=false;
+ const resumed=await u.advanceDiscovery(box,[p],now);
+ assert.equal(resumed.lanes.mints.through,end);
+ const all=[];let cursor;
+ do{const chunk=await u.replayDiscovery(box,'mints',cursor);all.push(...chunk.rows);cursor=chunk.next;}while(cursor);
+ assert.equal(all.length,rows.length);assert.equal(new Set(all.map(row=>row.id)).size,rows.length);
+ assert.equal(all.filter(row=>row.block===n).length,3600);
+ for(const [key,page] of box.objects)if(key.includes('/mints/'))assert.ok(Buffer.byteLength(page.body)<=2_000_000);
+});

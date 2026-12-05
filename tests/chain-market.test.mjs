@@ -190,3 +190,12 @@ test('collector transport diagnostics expose status, method and budget counts wi
  assert.ok(!JSON.stringify(p.diagnostics).includes(secret));
  assert.equal(a.rpcFailure(Error('Too many subrequests '+secret)),'host-subrequest-limit');
 });
+test('a surviving provider can use the remaining shared allowance without exceeding the total',async()=>{
+ let sent=0,allowance=37,spare=false;
+ const p=a.rpcProvider('fixture','https://example.invalid',8192,async()=>{sent++;return Response.json({jsonrpc:'2.0',id:1,result:true});},()=>allowance-->0,()=>spare);
+ for(let i=0;i<32;i++)await p.rpc('eth_chainId',[]);
+ await assert.rejects(p.rpc('eth_chainId',[]),/budget/);assert.equal(sent,32);
+ spare=true;
+ for(let i=0;i<5;i++)await p.rpc('eth_chainId',[]);
+ await assert.rejects(p.rpc('eth_chainId',[]),/budget/);assert.equal(sent,37);
+});

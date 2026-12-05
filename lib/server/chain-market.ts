@@ -46,14 +46,14 @@ export function rpcFailure(error:unknown){
 export function providerUnavailable(error:unknown){
  return ['host-subrequest-limit','host-resource-limit','request-budget','provider-cooldown','timeout','transport','http-429','http-403','rpc-method-unavailable','upstream-unavailable'].includes(rpcFailure(error));
 }
-export function rpcProvider(name:string,url:string,logCap:number,fetcher:typeof fetch=fetch,permit=()=>true):ChainProvider {
+export function rpcProvider(name:string,url:string,logCap:number,fetcher:typeof fetch=fetch,permit=()=>true,useSharedRemainder=()=>false):ChainProvider {
  const diagnostics:RpcCounts={calls:{},outcomes:{}};
  const count=(key:string)=>{diagnostics.outcomes[key]=(diagnostics.outcomes[key]??0)+1;};
  let remaining=32,nextPinaxRequest=0,cooling=false;
  return {name,logCap,diagnostics,async rpc(method,params){
   async function request(){
    if(cooling){count('provider-cooldown');throw Error('provider cooldown');}
-   if(remaining--<=0){count('provider-budget');throw Error('request budget');}
+   if(remaining--<=0&&!useSharedRemainder()){count('provider-budget');throw Error('request budget');}
    if(name==='pinax'){
     const slot=Math.max(Date.now(),nextPinaxRequest);
     nextPinaxRequest=slot+250;
@@ -82,7 +82,8 @@ export function rpcProvider(name:string,url:string,logCap:number,fetcher:typeof 
    if(response.status===429)cooling=true;
   }
   if(!response.ok){void response.body?.cancel().catch(()=>{});throw Error(response.status===413?'RPC response too large':response.status===403?'provider unavailable HTTP 403':response.status===429?'provider unavailable HTTP 429':'provider unavailable');}
-  const body=safeObject(JSON.parse(await boundedBody(response,4_000_000).catch(error=>{count(rpcFailure(error));throw error;})));
+  const nftLogQuery=method==='eth_getLogs'&&Array.isArray((params[0] as {topics?:unknown[]})?.topics)&&(params[0] as {topics:unknown[]}).topics.length===4;
+  const body=safeObject(JSON.parse(await boundedBody(response,nftLogQuery?7_500_000:4_000_000).catch(error=>{count(rpcFailure(error));throw error;})));
   if(body.error){
    const error=safeObject(body.error),message=typeof error.message==='string'?error.message:'';
    count(error.code===-32601?'rpc-method-unavailable':/limit|too many|too large/i.test(message)?'rpc-limit':'rpc-error');
@@ -95,7 +96,11 @@ export function rpcProvider(name:string,url:string,logCap:number,fetcher:typeof 
 }
 export function chainProviders(alchemy?:string,fetcher:typeof fetch=fetch){
  let budget=42;const deadline=Date.now()+65_000,permit=()=>--budget>=0&&Date.now()<deadline;
- return [{...rpcProvider('robinhood',main,defaultLogCap,fetcher,permit),salesLogCap},{...rpcProvider('pinax',archive,defaultLogCap,fetcher,permit),salesLogCap},
+ const native=rpcProvider('robinhood',main,defaultLogCap,fetcher,permit);
+ // A definite native transport denial makes its reserved calls unusable. The
+ // surviving endpoint may use the remainder of the same 42-call allowance.
+ const nativeThrottled=()=>Boolean(native.diagnostics?.outcomes['http-429']||native.diagnostics?.outcomes['http-403']);
+ return [{...native,salesLogCap},{...rpcProvider('pinax',archive,defaultLogCap,fetcher,permit,nativeThrottled),salesLogCap},
   ...(/^[\w-]{12,128}$/.test(alchemy??'')?[rpcProvider('alchemy','https://robinhood-mainnet.g.alchemy.com/v2/'+alchemy,10,fetcher,permit)]:[])];
 }
 type Evidence={projectId:string;contract:string;orderHash:string;tx:string;block:number;blockHash:string;timestamp:number;tokenId:string;asset:Asset;amount:string;buyer:string;seller:string};

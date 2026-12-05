@@ -80,22 +80,27 @@ const filters={
  erc721:{topics:[topics.erc721,zero,null,null]},
  other:{topics:[[topics.single,topics.batch,topics.consecutive],null,zero,null]},
 };
-export async function scanDiscovery(provider:ChainProvider,filter:Filter|'all',from:number,through:number) {
- if(!Number.isSafeInteger(from)||!Number.isSafeInteger(through)||from<=forwardAnchor.block||through<from)throw Error('outside forward discovery range');
- const keys=filter==='all'?['phases','erc721','other'] as const:filter==='mints'?['erc721','other'] as const:['phases'] as const;
- const batches=await Promise.all(keys.map(async key=>{
-  const result=await provider.rpc('eth_getLogs',[{...filters[key],fromBlock:tag(from),toBlock:tag(through)}]);
-  if(!Array.isArray(result)||result.length>=1000)throw Error('uncertain log coverage');
-  return result.flatMap(raw=>{const row=decode(raw,key,from,through);return row?[row]:[];});
- }));
+type FilterKey=keyof typeof filters;
+const logPage=(p:ChainProvider,key:FilterKey,from:number,to:number)=>p.rpc('eth_getLogs',[{...filters[key],fromBlock:tag(from),toBlock:tag(to)}]);
+function decodePage(raw:unknown,key:FilterKey,from:number,to:number){
+ if(!Array.isArray(raw)||raw.length>=1000)throw Error('uncertain log coverage');
+ return raw.flatMap(value=>{const row=decode(value,key,from,to);return row?[row]:[];});
+}
+function verifiedRows(rows:Evidence[]){
  const logs=new Map<string,Evidence>(), seenBlocks=new Map<number,string>();
- for(const row of batches.flat()){
+ for(const row of rows){
   const prior=logs.get(row.block+':'+row.index), h=seenBlocks.get(row.block);
   if(h&&h!==row.blockHash||prior&&JSON.stringify(prior)!==JSON.stringify(row))throw Error('conflicting evidence');
   logs.set(row.block+':'+row.index,row);
   seenBlocks.set(row.block,row.blockHash);
  }
  return [...logs.values()].sort(byPosition);
+}
+export async function scanDiscovery(provider:ChainProvider,filter:Filter|'all',from:number,through:number) {
+ if(!Number.isSafeInteger(from)||!Number.isSafeInteger(through)||from<=forwardAnchor.block||through<from)throw Error('outside forward discovery range');
+ const keys=filter==='all'?['phases','erc721','other'] as const:filter==='mints'?['erc721','other'] as const:['phases'] as const;
+ const batches=await Promise.all(keys.map(async key=>decodePage(await logPage(provider,key,from,through),key,from,through)));
+ return verifiedRows(batches.flat());
 }
 // Only a single finalized mint block may use the block-receipts fallback.
  // Verify transaction coverage and the canonical log sequence before decoding.
@@ -187,6 +192,74 @@ export function nextMintSpan(span:number,rows:number){
  if(!rows)return Math.min(8192,width*2);
  return Math.floor(Math.max(16,width/2,Math.min(8192,width*2,width*650/rows)));
 }
+const sealedPages=Symbol('sealed discovery pages');
+type Prepared=Segment&{[sealedPages]?:Segment[]};
+
+function denseRanges(hint:unknown[],from:number,to:number){
+ if(hint.length>12000)throw Error('uncertain log coverage');
+ const counts=new Map<number,number>();
+ for(const l of hint){
+  const block=pos((l as {blockNumber?:unknown})?.blockNumber);
+  if(block<from||block>to)throw Error('uncertain log coverage');
+  counts.set(block,(counts.get(block)??0)+1);
+ }
+ const parts:{lo:number;hi:number;count:number;receipt?:boolean}[]=[];
+ let start=from,count=0;
+ for(const [block,n] of [...counts].sort((a,b)=>a[0]-b[0])){
+  if(n>=1000){
+   if(start<block)parts.push({lo:start,hi:block-1,count});
+   parts.push({lo:block,hi:block,count:n,receipt:true});start=block+1;count=0;
+  }else{
+   if(count+n>=1000){parts.push({lo:start,hi:block-1,count});start=block;count=0;}
+   count+=n;
+  }
+ }
+ if(start<=to)parts.push({lo:start,hi:to,count});
+ if(parts.length<2||parts.length>18)throw Error('uncertain log coverage');
+ return parts;
+}
+// A saturated response supplies split points only. Every block is proven again
+// by an uncapped query or by the complete ordered receipts for that block.
+async function mintWindow(p:ChainProvider,cursor:Cursor,from:number,to:number,onFailure?:(e:unknown,width:number)=>void){
+ const keys=['erc721','other'] as const;
+ const raw=await Promise.all(keys.map(key=>logPage(p,key,from,to)));
+ if(!raw.every(Array.isArray))throw Error('uncertain log coverage');
+ if(raw.every(page=>page.length<1000))return {rows:verifiedRows(raw.flatMap((page,i)=>decodePage(page,keys[i],from,to)))};
+ if(from===to||raw.every(page=>page.length>=1000))throw Error('uncertain log coverage');
+ const i=raw[0].length>=1000?0:1,key=keys[i];
+ const sparse=decodePage(raw[1-i],keys[1-i],from,to);
+ const parts=denseRanges(raw[i],from,to);
+ // Release the planning pages before requesting large receipts.
+ raw.length=0;
+ let prior=cursor.point,rows:Evidence[]=[],receiptBlocks=0;
+ const pages:Segment[]=[];
+ async function seal(hi:number){
+  const groupStart=prior.number+1;
+  const pageRows=verifiedRows([...rows,...sparse.filter(r=>r.block>=groupStart&&r.block<=hi)]);
+  const [end,seam]=await Promise.all([blockAt(p,hi),blockAt(p,prior.number)]);
+  if(seam.hash!==prior.hash||pageRows.some(r=>r.block===hi&&r.blockHash!==end.hash))throw new Divergence();
+  const page:Segment={version:1,lane:'mints',from:groupStart,to:{number:hi,hash:end.hash},prior:cursor.segment,rows:pageRows,...(receiptBlocks?{receiptBlocks}:{})};
+  if(!fitsSegment(page)||pages.length>=6)throw Error('segment too large');
+  pages.push(page);prior=page.to;rows=[];receiptBlocks=0;
+ }
+ try{
+  for(const part of parts){
+   if(part.lo>prior.number+1&&(rows.length+part.count>3850||part.receipt&&part.count>=4000))await seal(part.lo-1);
+   const verified=part.receipt?(await scanMintReceiptsBlock(p,part.lo)).filter(row=>row.kind==='mint'&&(key==='erc721')===(row.standard==='erc721')):
+    decodePage(await logPage(p,key,part.lo,part.hi),key,part.lo,part.hi);
+   if(part.receipt&&verified.length>=4000&&part.lo>prior.number+1)await seal(part.lo-1);
+   if(part.receipt)receiptBlocks++;
+   rows.push(...verified);
+   if(part.hi===to||part.receipt)await seal(part.hi);
+  }
+ }catch(error){
+  if(!pages.length||error instanceof Divergence)throw error;
+  onFailure?.(error,to-from+1);
+ }
+ const last=pages[pages.length-1],all=pages.flatMap(page=>page.rows);
+ const prepared:Prepared={...last,from,rows:all,receiptBlocks:pages.reduce((n,page)=>n+(page.receiptBlocks??0),0),[sealedPages]:pages};
+ return {prepared};
+}
 async function prepare(p:ChainProvider,lane:Lane,cursor:Cursor,tip:Point,preferredSpan=8192,verifiedSeam?:Point,allowDenseReceipts=true,witness?:ChainProvider,onFailure?:(e:unknown,width:number)=>void) {
  const prior=verifiedSeam??await blockAt(p,cursor.point.number);
  if(prior.hash!==cursor.point.hash)throw new Divergence();
@@ -201,7 +274,11 @@ async function prepare(p:ChainProvider,lane:Lane,cursor:Cursor,tip:Point,preferr
    let rows:Evidence[], usedReceipts=false,sample:Point|undefined;
    try{
     if(lane==='deployments'){const result=await scanDeploymentRange(p,from,to,witness);rows=result.rows;to=result.through;}
-    else rows=await scanDiscovery(p,lane,from,to);
+    else if(lane==='mints'){
+     const result=await mintWindow(p,cursor,from,to,onFailure);
+     if(result.prepared)return result.prepared;
+     rows=result.rows!;
+    }else rows=await scanDiscovery(p,lane,from,to);
    }
    catch(e){
     if(lane!=='mints'||width!==1||!(e instanceof Error)||!['uncertain log coverage','invalid RPC response','Source exceeds size limit','RPC response too large'].includes(e.message))throw e;
@@ -237,13 +314,20 @@ async function contentDigest(body:string){
  if(bytes.length>maxReceiptSegmentBytes)throw Error('segment exceeds storage budget');
  return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('');
 }
-async function storeSegment(store:Store,segment:Segment){
+async function storePage(store:Store,segment:Segment){
  const body=JSON.stringify(segment);
  if(!fitsSegment(segment,new TextEncoder().encode(body).length))throw Error('segment exceeds storage budget');
  const key=prefix+segment.lane+'/'+await contentDigest(body)+'.json';
  const written=await store.put(key,body,{onlyIf:{etagDoesNotMatch:'*'}});
  if(!written&&(await (await store.get(key))?.text())!==body)throw Error('segment unavailable');
  return key;
+}
+// Commit each immutable page first. CAS publishes the chain only once all
+// page writes succeed; failed attempts can be retried without duplication.
+async function storeSegment(store:Store,segment:Prepared){
+ let prior=segment.prior;
+ for(const page of segment[sealedPages]??[segment])prior=await storePage(store,{...page,prior});
+ return prior!;
 }
 // Internal replay only. Pass the response cursor back to fetch the next bounded page.
 export async function replayDiscovery(store:Pick<Store,'get'>,lane:Lane,page?:{key:string;through:number;hash?:string}){
@@ -301,7 +385,7 @@ export async function advanceDiscovery(store:Store|undefined,providers:ChainProv
     const tip=await heads.get(p)!;
     if(tip.timestamp<=now/1000+60)finalizedAt=Math.max(finalizedAt??0,tip.timestamp);
     if(tip.number<cursor.point.number||tip.timestamp<now/1000-1800||tip.timestamp>now/1000+60){note(lane,Error('finality check'),0);continue;}
-    const segment=await prepare(p,lane,cursor,tip,lane==='mints'?cursor.span??4096:8192,undefined,true,traceWitness,(e,w)=>note(lane,e,w));
+    const segment=await prepare(p,lane,cursor,tip,lane==='mints'?Math.max(4096,cursor.span??4096):8192,undefined,true,traceWitness,(e,w)=>note(lane,e,w));
     const learned=segment&&lane==='mints'?nextMintSpan(segment.to.number-segment.from+1,segment.rows.length):undefined;
     return {lane,segment,learned,available:true,finalized:tip.number,finalizedAt,p,tip};
    }catch(e){if(!(e instanceof Error)||e.message!=='provider range unavailable')note(lane,e,0);if(e instanceof Divergence)throw e;}
@@ -311,17 +395,28 @@ export async function advanceDiscovery(store:Store|undefined,providers:ChainProv
  let collected;
  try{
   // Seal one contiguous segment per lane before competing for spare RPC calls.
-  const first=await Promise.all(lanes.map(collect));
+  // A mint burst needs its complete receipt and all page seals before the
+  // cursor can move. Give an older mint checkpoint its first slice before
+  // spending the same provider's allowance on newer deployment traces.
+  const olderMint=previous.lanes.mints.point.number+4096<previous.lanes.deployments.point.number;
+  const first=olderMint?[await collect('mints'),...await Promise.all([collect('phases'),collect('deployments')])]:
+   await Promise.all(lanes.map(collect));
   collected=await Promise.all(first.map(async result=>{
    const {lane,p,tip}=result,cursor=previous.lanes[lane];
    let {segment,learned}=result;
    if(segment&&p&&tip&&p.logCap>=4096){
     for(let pass=1;pass<(lane==='mints'?4:2);pass++){
-     if(!segment||segment.to.number>=tip.number)break;
+     if(!segment||segment.to.number>=tip.number||segmentSize(segment)>maxSegmentBytes)break;
      try{
       const extra=await prepare(p,lane,{...cursor,point:segment.to},tip,learned??8192,segment.to,true,traceWitness,(e,w)=>note(lane,e,w));
-      if(!extra||segment.rows.length+extra.rows.length>=4000)break;
-      const merged:Segment={...segment,to:extra.to,rows:[...segment.rows,...extra.rows]};
+      if(!extra)break;
+      if(lane==='mints'&&(segment.rows.length+extra.rows.length>=4000||segmentSize(segment)+segmentSize(extra)>maxSegmentBytes)){
+       const pages=[...((segment as Prepared)[sealedPages]??[segment]),...((extra as Prepared)[sealedPages]??[extra])];
+       if(pages.length<=7)segment={...segment,to:extra.to,rows:pages.flatMap(page=>page.rows),receiptBlocks:pages.reduce((n,page)=>n+(page.receiptBlocks??0),0),[sealedPages]:pages} as Prepared;
+       break;
+      }
+      const merged:Prepared={...segment,to:extra.to,rows:[...segment.rows,...extra.rows]};
+      delete merged[sealedPages];
       const receiptBlocks=(segment.receiptBlocks??0)+(extra.receiptBlocks??0);
       if(receiptBlocks)merged.receiptBlocks=receiptBlocks;
       if(extra.sample){merged.samples=[...(segment.samples??(segment.sample?[segment.sample]:[])),extra.sample];merged.sample=extra.sample;}
