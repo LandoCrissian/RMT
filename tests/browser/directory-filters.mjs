@@ -20,6 +20,7 @@ for (const [engine,width,height] of [[webkit,320,568],[webkit,375,812],[webkit,3
     const union = projects.filter(project=>applies(project,first.id)||applies(project,second.id)).length;
     const option = name => dialog.getByRole('checkbox',{name:new RegExp(name.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'))});
     await trigger.click();
+    await option(first.name).waitFor();
     assert.equal(await dialog.getByRole('checkbox').count(),categories.filter(c=>!c.archived).length);
     assert.equal(await count.innerText(),String(projects.length));
     await option(first.name).check();
@@ -46,15 +47,23 @@ for (const [engine,width,height] of [[webkit,320,568],[webkit,375,812],[webkit,3
     assert.equal(await count.innerText(),String(projects.length));
     assert.equal(await page.getByRole('group',{name:'Applied categories'}).count(),0);
     if(width===320 || width===1280) {
-      const pick=categories.slice(0,3);
+      const pick=categories.filter(category=>!category.archived).slice(0,3);
+      assert.equal(pick.length,3);
       await trigger.click();
       for(const category of pick) await option(category.name).check();
       await dialog.getByRole('button',{name:/^Apply/}).click();
       const chips=page.getByRole('group',{name:'Applied categories'});
-      assert.equal(await chips.getByRole('button').count(),3);
-      await chips.getByRole('button',{name:'View all 3 applied categories'}).click();
-      await dialog.getByRole('button',{name:'Clear All',exact:true}).click();
-      await dialog.getByRole('button',{name:/^Apply/}).click();
+      const filtered=projects.filter(project=>pick.some(category=>applies(project,category.id)));
+      assert.equal(await count.innerText(),String(filtered.length));
+      for (const category of pick.slice(0,2)) {
+        assert.ok(await chips.getByRole('button',{name:'Remove '+category.name+' filter',exact:true}).isVisible());
+      }
+      await chips.getByRole('button',{name:'View all 3 applied categories',exact:true}).click();
+      for(const category of pick) assert.ok(await option(category.name).isChecked());
+      await page.keyboard.press('Escape');
+      await chips.getByRole('button',{name:'Reset filters',exact:true}).click();
+      await chips.waitFor({state:'detached'});
+      assert.equal(await count.innerText(),String(projects.length));
       const search=page.getByRole('searchbox');await search.fill('no-matching-project-for-filter-qa');
       await trigger.click();await option(first.name).focus();await page.keyboard.press('Space');
       assert.equal(await option(first.name).isChecked(),true);
