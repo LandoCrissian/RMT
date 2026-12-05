@@ -326,3 +326,21 @@ test('five factory transactions in the first block use one complete receipt page
  assert.equal(recorded.lanes.deployments.observations,5);
  assert.equal(receiptCalls,1);assert.equal(traceCalls,1);
 });
+test('private discovery diagnostics categorize failed ranges and finality without echoing error messages',async()=>{
+ const sensitive='private-provider-marker',p=fake({onLogs:({topics})=>{if(topics[0]===u.topics.erc721)throw Error('provider unavailable HTTP 403 '+sensitive);}});
+ const run=await u.advanceDiscovery(memory(),[p],now);
+ assert.equal(run.lanes.mints.status,'unavailable');
+ assert.equal(run.diagnostics.lanes.mints.first,'http-403');assert.ok(run.diagnostics.lanes.mints.counts['http-403']>0);
+ assert.ok(!JSON.stringify(run.diagnostics).includes(sensitive));
+ const stale=await u.advanceDiscovery(memory(),[fake()],now+2_000_000);
+ assert.equal(stale.diagnostics.lanes.mints.last,'block-verification');
+});
+test('provider-wide denial fails over without exhausting the shared budget on smaller mint ranges',async()=>{
+ for(const reason of ['provider unavailable HTTP 403','provider unavailable HTTP 429','request budget','provider transport failure']){
+  const denied=fake({onLogs:({topics})=>{if(topics[0]===u.topics.erc721)throw Error(reason);}}),next=fake();
+  const r=await u.advanceDiscovery(memory(),[denied,next],now);
+  assert.equal(r.lanes.mints.status,'advanced');
+  assert.equal(denied.queries.filter(q=>q.topics[0]===u.topics.erc721).length,1);
+  assert.equal(next.queries.find(q=>q.topics[0]===u.topics.erc721).from,139233);
+ }
+});

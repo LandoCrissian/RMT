@@ -1,6 +1,6 @@
 import {forwardAnchor} from './forward-anchor';
 import {sampleDirect,scanDeploymentRange} from './nft-deployments';
-import {chainProviders,type ChainProvider} from './chain-market';
+import {chainProviders,providerUnavailable,rpcFailure,type ChainProvider} from './chain-market';
 import {isAddress,parseBlock,quantity,safeNumber,tag,txPattern} from './lammb-rpc';
 
 export const SEADROP='0x00005ea00ac477b1030ce78506496e8c2de24bf5';
@@ -187,7 +187,7 @@ export function nextMintSpan(span:number,rows:number){
  if(!rows)return Math.min(8192,width*2);
  return Math.floor(Math.max(16,width/2,Math.min(8192,width*2,width*650/rows)));
 }
-async function prepare(p:ChainProvider,lane:Lane,cursor:Cursor,tip:Point,preferredSpan=8192,verifiedSeam?:Point,allowDenseReceipts=true,witness?:ChainProvider) {
+async function prepare(p:ChainProvider,lane:Lane,cursor:Cursor,tip:Point,preferredSpan=8192,verifiedSeam?:Point,allowDenseReceipts=true,witness?:ChainProvider,onFailure?:(e:unknown,width:number)=>void) {
  const prior=verifiedSeam??await blockAt(p,cursor.point.number);
  if(prior.hash!==cursor.point.hash)throw new Divergence();
  const from=prior.number+1,stop=tip.number;
@@ -221,7 +221,7 @@ async function prepare(p:ChainProvider,lane:Lane,cursor:Cursor,tip:Point,preferr
    const size=segmentSize(segment);
    if(!fitsSegment(segment,size)||!allowDenseReceipts&&size>maxSegmentBytes)throw Error('segment too large');
    return segment;
-  }catch(e){if(e instanceof Divergence)throw e;}
+  }catch(e){onFailure?.(e,width);if(e instanceof Divergence||providerUnavailable(e))throw e;}
  }
  throw Error('provider range unavailable');
 }
@@ -286,6 +286,12 @@ export async function advanceDiscovery(store:Store|undefined,providers:ChainProv
  const stats:Partial<Record<Lane,{through:number;observations:number;status:'advanced'|'caught-up'|'unavailable';remaining:number|null;finalizedAgeSeconds:number|null;receiptBlocks?:number;directSample?:Point;directSamples?:Point[]}>>={};
  const heads=new Map<ChainProvider,Promise<ReturnType<typeof parseBlock>>>();
  const traceWitness=providers.find(p=>p.name==='pinax');
+ const failures:Partial<Record<Lane,{first:string;last:string;width:number;counts:Record<string,number>}>>={};
+ const note=(lane:Lane,e:unknown,width:number)=>{
+  const reason=rpcFailure(e),entry=failures[lane]??={first:reason,last:reason,width,counts:{}};
+  entry.last=reason;entry.width=width;entry.counts[reason]=(entry.counts[reason]??0)+1;
+ };
+ const diagnostics=()=>({lanes:failures,providers:Object.fromEntries(providers.filter(p=>p.diagnostics&&['robinhood','pinax','alchemy'].includes(p.name)).map(p=>[p.name,p.diagnostics]))});
  const collect=async(lane:Lane)=>{
   const cursor=previous.lanes[lane];
   let finalizedAt:number|undefined;
@@ -294,11 +300,11 @@ export async function advanceDiscovery(store:Store|undefined,providers:ChainProv
     if(!heads.has(p))heads.set(p,head(p));
     const tip=await heads.get(p)!;
     if(tip.timestamp<=now/1000+60)finalizedAt=Math.max(finalizedAt??0,tip.timestamp);
-    if(tip.number<cursor.point.number||tip.timestamp<now/1000-1800||tip.timestamp>now/1000+60)continue;
-    const segment=await prepare(p,lane,cursor,tip,lane==='mints'?cursor.span??4096:8192,undefined,true,traceWitness);
+    if(tip.number<cursor.point.number||tip.timestamp<now/1000-1800||tip.timestamp>now/1000+60){note(lane,Error('finality check'),0);continue;}
+    const segment=await prepare(p,lane,cursor,tip,lane==='mints'?cursor.span??4096:8192,undefined,true,traceWitness,(e,w)=>note(lane,e,w));
     const learned=segment&&lane==='mints'?nextMintSpan(segment.to.number-segment.from+1,segment.rows.length):undefined;
     return {lane,segment,learned,available:true,finalized:tip.number,finalizedAt,p,tip};
-   }catch(e){if(e instanceof Divergence)throw e;}
+   }catch(e){if(!(e instanceof Error)||e.message!=='provider range unavailable')note(lane,e,0);if(e instanceof Divergence)throw e;}
   }
   return {lane,segment:null,available:false,finalized:undefined,finalizedAt,learned:undefined,p:undefined,tip:undefined};
  };
@@ -313,7 +319,7 @@ export async function advanceDiscovery(store:Store|undefined,providers:ChainProv
     for(let pass=1;pass<(lane==='mints'?4:2);pass++){
      if(!segment||segment.to.number>=tip.number)break;
      try{
-      const extra=await prepare(p,lane,{...cursor,point:segment.to},tip,learned??8192,segment.to,true,traceWitness);
+      const extra=await prepare(p,lane,{...cursor,point:segment.to},tip,learned??8192,segment.to,true,traceWitness,(e,w)=>note(lane,e,w));
       if(!extra||segment.rows.length+extra.rows.length>=4000)break;
       const merged:Segment={...segment,to:extra.to,rows:[...segment.rows,...extra.rows]};
       const receiptBlocks=(segment.receiptBlocks??0)+(extra.receiptBlocks??0);
@@ -328,7 +334,7 @@ export async function advanceDiscovery(store:Store|undefined,providers:ChainProv
    return {...result,segment,learned};
   }));
  }
- catch(e){if(e instanceof Divergence)return {status:'checkpoint-mismatch' as const};throw e;}
+ catch(e){if(e instanceof Divergence)return {status:'checkpoint-mismatch' as const,diagnostics:diagnostics()};throw e;}
  let advanced=0;
  for(const {lane,segment,learned,available,finalized,finalizedAt} of collected){
   if(segment){
@@ -346,5 +352,5 @@ export async function advanceDiscovery(store:Store|undefined,providers:ChainProv
   if(!saved)return {status:'concurrent' as const};
  }
  return {status:advanced?'observed' as const:collected.every(x=>x.available)?'recent' as const:'unavailable' as const,
-   floor:previous.floor,anchor:previous.anchor,lanes:stats};
+   floor:previous.floor,anchor:previous.anchor,lanes:stats,diagnostics:diagnostics()};
 }

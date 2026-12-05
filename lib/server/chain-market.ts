@@ -22,20 +22,54 @@ for(const pin of [...approvedMarkets,...directoryFloorMarkets]){
 const id=4663;
 type Method='eth_chainId'|'eth_getBlockByNumber'|'eth_getLogs'|'eth_getTransactionReceipt'|'eth_getBlockReceipts'|'eth_call'|'eth_getCode'|'debug_traceTransaction'|'debug_traceBlockByHash';
 type Rpc=(method:Method,params:unknown[])=>Promise<unknown>;
-export type ChainProvider={name:string;rpc:Rpc;logCap:number;salesLogCap?:number};
+type RpcCounts={calls:Partial<Record<Method,number>>;outcomes:Record<string,number>};
+export type ChainProvider={name:string;rpc:Rpc;logCap:number;salesLogCap?:number;diagnostics?:RpcCounts};
+// Only fixed categories are exposed; provider error messages may include request URLs.
+export function rpcFailure(error:unknown){
+ const m=error instanceof Error?error.message:'';
+ if(/too many subrequests|subrequest limit/i.test(m))return 'host-subrequest-limit';
+ if(/CPU time|memory limit/i.test(m))return 'host-resource-limit';
+ if(/budget/.test(m))return 'request-budget';
+ if(/cooldown/.test(m))return 'provider-cooldown';
+ if(/timeout|timed out|aborted/i.test(m))return 'timeout';
+ if(/provider transport|network connection|fetch failed/i.test(m))return 'transport';
+ if(/unsupported RPC method/.test(m))return 'rpc-method-unavailable';
+ if(/log coverage|log limit|exceeds size limit|too large/i.test(m))return 'size-or-log-limit';
+ if(/block|finality|chain|anchor|canonical/i.test(m))return 'block-verification';
+ if(/receipt|trace|deployment/i.test(m))return 'creation-proof';
+ if(/HTTP 429/.test(m))return 'http-429';
+ if(/HTTP 403/.test(m))return 'http-403';
+ if(/invalid RPC response/.test(m))return 'rpc-response';
+ if(/provider unavailable/.test(m))return 'upstream-unavailable';
+ return 'other';
+}
+export function providerUnavailable(error:unknown){
+ return ['host-subrequest-limit','host-resource-limit','request-budget','provider-cooldown','timeout','transport','http-429','http-403','rpc-method-unavailable','upstream-unavailable'].includes(rpcFailure(error));
+}
 export function rpcProvider(name:string,url:string,logCap:number,fetcher:typeof fetch=fetch,permit=()=>true):ChainProvider {
+ const diagnostics:RpcCounts={calls:{},outcomes:{}};
+ const count=(key:string)=>{diagnostics.outcomes[key]=(diagnostics.outcomes[key]??0)+1;};
  let remaining=32,nextPinaxRequest=0,cooling=false;
- return {name,logCap,async rpc(method,params){
+ return {name,logCap,diagnostics,async rpc(method,params){
   async function request(){
-   if(cooling||remaining--<=0)throw Error('request budget');
+   if(cooling){count('provider-cooldown');throw Error('provider cooldown');}
+   if(remaining--<=0){count('provider-budget');throw Error('request budget');}
    if(name==='pinax'){
     const slot=Math.max(Date.now(),nextPinaxRequest);
     nextPinaxRequest=slot+250;
     if(slot>Date.now())await new Promise(resolve=>setTimeout(resolve,slot-Date.now()));
    }
-   if(cooling||!permit())throw Error('request budget');
-   return fetcher(url,{method:'POST',redirect:'manual',headers:{'content-type':'application/json'},
-    body:JSON.stringify({jsonrpc:'2.0',id:1,method,params}),signal:AbortSignal.timeout(8500)});
+   if(cooling||!permit()){count(cooling?'provider-cooldown':'shared-budget-or-deadline');throw Error(cooling?'provider cooldown':'request budget');}
+   diagnostics.calls[method]=(diagnostics.calls[method]??0)+1;
+   const response=await fetcher(url,{method:'POST',redirect:'manual',headers:{'content-type':'application/json'},
+    body:JSON.stringify({jsonrpc:'2.0',id:1,method,params}),signal:AbortSignal.timeout(8500)}).catch(error=>{
+     const category=rpcFailure(error);
+     count(category==='other'?'transport':category);
+     if(category==='other')throw Error('provider transport failure');
+     throw error;
+    });
+   count(response.ok?'http-ok':([401,403,413,429].includes(response.status)?'http-'+response.status:response.status>=500?'http-5xx':'http-other'));
+   return response;
   }
   let response=await request();
   if(name==='pinax'&&response.status===429){
@@ -47,8 +81,14 @@ export function rpcProvider(name:string,url:string,logCap:number,fetcher:typeof 
    }
    if(response.status===429)cooling=true;
   }
-  if(!response.ok){void response.body?.cancel().catch(()=>{});throw Error(response.status===413?'RPC response too large':'provider unavailable');}
-  const body=safeObject(JSON.parse(await boundedBody(response,4_000_000)));
+  if(!response.ok){void response.body?.cancel().catch(()=>{});throw Error(response.status===413?'RPC response too large':response.status===403?'provider unavailable HTTP 403':response.status===429?'provider unavailable HTTP 429':'provider unavailable');}
+  const body=safeObject(JSON.parse(await boundedBody(response,4_000_000).catch(error=>{count(rpcFailure(error));throw error;})));
+  if(body.error){
+   const error=safeObject(body.error),message=typeof error.message==='string'?error.message:'';
+   count(error.code===-32601?'rpc-method-unavailable':/limit|too many|too large/i.test(message)?'rpc-limit':'rpc-error');
+   if(error.code===-32601)throw Error('unsupported RPC method');
+   if(/rate.limit|too many requests/i.test(message))throw Error('provider unavailable HTTP 429');
+  }
   if(body.id!==1||body.jsonrpc!=='2.0'||body.error||!Object.hasOwn(body,'result'))throw Error('invalid RPC response');
   return body.result;
  }};

@@ -19,7 +19,7 @@ test('scheduler is cron-only and signs the exact operation and UTC slot using th
     const slot=Math.floor(tick(minute)/900000)*900;
     const report=await runForwardClock(tick(minute),env,async(url,init)=>{
       const op=init.headers['x-rmt-market-operation'];seen.push(op);
-      assert.equal(url,endpoint);assert.equal(init.method,'POST');assert.equal(init.redirect,'error');
+      assert.equal(url,endpoint);assert.equal(init.method,'POST');assert.equal(init.redirect,'manual');
       const opSlot=op==='nft-discovery-shadow'?Math.floor(tick(minute)/300000)*300:slot;
       assert.equal(init.headers['x-rmt-clock-slot'],String(opSlot));
       const signature=createHmac('sha256',Buffer.from(env.RMT_FORWARD_CLOCK_KEY,'utf8')).update(['rmt-forward-clock-v1',opSlot,op].join('\n')).digest('hex');
@@ -79,4 +79,41 @@ test('invalid bindings, unexpected trigger times and a denied signature fail clo
   let disabledRetries=false;
   await assert.rejects(worker.scheduled({scheduledTime:tick(7),noRetry:()=>{disabledRetries=true;}},{}),/signing key/);
   assert.equal(disabledRetries,true);
+});
+
+
+test('redirects, non-JSON, malformed JSON and transport failures remain distinct without logging response content',async()=>{
+ for(const [mock,status,http] of [
+   [()=>Response.redirect('https://untrusted.invalid/private-marker',307),'redirect-rejected',307],
+   [()=>new Response('<html>private-marker</html>',{headers:{'content-type':'text/html'}}),'non-json',200],
+   [()=>new Response('private-marker',{headers:{'content-type':'application/json'}}),'malformed-json',200],
+   [()=>new Response(null,{status:503}),'http-error',503],
+   [()=>{throw Error('private-marker');},'transport-error',undefined],
+ ]){
+   let calls=0;
+   const report=await runForwardClock(tick(12),env,async(url,init)=>{
+     assert.equal(url,endpoint);assert.equal(init.redirect,'manual');calls++;return mock();
+   });
+   assert.equal(calls,1);assert.equal(report.results[0].status,status);assert.equal(report.results[0].http,http);
+   assert.doesNotMatch(JSON.stringify(report),/private-marker|untrusted/);
+ }
+});
+
+test('scheduled workerd dispatch signs its request and sends it exactly once to the pinned upstream',async t=>{
+ const {Miniflare}=await import('miniflare');
+ const main=await readFile(new URL('../infra/forward-clock.mjs',import.meta.url),'utf8');
+ const seen=[];
+ const mf=new Miniflare({compatibilityDate:'2026-05-15',modules:true,bindings:env,script:main,
+   outboundService:request=>{
+     seen.push({url:request.url,method:request.method,operation:request.headers.get('x-rmt-market-operation'),
+       slot:request.headers.get('x-rmt-clock-slot'),signature:request.headers.get('x-rmt-clock-signature')});
+     return Response.json({status:'observed'});
+   }});
+ t.after(()=>mf.dispose());
+ const deployed=await mf.getWorker();
+ const result=await deployed.scheduled({scheduledTime:tick(12),cron:'2-59/5 * * * *'});
+ assert.deepEqual(result,{outcome:'ok',noRetry:true});
+ const slot=String(Math.floor(tick(12)/300000)*300);
+ assert.deepEqual(seen,[{url:endpoint,method:'POST',operation:'nft-discovery-shadow',slot,
+   signature:createHmac('sha256',Buffer.from(env.RMT_FORWARD_CLOCK_KEY,'utf8')).update(['rmt-forward-clock-v1',slot,'nft-discovery-shadow'].join('\n')).digest('hex')}]);
 });

@@ -180,3 +180,13 @@ test('Pinax charges its bounded rate-limit retry and defers an extended cooldown
  await assert.rejects(q.rpc('eth_chainId',[]));await assert.rejects(q.rpc('eth_chainId',[]));
  assert.equal(delayed,1);
 });
+test('collector transport diagnostics expose status, method and budget counts without sensitive upstream text',async()=>{
+ const secret='private-url-marker';
+ const responses=[new Response(null,{status:403}),new Response(null,{status:429}),Response.json({id:1,jsonrpc:'2.0',error:{code:-32601,message:secret}})];
+ const p=a.rpcProvider('robinhood','https://example.invalid/'+secret,8192,async()=>responses.shift(),()=>responses.length>0);
+ for(let i=0;i<4;i++)await assert.rejects(p.rpc('eth_getLogs',[{fromBlock:'0x1'}]));
+ assert.deepEqual(p.diagnostics.calls,{eth_getLogs:3});
+ assert.deepEqual(p.diagnostics.outcomes,{'http-403':1,'http-429':1,'http-ok':1,'rpc-method-unavailable':1,'shared-budget-or-deadline':1});
+ assert.ok(!JSON.stringify(p.diagnostics).includes(secret));
+ assert.equal(a.rpcFailure(Error('Too many subrequests '+secret)),'host-subrequest-limit');
+});
