@@ -24,19 +24,25 @@ async function pageFor(browser,user,width){
   await page.route(origin+'/**',route=>route.continue({headers:{...route.request().headers(),...headers(user)}}));
   return page;
 }
+async function openProjectEvents(page){
+  await page.goto(origin+'/?studio=projects#studio');
+  const desk=page.getByRole('region',{name:'Verified project workspace',exact:true});
+  await desk.getByRole('heading',{name:'VAMPS',exact:true}).waitFor();
+  await desk.getByRole('button',{name:'Schedule events',exact:true}).click();
+  await page.getByRole('heading',{name:'Events for VAMPS',exact:true}).waitFor();
+}
 try{
   const page=await pageFor(managerBrowser,manager,375);
   const mod=await pageFor(adminBrowser,admin,1280);
-  await page.goto(origin+'/?studio=projects#studio');
-  await page.locator('article.st-owned-card').filter({has:page.getByRole('heading',{name:'VAMPS',exact:true})}).getByRole('button',{name:'Events',exact:true}).click();
+  await openProjectEvents(page);
   await page.getByRole('button',{name:'Create event',exact:true}).click();
   await page.getByLabel('Event title').fill(title);await page.getByLabel('Description',{exact:true}).fill('An isolated fixture for reviewed calendar management.');
   await page.getByLabel('Starts',{exact:true}).fill(local);await page.getByLabel('Event destination').fill(project.website);
   await page.getByRole('button',{name:'Save draft',exact:true}).click();
   const card=page.locator('article').filter({has:page.getByRole('heading',{name:title,exact:true})});
-  await card.getByText('draft',{exact:true}).waitFor();assert.ok(!(await api(publicPath,null,200)).events.some(e=>e.title===title));
+  await card.getByText('Draft',{exact:true}).waitFor();assert.ok(!(await api(publicPath,null,200)).events.some(e=>e.title===title));
   await card.getByRole('button',{name:'Edit event',exact:true}).click();await page.getByRole('button',{name:'Submit for review'}).click();
-  await card.getByText('pending',{exact:true}).waitFor();
+  await card.getByText('In review',{exact:true}).waitFor();
   const record=(await api(managePath,manager,200)).events.find(e=>e.title===title);
   assert.ok(record);await api(managePath,manager,409,{action:'submit',projectId:'vamps',id:record.id,expectedRevision:0,fields:record});
   await mod.goto(origin+'/#control');await mod.getByRole('button',{name:'Calendar',exact:true}).click();
@@ -61,16 +67,16 @@ try{
   const afterSave=await api(controlPath,admin,200);assert.equal(afterSave.stats.saved,initial.stats.saved+1);assert.equal(afterSave.stats.reminders,initial.stats.reminders+1);
   await api(memberPath,member,200,{id:record.id,saved:false,reminder:false});
   assert.ok(!(await api(inbox,member,200)).calendarEvents?.some(e=>e.id===record.id));
-  await page.goto(origin+'/?studio=projects#studio');await page.locator('article.st-owned-card').filter({has:page.getByRole('heading',{name:'VAMPS',exact:true})}).getByRole('button',{name:'Events',exact:true}).click();
+  await openProjectEvents(page);
   await card.getByRole('button',{name:'Edit event'}).click();await page.getByLabel('Event title').fill(edited);await page.getByRole('button',{name:'Submit for review'}).click();
   const updated=page.locator('article').filter({has:page.getByRole('heading',{name:edited,exact:true})});
-  await updated.getByText('pending',{exact:true}).waitFor();assert.equal((await published()).title,title);
+  await updated.getByText('In review',{exact:true}).waitFor();assert.equal((await published()).title,title);
   await mod.reload();await mod.getByRole('button',{name:'Calendar',exact:true}).click();
   await mod.locator('article').filter({has:mod.getByRole('heading',{name:edited,exact:true})}).getByRole('button',{name:'Reject',exact:true}).click();await confirm('reject');
   assert.equal((await published()).title,title);
-  await page.goto(origin+'/?studio=projects#studio');await page.locator('article.st-owned-card').filter({has:page.getByRole('heading',{name:'VAMPS',exact:true})}).getByRole('button',{name:'Events',exact:true}).click();
+  await openProjectEvents(page);
   await updated.getByRole('button',{name:'Cancel event',exact:true}).click();await updated.getByRole('button',{name:'Confirm cancellation',exact:true}).click();
-  await updated.getByText('cancelled',{exact:true}).waitFor();
+  await updated.getByText('Cancelled',{exact:true}).waitFor();
   assert.equal((await published()).status,'cancelled');
   const current=(await api(controlPath,admin,200)).events.find(e=>e.id===record.id);
   await api(controlPath,admin,200,{id:record.id,action:'remove',expectedRevision:current.revision,reason:'Remove cancelled QA fixture.'},'PATCH');
