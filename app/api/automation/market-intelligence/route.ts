@@ -50,7 +50,8 @@ export function POST(request:Request){return handle(async()=>{
   }
   if(operation==='nft-discovery-catchup'){
     if(env.RMT_NFT_DISCOVERY_SHADOW!=='1'||!env.BUCKET)return json({status:'disabled'});
-    const result=await advanceDiscovery(env.BUCKET,undefined,at,env.RMT_NFT_DISCOVERY_BACKFILL_FROM,'catchup');
+    const result=await advanceDiscovery(env.BUCKET,undefined,at,env.RMT_NFT_DISCOVERY_BACKFILL_FROM,'catchup',
+      env.RMT_NFT_DISCOVERY_DENSE_RECEIPTS!=='0');
     await recordRadarObservation(env.BUCKET,at,'github-catchup',result).catch(()=>false);
     return json(result);
   }
@@ -60,7 +61,8 @@ export function POST(request:Request){return handle(async()=>{
       const {BUCKET,DB}=env;
       waitUntil(advanceRadarEnrichment(BUCKET,DB,at,env.RMT_OPENSEA_READ_TOKEN,env.RMT_OPENSEA_ROTATION_KEY).catch(()=>null));
     }
-    const result=await advanceDiscovery(env.BUCKET,undefined,at,env.RMT_NFT_DISCOVERY_BACKFILL_FROM);
+    const result=await advanceDiscovery(env.BUCKET,undefined,at,env.RMT_NFT_DISCOVERY_BACKFILL_FROM,'normal',
+      env.RMT_NFT_DISCOVERY_DENSE_RECEIPTS!=='0');
     if(env.BUCKET && result.lanes?.phases && result.lanes.mints && (result.lanes.phases.status!=='unavailable'||result.lanes.mints.status==='advanced')){
       if(env.RMT_NFT_DISCOVERY_PUBLIC==='1' && env.DB){
         const {r}=await readMintRadar(env.BUCKET,at);

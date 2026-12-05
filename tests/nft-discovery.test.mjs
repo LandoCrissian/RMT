@@ -243,3 +243,43 @@ test('single-block receipt recovery reads all exact transactions and rejects tru
  assert.equal(result.lanes.mints.through,n);
  assert.equal(result.lanes.mints.observations,2);
 });
+
+test('the exact dense receipt seam persists every mint and advances contiguously on the next run',async()=>{
+ const store=memory(),n=140001,t=id(61),h=id(n),sample=log({});
+ await u.advanceDiscovery(store,[fake()],now);
+ const checkpoint=state(store);
+ const provider=(count)=>{
+  const head={number:hex(n),hash:h,timestamp:hex(timestamp),transactions:[t]};
+  const logs=Array.from({length:count},(_,i)=>({...sample,blockNumber:hex(n),blockHash:h,transactionHash:t,
+   logIndex:hex(i),topics:[...sample.topics.slice(0,3),id(i+1)]}));
+  const receipts=[{blockNumber:hex(n),blockHash:h,transactionIndex:'0x0',transactionHash:t,logs}];
+  const p=fake({tip:n,onLogs:()=>Array(1000).fill(null)}),rpc=p.rpc;
+  p.rpc=async(method,params)=>method==='eth_getBlockReceipts'?receipts:
+   method==='eth_getBlockByNumber'&&Number(params[0])===n?head:rpc(method,params);
+  return p;
+ };
+ const tooLarge=await u.advanceDiscovery(store,[provider(6000)],now,undefined,'catchup');
+ assert.equal(tooLarge.lanes.mints.status,'unavailable');
+ assert.deepEqual(state(store),checkpoint);
+ const writerDisabled=await u.advanceDiscovery(store,[provider(4444)],now,undefined,'catchup',false);
+ assert.equal(writerDisabled.lanes.mints.status,'unavailable');
+ assert.deepEqual(state(store),checkpoint);
+
+ const recovered=await u.advanceDiscovery(store,[provider(4444)],now,undefined,'catchup');
+ assert.equal(recovered.lanes.mints.through,n);
+ assert.equal(recovered.lanes.mints.observations,4444);
+ assert.equal(recovered.lanes.mints.receiptBlocks,1);
+ const key=state(store).lanes.mints.segment;
+ const size=Buffer.byteLength(store.objects.get(key).body);
+ assert.ok(size>2_000_000&&size<=2_500_000);
+ const follow=fake({tip:n+10});
+ const next=await u.advanceDiscovery(store,[follow],now,undefined,'catchup',false);
+ assert.equal(next.lanes.mints.through,n+10);
+ assert.equal(follow.queries[0].from,n+1);
+ const replay=await u.replayDiscovery(store,'mints');
+ assert.equal(replay.rows.length,4444);
+ assert.equal(replay.rows.at(-1).tokens[0][0],'4444');
+ assert.equal(replay.through,n+10);
+ assert.deepEqual(state(store).lanes.phases,checkpoint.lanes.phases);
+ assert.deepEqual(state(store).lanes.backfill,checkpoint.lanes.backfill);
+});

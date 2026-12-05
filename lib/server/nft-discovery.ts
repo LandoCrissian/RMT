@@ -135,6 +135,10 @@ export function discoveryCandidates(rows:Evidence[]) {
 
 const prefix='intelligence/nft-discovery-shadow-v1/';
 const historicalBlocks=65_536, initialLiveBlocks=768, maxSegmentBytes=2_000_000;
+// A single fully verified mint block can produce more retained evidence than a
+// normal scan page. Keep the exception below the RPC body budget and never
+// extend it to arbitrary log ranges or multi-block joins.
+const maxReceiptSegmentBytes=2_500_000;
 type Cursor={anchor:number;floor:number;point:Point;segment:string|null;span?:number};
 type State={version:1;floor:number;split:number;lanes:Record<Lane,Cursor>};
 type Segment={version:1;lane:Lane;from:number;to:Point;prior:string|null;rows:Evidence[];receiptBlocks?:number};
@@ -190,7 +194,7 @@ export function nextMintSpan(span:number,rows:number){
  if(!rows)return Math.min(8192,width*2);
  return Math.floor(Math.max(16,width/2,Math.min(8192,width*2,width*650/rows)));
 }
-async function prepare(p:ChainProvider,lane:Lane,cursor:Cursor,split:number,tip:Point,preferredSpan=8192,verifiedSeam?:Point) {
+async function prepare(p:ChainProvider,lane:Lane,cursor:Cursor,split:number,tip:Point,preferredSpan=8192,verifiedSeam?:Point,allowDenseReceipts=true) {
  const prior=verifiedSeam??await blockAt(p,cursor.point.number);
  if(prior.hash!==cursor.point.hash)throw new Divergence();
  const from=prior.number+1,stop=lane==='backfill'?Math.min(tip.number,split-1):tip.number;
@@ -210,20 +214,29 @@ async function prepare(p:ChainProvider,lane:Lane,cursor:Cursor,split:number,tip:
    const [end,seam]=await Promise.all([blockAt(p,to),blockAt(p,prior.number)]);
    if(seam.hash!==prior.hash||rows.some(row=>row.block===to&&row.blockHash!==end.hash))throw new Divergence();
    const segment:Segment={version:1,lane,from,to:{number:end.number,hash:end.hash},prior:cursor.segment,rows,...(usedReceipts?{receiptBlocks:1}:{})};
-   if(segmentSize(segment)>maxSegmentBytes)throw Error('segment too large');
+   const size=segmentSize(segment);
+   if(!fitsSegment(segment,size)||!allowDenseReceipts&&size>maxSegmentBytes)throw Error('segment too large');
    return segment;
   }catch(e){if(e instanceof Divergence)throw e;}
  }
  throw Error('provider range unavailable');
 }
 const segmentSize=(segment:Segment)=>new TextEncoder().encode(JSON.stringify(segment)).length;
+function fitsSegment(segment:Segment,size=segmentSize(segment)){
+ if(size<=maxSegmentBytes)return true;
+ return size<=maxReceiptSegmentBytes&&segment.lane==='mints'&&segment.receiptBlocks===1&&
+  segment.from===segment.to.number&&segment.rows.length<=12_000&&
+  segment.rows.every(row=>row.kind==='mint'&&row.block===segment.from&&row.blockHash===segment.to.hash);
+}
 async function contentDigest(body:string){
  const bytes=new TextEncoder().encode(body);
- if(bytes.length>maxSegmentBytes)throw Error('segment exceeds storage budget');
+ if(bytes.length>maxReceiptSegmentBytes)throw Error('segment exceeds storage budget');
  return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('');
 }
 async function storeSegment(store:Store,segment:Segment){
- const body=JSON.stringify(segment),key=prefix+segment.lane+'/'+await contentDigest(body)+'.json';
+ const body=JSON.stringify(segment);
+ if(!fitsSegment(segment,new TextEncoder().encode(body).length))throw Error('segment exceeds storage budget');
+ const key=prefix+segment.lane+'/'+await contentDigest(body)+'.json';
  const written=await store.put(key,body,{onlyIf:{etagDoesNotMatch:'*'}});
  if(!written&&(await (await store.get(key))?.text())!==body)throw Error('segment unavailable');
  return key;
@@ -245,6 +258,7 @@ export async function replayDiscovery(store:Pick<Store,'get'>,lane:Lane,page?:{k
   if(segment.version!==1||segment.lane!==lane||segment.to.number!==through||
    expectedHash&&segment.to.hash!==expectedHash||!Number.isSafeInteger(segment.from)||segment.from<cursor.floor||
    segment.from>through||!Array.isArray(segment.rows)||segment.rows.some(row=>row.block<segment.from||row.block>through)||
+   !fitsSegment(segment,new TextEncoder().encode(body).length)||
    (segment.from===cursor.floor?segment.prior!==null:typeof segment.prior!=='string'))throw Error('invalid evidence chain');
   rows.push(...segment.rows);
   through=segment.from-1;
@@ -260,7 +274,7 @@ export async function discoveryWatermarks(store:Store){
  return {phases:lanes.phases.point.number,mints:lanes.mints.point.number};
 }
 
-export async function advanceDiscovery(store:Store|undefined,providers:ChainProvider[]=chainProviders(),now=Date.now(),fromBlock?:string,mode:'normal'|'catchup'='normal'){
+export async function advanceDiscovery(store:Store|undefined,providers:ChainProvider[]=chainProviders(),now=Date.now(),fromBlock?:string,mode:'normal'|'catchup'='normal',allowDenseReceipts=true){
  if(!store)return {status:'not-configured' as const};
  const key=prefix+'state.json',current=await store.get(key);
  const historicalFloor=fromBlock===undefined?null:/^[1-9][0-9]{0,14}$/.test(fromBlock)?Number(fromBlock):NaN;
@@ -290,17 +304,17 @@ export async function advanceDiscovery(store:Store|undefined,providers:ChainProv
     if(tip.timestamp<=now/1000+60)latestFinalizedAt=Math.max(latestFinalizedAt??0,tip.timestamp);
     if(tip.number<cursor.point.number||tip.timestamp<now/1000-1800||tip.timestamp>now/1000+60)continue;
     const preferred=lane==='mints'?(Number.isSafeInteger(cursor.span)&&cursor.span!>=16&&cursor.span!<=8192?cursor.span!:deficit>32_768?1024:8192):lane==='phases'&&deficit>8192?4096:8192;
-    const segment=await prepare(p,lane,cursor,previous.split,tip,preferred);
+    const segment=await prepare(p,lane,cursor,previous.split,tip,preferred,undefined,allowDenseReceipts);
     // Use contiguous slices for either live lane. A busy interval may shrink each
     // mint query below the number of blocks arriving in one scheduled tick.
     // The backfill remains bounded to one slice so history cannot dominate the budget.
     let learned=segment&&lane==='mints'?nextMintSpan(segment.to.number-segment.from+1,segment.rows.length):undefined;
-    if(lane!=='backfill'&&segment&&p.logCap>=4096){
+    if(lane!=='backfill'&&segment&&segmentSize(segment)<=maxSegmentBytes&&p.logCap>=4096){
      let span=segment.to.number-segment.from+1;
      for(let slices=1;slices<(lane==='mints'?(mode==='catchup'?5:4):deficit>8192?2:3)&&segment.to.number<tip.number;slices++){
       try{
        const width=learned??span;
-       const extension=await prepare(p,lane,{...cursor,point:segment.to},previous.split,tip,Math.max(16,width),segment.to);
+       const extension=await prepare(p,lane,{...cursor,point:segment.to},previous.split,tip,Math.max(16,width),segment.to,allowDenseReceipts);
        if(!extension||segment.rows.length+extension.rows.length>=4000)break;
        const count=(segment.receiptBlocks??0)+(extension.receiptBlocks??0);
        const merged={...segment,to:extension.to,rows:[...segment.rows,...extension.rows],...(count?{receiptBlocks:count}:{})};
