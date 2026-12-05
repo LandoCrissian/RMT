@@ -54,7 +54,7 @@ All fourteen user-supplied OpenSea pages were retrieved from primary collection 
 | PRICED OUT | https://opensea.io/collection/pricedout | https://x.com/PRICEDOUT26 |
 | Companions by WFit | https://opensea.io/collection/companions-by-wfit | https://wfitapp.xyz/ |
 | TMO: Initiates | https://opensea.io/collection/tmo-initiates | Sanctum, Comics, Raiders Guild, and related Cardano/Bitcoin collections |
-| Rillaz N Da Hood | https://opensea.io/collection/rillaz-n-da-hood-apex-collection | https://rillazndahood.xyz/hq · games, missions, and research tools |
+| Rillaz N Da Hood | https://opensea.io/collection/rillaz-n-da-hood-apex-collection-328695398 | https://rillazndahood.xyz/hq · games, missions, and research tools |
 
 ### Collection groups
 

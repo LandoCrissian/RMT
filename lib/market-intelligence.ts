@@ -18,7 +18,7 @@ export const approvedMarkets=[
   {projectId:'pricedout',slug:'pricedout',contract:'0xd45444fdd9798e78f81fbb61501712bafc82a12f'},
   {projectId:'companions-by-wfit',slug:'companions-by-wfit',contract:'0x9224ab1dac093a8062119457c94a6c439e595a4c'},
   {projectId:'tmo-initiates',slug:'tmo-initiates',contract:'0x0d58589536f442da1c192c89232448c23d8b41bb'},
-  {projectId:'rillaz-n-da-hood-apex-collection',slug:'rillaz-n-da-hood-apex-collection',contract:'0x65bb09f623931aa615c4b8a13f78110c41683ac0'},
+  {projectId:'rillaz-n-da-hood-apex-collection',slug:'rillaz-n-da-hood-apex-collection-328695398',contract:'0xde77332683d9db23b908f94948d5bc605e9c2599'},
   {projectId:'claystonkz',slug:'claystonkz',contract:'0xde0acefc89d4cf5f4ce45a4fb8a51aa355091b44'},
   {projectId:'stray-cucks',slug:'stray-cucks',contract:'0xc6132bd1b7ee344ba6a53fa203116d168cdc5307'},
   {projectId:'moneymomos',slug:'moneymomosreal',contract:'0x2cfc8d1a8cdd573cf80b613275efe4b19c091ef4'},

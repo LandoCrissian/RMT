@@ -685,7 +685,7 @@ export const additionalProjects: Project[] = [
     "collections": [
       {
         "name": "Rillaz N Da Hood  - Apex Collection",
-        "url": "https://opensea.io/collection/rillaz-n-da-hood-apex-collection",
+        "url": "https://opensea.io/collection/rillaz-n-da-hood-apex-collection-328695398",
         "chain": "Robinhood Chain",
         "relationship": "Primary collection"
       }
