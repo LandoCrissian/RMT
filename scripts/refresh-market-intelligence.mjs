@@ -20,7 +20,7 @@ if(process.argv.includes('--nft-discovery-shadow')){
   }catch(error){
     console.warn('Radar enrichment did not complete; finalized discovery will still run.',error instanceof Error?error.message:'unavailable');
   }
-  const limit=process.env.RMT_DISCOVERY_CATCH_UP==='true'?8:3;
+  let limit=process.env.RMT_DISCOVERY_CATCH_UP==='true'?8:3;
   const deadline=Date.now()+150_000;
   let through=0, remaining=null, degraded=false;
   for(let pass=0;pass<limit;pass++){
@@ -34,7 +34,11 @@ if(process.argv.includes('--nft-discovery-shadow')){
     const mint=result.lanes?.mints;
     degraded=result.status==='unavailable'||Object.values(result.lanes??{}).some(lane=>lane.status==='unavailable');
     const progressed=Boolean(mint&&mint.through>through);
-    if(mint){through=Math.max(through,mint.through);remaining=mint.remaining;}
+    if(mint){
+      through=Math.max(through,mint.through);
+      remaining=mint.remaining;
+      if(remaining>65_536)limit=8; // Existing per-run time limit and finalized cursor checks still apply.
+    }
     if(Date.now()>=deadline)break;
     if(operation==='nft-discovery-shadow'&&!degraded&&mint?.remaining===0&&!Object.values(result.lanes??{}).some(lane=>lane.remaining>0))break;
     if(!progressed&&pass>0&&operation==='nft-discovery-shadow'&&!degraded&&!Object.values(result.lanes??{}).some(lane=>lane.remaining>0))break;
@@ -48,18 +52,24 @@ const chainJob=shadow?null:request(true).then(r=>{
 }).catch(()=>console.log('Chain shadow unavailable; OpenSea result checked separately.'));
 let result;
 try{result=await request(shadow);}finally{await chainJob;}
+// Use the existing quarter-hour schedule so floors and offers do not require traffic.
+let quoteFailure;
+if(!result.failures?.['http-429']&&!result.failures?.['rate-limit-hold']){
+  for(const operation of ['directory-floors','directory-offers']){
+    try {
+      const quotes=await request(false,operation);
+      console.log(operation,JSON.stringify(quotes));
+      if(['limited','cooldown'].includes(quotes.status))break;
+      if(!['observed','recent'].includes(quotes.status)){quoteFailure=operation+' '+quotes.status;break;}
+    } catch(error){quoteFailure=operation+' '+(error instanceof Error?error.message:'unavailable');break;}
+  }
+}
+if(quoteFailure)console.error('Directory quote collection failed',quoteFailure);
 if(shadow){
   console.log(JSON.stringify({status:result.status,provider:result.provider,from:result.from,through:result.through,finalized:result.finalized,lagBlocks:result.lagBlocks,advanced:result.advanced,indexed:result.indexed,cached:result.cached}));
   if(!['observed','recent'].includes(result.status))throw Error('Chain shadow indexing unavailable.');
-  process.exit(0);
+  process.exit(quoteFailure?1:0);
 }
-try{
-  // Do not compete with OpenSea sales for burst capacity or retry a rate-limited API.
-  if(!result.failures?.['http-429']&&!result.failures?.['rate-limit-hold']){
-    const floors=await request(false,'directory-floors');
-    console.log('Directory floors',JSON.stringify({status:floors.status,covered:floors.covered,tracked:floors.tracked,eligible:floors.eligible,failures:floors.failures}));
-  }
-}catch{console.log('Directory floor prices temporarily unavailable.');}
 // Report only allowlisted rotation metadata, never credentials or raw provider responses.
 const r=result.rotation;
 const rotation=['current','rotated','deferred','failed'].includes(r?.status)?{status:r.status,
@@ -70,3 +80,5 @@ if(rotation&&['failed','deferred'].includes(rotation.status)&&(!r.expiresAt||r.e
   throw Error('OpenSea credential renewal needs attention. Existing credentials were not overwritten.');
 }
 if(!['observed','recent'].includes(result.status)||!result.tracked||result.covered!==result.tracked)throw Error('Live market coverage is not verified.');
+
+if(quoteFailure)process.exitCode=1;

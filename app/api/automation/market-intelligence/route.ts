@@ -2,6 +2,7 @@ import {advanceRadarEnrichment,readRadarEnrichmentHealth,tickRadarExplorer} from
 import {waitUntil} from 'cloudflare:workers';
 import {publishAutonomousMintRadar} from '@/lib/server/autonomous-mint-radar';
 import {refreshMintRadar,readMintRadar} from '@/lib/server/lammb-mint-radar';
+import {refreshDirectoryOffers} from '@/lib/server/directory-offers';
 import {refreshDirectoryFloors} from '@/lib/server/directory-floors';
 import {requireMarketCollector} from '@/lib/server/collector-identity';
 import {chainProviders,refreshChainShadow} from '@/lib/server/chain-market';
@@ -20,6 +21,7 @@ export const dynamic='force-dynamic';
 export function POST(request:Request){return handle(async()=>{
   const run=await requireMarketCollector(request);
   const env=runtime(), at=Date.now(), operation=request.headers.get('x-rmt-market-operation');
+  if(operation==='directory-offers')return json(await refreshDirectoryOffers(env.BUCKET,env.RMT_OPENSEA_READ_TOKEN,env.RMT_OPENSEA_ROTATION_KEY,at));
   if(operation==='nft-discovery-health'){
     const bucket=env.BUCKET;
     if(!bucket)return json({status:'not-configured'});

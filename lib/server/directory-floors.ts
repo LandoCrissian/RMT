@@ -7,7 +7,7 @@ import {boundedBody} from './bounded-market-body';
 import {readOpenSeaCredential} from './opensea-rotation';
 
 const cacheKey='intelligence/directory-floors-v1.json';
-const attemptInterval=30*60_000;
+const attemptInterval=25*60_000;
 const fallbackInterval=75*60_000;
 const validChain=new Set(['robinhood','robinhood_chain','robinhood-chain']);
 const asString=(value:unknown)=>typeof value==='string'?value.toLowerCase():'';

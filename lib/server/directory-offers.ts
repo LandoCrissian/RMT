@@ -7,7 +7,8 @@ import {holdOpenSea,openSeaCooldown,openSeaRetryAfter} from './opensea-cooldown'
 import {readOpenSeaCredential} from './opensea-rotation';
 
 const key='intelligence/directory-offers-v1.json';
-const interval=18*60_000, batchSize=8;
+// Four quarter-hour slots cover all 33 pins before active quotes reach their 70-minute TTL.
+const interval=12*60_000, batchSize=9;
 const supportedChains=new Set(['robinhood','robinhood_chain','robinhood-chain']);
 const seaport='0x0000000000000068f116a894984e2db1123eb395';
 type Cache={attempt:number;next:number;quotes:Record<string,OfferObservation>};
@@ -53,15 +54,18 @@ export async function readDirectoryOfferSnapshot(bucket:R2Bucket|undefined,now:n
 }
 
 export async function refreshDirectoryOffers(bucket:R2Bucket|undefined,bootstrap:string|undefined,secret:string|undefined,now=Date.now(),read:typeof fetch=fetch){
- if(!bucket)return;
+ if(!bucket)return {status:'not-configured' as const};
  const prior=await bucket.get(key),saved=await prior?.json<Cache>();
- if(saved&&now-saved.attempt<interval||await openSeaCooldown(bucket,now))return;
- const token=await readOpenSeaCredential(bucket,bootstrap,secret,now);if(!token)return;
+ if(saved&&now-saved.attempt<interval)return {status:'recent' as const};
+ const cooldown=await openSeaCooldown(bucket,now);
+ if(cooldown)return {status:'cooldown' as const};
+ const token=await readOpenSeaCredential(bucket,bootstrap,secret,now);if(!token)return {status:'not-configured' as const};
  const next=Number.isSafeInteger(saved?.next)&&saved!.next>=0?saved!.next%directoryFloorMarkets.length:0;
  const quotes=Object.fromEntries(Object.entries(saved?.quotes??{}).filter(([,q])=>validOffer(q,now)));
  const lease=await bucket.put(key,JSON.stringify({attempt:now,next,quotes}),{onlyIf:prior?{etagMatches:prior.etag}:{etagDoesNotMatch:'*'}});
- if(!lease)return;
- let processed=0;
+ if(!lease)return {status:'recent' as const};
+ let processed=0,covered=0;
+ let status:'observed'|'limited'|'credential-rejected'='observed';
  const deadline=AbortSignal.timeout(17_000);
  for(;processed<Math.min(batchSize,directoryFloorMarkets.length)&&!deadline.aborted;){
   if(processed)await new Promise(resolve=>setTimeout(resolve,600));
@@ -71,14 +75,15 @@ export async function refreshDirectoryOffers(bucket:R2Bucket|undefined,bootstrap
   url.searchParams.set('limit','1');
   try{
    const response=await read(url,{headers:{accept:'application/json','x-api-key':token},redirect:'manual',signal:AbortSignal.any([deadline,AbortSignal.timeout(2300)])});
-   if(response.status===429){void response.body?.cancel().catch(()=>{});await holdOpenSea(bucket,openSeaRetryAfter(response.headers,Date.now())).catch(()=>{});break;}
-   if(response.status===401||response.status===403){void response.body?.cancel().catch(()=>{});break;}
+   if(response.status===429){status='limited';void response.body?.cancel().catch(()=>{});await holdOpenSea(bucket,openSeaRetryAfter(response.headers,Date.now())).catch(()=>{});break;}
+   if(response.status===401||response.status===403){status='credential-rejected';void response.body?.cancel().catch(()=>{});break;}
    if(!response.ok||!/^application\/(?:[\w.+-]+\+)?json\b/i.test(response.headers.get('content-type')??'')){void response.body?.cancel().catch(()=>{});continue;}
    const payload=JSON.parse(await boundedBody(response,128_000));
    const quote=bestCollectionOffer(payload,pin,Date.now());
-   if(quote)quotes[pin.projectId]=quote;
+   if(quote){quotes[pin.projectId]=quote;covered++;}
    else delete quotes[pin.projectId];
   }catch{/* Provider or response validation failed. Keep an observation only through its original expiry. */}
  }
- await bucket.put(key,JSON.stringify({attempt:now,next:(next+processed)%directoryFloorMarkets.length,quotes}),{onlyIf:{etagMatches:lease.etag}});
+ const written=await bucket.put(key,JSON.stringify({attempt:now,next:(next+processed)%directoryFloorMarkets.length,quotes}),{onlyIf:{etagMatches:lease.etag}});
+ return {status:written?status:'unavailable',processed,covered};
 }
