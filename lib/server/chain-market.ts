@@ -1,16 +1,26 @@
+import {directoryFloorMarkets} from '../directory-floor-markets';
 import {approvedMarkets,safeObject} from '../market-intelligence';
-import {marketSaleFromReceipt,SEAPORT,FULFILL} from './lammb-royalties';
+import {marketSalesFromReceipt,marketSaleFromReceipt,royaltyForGenesisSale,SEAPORT,FULFILL} from './lammb-royalties';
 import {boundedBody} from './bounded-market-body';
 import {parseBlock,tag,txPattern} from './lammb-rpc';
 import {InputError} from '../submission-validation';
 
+import {forwardAnchor} from './forward-anchor';
+import {GENESIS_CONTRACT,type Asset} from '../lammb-vault';
+
 const main='https://rpc.mainnet.chain.robinhood.com';
 const archive='https://robinhood.rpc.pinax.network';
-const bucketKey='intelligence/chain-shadow-v1.json';
-const maxBlocks=8192, maxReceipts=24, interval=12*60_000;
-const pins=new Map(approvedMarkets.map(p=>[p.contract,p.projectId] as [string,string]));
+const prefix='intelligence/forward-market/'+forwardAnchor.hash+'/';
+const bucketKey=prefix+'checkpoint.json';
+const maxBlocks=8192, maxReceipts=24, interval=60_000;
+const pins=new Map<string,string>();
+for(const pin of [...approvedMarkets,...directoryFloorMarkets]){
+ const contract=pin.contract.toLowerCase();
+ if(!/^0x[0-9a-f]{40}$/.test(contract)||(pins.has(contract)&&pins.get(contract)!==pin.projectId))throw Error('invalid sale contract registry');
+ pins.set(contract,pin.projectId);
+}
 const id=4663;
-type Method='eth_chainId'|'eth_getBlockByNumber'|'eth_getLogs'|'eth_getTransactionReceipt'|'eth_getBlockReceipts';
+type Method='eth_chainId'|'eth_getBlockByNumber'|'eth_getLogs'|'eth_getTransactionReceipt'|'eth_getBlockReceipts'|'eth_call'|'eth_getCode'|'debug_traceTransaction';
 type Rpc=(method:Method,params:unknown[])=>Promise<unknown>;
 export type ChainProvider={name:string;rpc:Rpc;logCap:number};
 export function rpcProvider(name:string,url:string,logCap:number,fetcher:typeof fetch=fetch,permit=()=>true):ChainProvider {
@@ -30,10 +40,23 @@ export function chainProviders(alchemy?:string,fetcher:typeof fetch=fetch){
  return [rpcProvider('robinhood',main,maxBlocks,fetcher,permit),rpcProvider('pinax',archive,maxBlocks,fetcher,permit),
   ...(/^[\w-]{12,128}$/.test(alchemy??'')?[rpcProvider('alchemy','https://robinhood-mainnet.g.alchemy.com/v2/'+alchemy,10,fetcher,permit)]:[])];
 }
-type Evidence={projectId:string;tx:string;block:number;tokenId:string;asset:'ETH'|'WETH';amount:string};
+type Evidence={projectId:string;contract:string;orderHash:string;tx:string;block:number;blockHash:string;timestamp:number;tokenId:string;asset:Asset;amount:string;buyer:string;seller:string};
+type AssetAmounts=Partial<Record<Asset,string>>;
+type Totals={sales:number;volume:AssetAmounts};
+type RoyaltyProof={tx:string;orderHash:string;block:number;timestamp:number;amount:string;asset:Asset;recipient:string;blockHash:string;tokenId:string};
+type State={version:2;attempt:number;after:number;hash:string;verifiedAt:number|null;lagBlocks:number|null;sales:Record<string,Totals>;
+  royalties:AssetAmounts;royaltyCount:number;unproven:number;unclassified:number;pending:Evidence[];latest:Evidence[];lastPage:string|null};
+const empty=():State=>({version:2,attempt:0,after:forwardAnchor.block,hash:forwardAnchor.hash,verifiedAt:null,lagBlocks:null,sales:{},
+  royalties:{},royaltyCount:0,unproven:0,unclassified:0,pending:[],latest:[],lastPage:null});
+function checked(s:State){
+ if(s?.version!==2||!Number.isSafeInteger(s.after)||s.after<forwardAnchor.block||!txPattern.test(s.hash)||
+   !Array.isArray(s.pending)||!Array.isArray(s.latest)||!s.sales||!s.royalties)throw Error('invalid forward checkpoint');
+ return s;
+}
+function add(amounts:AssetAmounts,asset:Asset,amount:string){amounts[asset]=(BigInt(amounts[asset]??'0')+BigInt(amount)).toString();}
 export function batchCandidates(values:unknown,from:number,to:number){
  if(!Array.isArray(values)||values.length>=1000)throw Error('uncertain log coverage');
- const byHash=new Map<string,{block:number;hash:string;blockHash:string;contracts:Set<string>}>();
+ const byHash=new Map<string,{block:number;hash:string;blockHash:string;contracts:Set<string>;fills:Set<string>}>();
  for(const raw of values){
   const l=safeObject(raw),block=typeof l.blockNumber==='string'&&/^0x[0-9a-f]+$/i.test(l.blockNumber)?Number(l.blockNumber):NaN;
   if(l.removed===true||l.address!==SEAPORT||!Array.isArray(l.topics)||l.topics[0]!==FULFILL||
@@ -43,61 +66,138 @@ export function batchCandidates(values:unknown,from:number,to:number){
   const contracts=[...new Set(words.filter(w=>/^0{24}[0-9a-f]{40}$/.test(w)).map(w=>'0x'+w.slice(24)).filter(w=>pins.has(w)))];
   if(!contracts.length)continue;
   const hash=l.transactionHash.toLowerCase(),blockHash=l.blockHash.toLowerCase();
-  const entry=byHash.get(hash)??{block,hash,blockHash,contracts:new Set<string>()};
+  const entry=byHash.get(hash)??{block,hash,blockHash,contracts:new Set<string>(),fills:new Set<string>()};
   if(entry.block!==block||entry.blockHash!==blockHash)throw Error('inconsistent chain log');
   for(const c of contracts)entry.contracts.add(c);
+  entry.fills.add(JSON.stringify([l.topics,l.data]).toLowerCase());
   byHash.set(hash,entry);
  }
  if(byHash.size>maxReceipts)throw Error('range exceeds receipt budget');
  return [...byHash.values()];
 }
-export async function verifyBatch(provider:ChainProvider,after:number|null,window=maxBlocks){
- const [chain,final]=await Promise.all([provider.rpc('eth_chainId',[]),provider.rpc('eth_getBlockByNumber',['finalized',false])]);
- if(chain!==tag(id))throw Error('wrong chain');
- const tip=parseBlock(final),span=Math.min(window,provider.logCap);
- const from=after===null?Math.max(1,tip.number-maxBlocks+1):after+1;
- if(from>tip.number)return {from,to:from-1,finalized:tip.number,rows:[] as Evidence[]};
- const to=Math.min(tip.number,from+span-1);
+async function canonical(provider:ChainProvider,height:number,expected?:string){
+ const block=parseBlock(await provider.rpc('eth_getBlockByNumber',[tag(height),false]));
+ if(block.number!==height||(expected&&block.hash!==expected))throw Error('canonical block mismatch');
+ return block;
+}
+export async function verifyBatch(provider:ChainProvider,after:number|null,window=maxBlocks,afterHash?:string){
+ const previous=Math.max(after??forwardAnchor.block,forwardAnchor.block);
+ if(!Number.isSafeInteger(previous)||!Number.isSafeInteger(window)||window<1)throw Error('invalid checkpoint');
+ const [chain,final,anchor]=await Promise.all([provider.rpc('eth_chainId',[]),provider.rpc('eth_getBlockByNumber',['finalized',false]),
+   canonical(provider,forwardAnchor.block,forwardAnchor.hash)]);
+ if(chain!==tag(id)||anchor.timestamp!==forwardAnchor.timestamp)throw Error('wrong chain or anchor');
+ const tip=parseBlock(final),from=previous+1,to=Math.min(tip.number,previous+Math.min(window,provider.logCap));
+ if(tip.number<previous)throw Error('provider behind checkpoint');
+ if(previous!==anchor.number&&afterHash)await canonical(provider,previous,afterHash);
+ if(from>to)return {from,to:previous,hash:afterHash??anchor.hash,finalized:tip.number,unclassified:0,rows:[] as Evidence[]};
  const logs=await provider.rpc('eth_getLogs',[{address:SEAPORT,topics:[FULFILL],fromBlock:tag(from),toBlock:tag(to)}]);
- const all=batchCandidates(logs,from,to),rows:Evidence[]=[];
+ const all=batchCandidates(logs,from,to),rows:Evidence[]=[];let unclassified=0;
+ const blocks=new Map<number,ReturnType<typeof parseBlock>>([[tip.number,tip]]);
  for(const item of all){
   const receipt=await provider.rpc('eth_getTransactionReceipt',[item.hash]),shape=safeObject(receipt);
-  if(shape.blockHash!==item.blockHash||shape.blockNumber!==tag(item.block))throw Error('receipt log mismatch');
-  for(const contract of item.contracts){
-   try{
-    const sale=marketSaleFromReceipt(receipt,item.hash,contract);
-    if(sale.asset==='ETH'||sale.asset==='WETH')rows.push({projectId:pins.get(contract)!,tx:item.hash,block:item.block,tokenId:sale.tokenId.toString(),asset:sale.asset,amount:sale.price.toString()});
-   }catch(error){if(!(error instanceof InputError)||error.status!==422)throw error;}
+  if(shape.blockHash!==item.blockHash||shape.blockNumber!==tag(item.block)||shape.transactionHash!==item.hash||shape.status!=='0x1')throw Error('receipt log mismatch');
+  if(!Array.isArray(shape.logs))throw Error('missing receipt logs');
+  const received=new Set<string>();
+  for(const raw of shape.logs){
+   const l=safeObject(raw);
+   if(l.removed===true||(l.transactionHash!==undefined&&l.transactionHash!==item.hash)||(l.blockHash!==undefined&&l.blockHash!==item.blockHash))throw Error('receipt log mismatch');
+   if(typeof l.address==='string'&&l.address.toLowerCase()===SEAPORT)received.add(JSON.stringify([l.topics,l.data]).toLowerCase());
+  }
+  if([...item.fills].some(fill=>!received.has(fill)))throw Error('receipt omits candidate log');
+  const block=blocks.get(item.block)??await canonical(provider,item.block,item.blockHash);
+  if(block.hash!==item.blockHash)throw Error('receipt not canonical');
+  blocks.set(item.block,block);
+  try{
+   const sales=marketSalesFromReceipt(receipt,item.hash).filter(s=>item.contracts.has(s.contract));
+   if(!sales.length)unclassified++;
+   for(const sale of sales)rows.push({projectId:pins.get(sale.contract)!,contract:sale.contract,orderHash:sale.orderHash,tx:item.hash,
+     block:item.block,blockHash:block.hash,timestamp:block.timestamp,tokenId:sale.tokenId.toString(),asset:sale.asset,
+     amount:sale.price.toString(),seller:sale.seller,buyer:sale.buyer});
+  }catch(error){
+   if(!(error instanceof InputError)||error.status!==422)throw error;
+   unclassified++;
   }
  }
- return {from,to,finalized:tip.number,rows};
+ const end=blocks.get(to)??await canonical(provider,to);
+ return {from,to,hash:end.hash,finalized:tip.number,unclassified,rows};
 }
-export async function collectChainBatch(providers:ChainProvider[],after:number|null){
+export async function collectChainBatch(providers:ChainProvider[],after:number|null,afterHash?:string){
  for(const p of providers){
-  for(const width of [maxBlocks,4096,512]){
-   try{return {...await verifyBatch(p,after,width),provider:p.name};}catch{/* no cursor movement until complete */}
+  for(const width of new Set([maxBlocks,4096,512,32,1].map(n=>Math.min(n,p.logCap)))){
+   try{return {...await verifyBatch(p,after,width,afterHash),provider:p.name};}catch{/* Retry the identical first unindexed block. */}
   }
  }
  return null;
 }
-type State={version:1;attempt:number;after:number|null;verifiedAt?:number;lagBlocks?:number;rows:Evidence[]};
+async function checkPending(row:Evidence,providers:ChainProvider[]){
+ for(const p of providers){
+  try{
+   if(await p.rpc('eth_chainId',[])!==tag(id))continue;
+   await canonical(p,forwardAnchor.block,forwardAnchor.hash);
+   const receipt=await p.rpc('eth_getTransactionReceipt',[row.tx]);
+   const mined=safeObject(receipt);
+   if(mined.status!=='0x1'||mined.blockNumber!==tag(row.block)||mined.blockHash!==row.blockHash||mined.transactionHash!==row.tx)continue;
+   await canonical(p,row.block,row.blockHash);
+   const sale=marketSaleFromReceipt(receipt,row.tx,GENESIS_CONTRACT);
+   if(sale.block!==row.block||sale.blockHash!==row.blockHash||sale.tokenId.toString()!==row.tokenId||sale.price.toString()!==row.amount)continue;
+   const proof=await royaltyForGenesisSale(row.tx,sale,p.rpc);
+   return {status:'verified' as const,proof:{tx:row.tx,orderHash:row.orderHash,block:proof.block,timestamp:proof.timestamp,amount:proof.amount,asset:proof.asset,recipient:proof.recipient,blockHash:proof.blockHash,tokenId:proof.tokenId}};
+  }catch(error){
+   if(error instanceof InputError&&error.status===422)return {status:'unproven' as const};
+   // A missing trace or archive read is an outage. Keep the sale in the retry queue.
+  }
+ }
+ return {status:'pending' as const};
+}
 export async function refreshChainShadow(bucket:R2Bucket|undefined,providers:ChainProvider[],now=Date.now()){
  if(!bucket)return {status:'not-configured'};
- const current=await bucket.get(bucketKey),s=current?await current.json<State>():{version:1 as const,attempt:0,after:null,rows:[]};
- if(s.version!==1||!Array.isArray(s.rows)||s.rows.length>4096||!(s.after===null||Number.isSafeInteger(s.after)))throw Error('invalid chain index state');
- if(now-s.attempt<interval)return {status:s.verifiedAt===s.attempt&&s.after!==null?'recent':'unverified',through:s.after,cached:s.rows.length};
+ const current=await bucket.get(bucketKey),s=current?checked(await current.json<State>()):empty();
+ if(now-s.attempt<interval)return {status:s.verifiedAt===s.attempt?'recent':'unverified',through:s.after};
  const claim=await bucket.put(bucketKey,JSON.stringify({...s,attempt:now}),{onlyIf:current?{etagMatches:current.etag}:{etagDoesNotMatch:'*'}});
- if(!claim)return {status:s.verifiedAt===s.attempt&&s.after!==null?'recent':'unverified',through:s.after,cached:s.rows.length};
- const batch=await collectChainBatch(providers,s.after);
- if(!batch)return {status:'unavailable',through:s.after,cached:s.rows.length};
- const rows=[...new Map([...s.rows,...batch.rows].map(r=>[r.tx+':'+r.projectId+':'+r.tokenId,r])).values()].slice(-4096);
- const saved=await bucket.put(bucketKey,JSON.stringify({version:1,attempt:now,after:batch.to,verifiedAt:now,lagBlocks:Math.max(0,batch.finalized-batch.to),rows}),{onlyIf:{etagMatches:claim.etag}});
- return saved?{status:'observed',provider:batch.provider,from:batch.from,through:batch.to,finalized:batch.finalized,lagBlocks:Math.max(0,batch.finalized-batch.to),advanced:Math.max(0,batch.to-batch.from+1),indexed:batch.rows.length,cached:rows.length}:{status:'unavailable',through:s.after,cached:s.rows.length};
+ if(!claim)return {status:'unverified',through:s.after};
+ const draining=s.pending.length>1000;
+ const batch=draining?{provider:'royalty-retry',from:s.after+1,to:s.after,hash:s.hash,finalized:s.after+(s.lagBlocks??0),unclassified:0,rows:[] as Evidence[]}:
+   await collectChainBatch(providers,s.after,s.hash);
+ if(!batch)return {status:'unavailable',through:s.after};
+ const proofs:RoyaltyProof[]=[],unproven:{tx:string;orderHash:string;tokenId:string}[]=[];
+ // Process the oldest queued sale first; unavailable providers do not turn a missing receipt into zero royalties.
+ const queue=[...s.pending,...batch.rows.filter(row=>row.contract===GENESIS_CONTRACT)];
+ const selected=queue.splice(0,2);
+ for(const row of selected){
+  const check=await checkPending(row,providers);
+  if(check.status==='pending')queue.push(row);
+  else if(check.status==='unproven')unproven.push({tx:row.tx,orderHash:row.orderHash,tokenId:row.tokenId});
+  else proofs.push(check.proof);
+ }
+ // Keep the queue bounded without silently evicting receipts or committing an incomplete interval.
+ if(queue.length>1000+maxReceipts*48)throw Error('royalty queue exceeds batch capacity');
+ for(const row of batch.rows){
+  const total=s.sales[row.projectId]??={sales:0,volume:{}};
+  total.sales++;add(total.volume,row.asset,row.amount);
+ }
+ for(const proof of proofs)add(s.royalties,proof.asset,proof.amount);
+ // Append evidence before the conditional checkpoint. Only linked pages are committed.
+ const page=(batch.rows.length||proofs.length||unproven.length)?prefix+'pages/'+batch.to+'-'+crypto.randomUUID()+'.json':null;
+ if(page)await bucket.put(page,JSON.stringify({previous:s.lastPage,from:batch.from,through:batch.to,blockHash:batch.hash,sales:batch.rows,proofs,unproven}));
+ const lagBlocks=batch.finalized-batch.to;
+ const next:State={...s,attempt:now,after:batch.to,hash:batch.hash,verifiedAt:draining?s.verifiedAt:now,lagBlocks,
+  royaltyCount:s.royaltyCount+proofs.length,unproven:s.unproven+unproven.length,unclassified:s.unclassified+batch.unclassified,pending:queue,
+  latest:[...s.latest,...batch.rows].slice(-32),lastPage:page??s.lastPage};
+ const saved=await bucket.put(bucketKey,JSON.stringify(next),{onlyIf:{etagMatches:claim.etag}});
+ return saved?{status:draining?'royalty-backlog':'observed',provider:batch.provider,from:batch.from,through:batch.to,finalized:batch.finalized,lagBlocks,
+  advanced:Math.max(0,batch.to-batch.from+1),indexed:batch.rows.length,confirmedRoyalties:proofs.length,pendingRoyalties:queue.length}:
+  {status:'unavailable',through:s.after};
 }
-
+export async function readForwardChainMarket(bucket:R2Bucket|undefined,now=Date.now()){
+ const object=await bucket?.get(bucketKey);
+ if(!object)return null;
+ const s=checked(await object.json<State>());
+ return {anchor:forwardAnchor,source:'Finalized single-item Seaport orders on Robinhood Chain',trackedContracts:pins.size,openSeaSaleFeeds:approvedMarkets.length,from:forwardAnchor.block+1,through:s.after,
+  asOf:s.verifiedAt,lastAttempt:s.attempt,lagBlocks:s.lagBlocks,status:s.verifiedAt===null?'initializing':s.attempt!==s.verifiedAt?'unverified':now-s.verifiedAt>30*60_000?'stale':'observed',
+  collections:s.sales,unclassifiedSettlementTransactions:s.unclassified,latest:s.latest,genesisRoyalties:{confirmed:s.royaltyCount,amounts:s.royalties,unproven:s.unproven,pending:s.pending.length}};
+}
 export async function readChainHealth(bucket:R2Bucket|undefined){
- const row=await bucket?.get(bucketKey),state=await row?.json<State>();
- if(!state||state.version!==1||!Array.isArray(state.rows)||state.rows.length>4096)return null;
- return {through:Number.isSafeInteger(state.after)?state.after:null,at:Number.isSafeInteger(state.verifiedAt)?state.verifiedAt!:null,
-   lagBlocks:Number.isSafeInteger(state.lagBlocks)?state.lagBlocks!:null,count:state.rows.length};
+ const s=await readForwardChainMarket(bucket);
+ if(!s)return null;
+ return {through:s.through,at:s.asOf,lagBlocks:s.lagBlocks,count:Object.values(s.collections).reduce((n,c)=>n+c.sales,0)};
 }

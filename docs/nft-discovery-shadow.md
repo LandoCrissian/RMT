@@ -1,4 +1,6 @@
-# Robinhood Chain discovery shadow
+# Robinhood Chain discovery
+
+Production begins at the finalized boundary recorded in [forward indexing operations](operations.md#forward-indexing). The original shadow trial and its measurements are retained below for reference.
 
 This is an opt-in, private observation lane. It does not publish to Mint Radar, contact projects, infer allowlists, accept deposits, alter paper trading, or depend on Discord or a marketplace API key. All chain traffic is read-only on public RPC hosts already used by RMT. No new service, job identity, database binding, or dependency is required.
 
@@ -6,11 +8,11 @@ This is an opt-in, private observation lane. It does not publish to Mint Radar, 
 
 - Published SeaDrop V1 `PublicDropUpdated` events from the pinned SeaDrop contract. Preserve every update in block/log order, including a closed or disabled schedule. These observations are schedule evidence, not verified collection ownership, remaining supply, creator collaboration or wallet eligibility.
 - Zero-from ERC-721 transfers and ERC-1155 single/batch mint and ERC-2309 consecutive events across collection addresses. Require four topics for the shared ERC-20/ERC-721 event, validate shape, ignore zero-unit events and the known liquidity-position manager, then quarantine every resulting candidate. The replay candidate key is `4663:normalized-address`, not the collection name. A lookalike log or ERC-165 response alone would not make a candidate safe.
-- Deployments with no supported mint or SeaDrop event are not observed. This is not a full execution trace or general factory index, and cannot find private WL/GTD invitations.
+- Forward deployment coverage includes supported creation signals and sampled direct creations. This is not a full execution trace or general factory index, and cannot find private WL/GTD invitations.
 
 ## Recoverability and capacity
 
-Three cursors track recent phases, recent mint activity, and a non-overlapping fixed 65,536-block historical sweep. The first finalized head sets a 768-block recent overlap with the observed tip and fixes the historical boundary. The floor and cursor stats are returned privately. Blocks earlier than the initial floor are explicitly outside this sweep. For a reviewed historical replay, the optional private runtime variable `RMT_NFT_DISCOVERY_BACKFILL_FROM` sets an initial decimal block within one million blocks of the live boundary. To include GOTH, the floor must be at or before 123182106. Once state exists a conflicting floor is rejected, not silently reset.
+Forward collectors verify the pinned chain, block and hash, then scan new blocks after the checkpoint. The historical scanner and its dispatch input were retired. Legacy observations remain in storage.
 
 Lanes use bounded block ranges, shrink on dense/capped results, fail over between known URLs, verify chain/finality and the checkpoint hash, and stop on a contradictory finalized hash. A failed subrange stays pending. Only a storage compare-and-swap publishes a checkpoint across all completed lanes. Content-addressed evidence segments store ordered, deduplicated log positions and link to their prior segment. Uncommitted orphan segments can be ignored. The digest-checked reader supports bounded replay and never uses a public route. Tokens and amounts are exact decimal strings, recipients are not stored.
 

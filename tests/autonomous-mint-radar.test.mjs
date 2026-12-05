@@ -3,7 +3,10 @@ import assert from 'node:assert/strict';
 import {readFile,readdir} from 'node:fs/promises';
 import {DatabaseSync} from 'node:sqlite';
 import {build} from 'esbuild';
-const {outputFiles}=await build({stdin:{contents:"export * from './lib/server/autonomous-mint-radar';export * from './lib/server/chain-project-screen';export {scanDiscovery} from './lib/server/nft-discovery';export {sortMintIntake} from './lib/server/public-mint-intake';export {catalog,administrativeCatalog} from './lib/server/repository';export {projectShowcase} from './lib/server/project-showcase';export {homepageRecentProjects} from './lib/project-discovery';",resolveDir:process.cwd()},bundle:true,platform:'node',format:'esm',write:false});
+const {outputFiles}=await build({plugins:[{name:'recorded-goth-cutover',setup(build){
+ build.onResolve({filter:/forward-anchor$/},()=>({path:'anchor',namespace:'fixture'}));
+ build.onLoad({filter:/.*/,namespace:'fixture'},()=>({contents:"export const forwardAnchor={block:123181651,hash:'0x'+'0'.repeat(64),chainId:4663,timestamp:1795610000};"}));
+}}],stdin:{contents:"export * from './lib/server/autonomous-mint-radar';export * from './lib/server/chain-project-screen';export {scanDiscovery} from './lib/server/nft-discovery';export {sortMintIntake} from './lib/server/public-mint-intake';export {catalog,administrativeCatalog} from './lib/server/repository';export {projectShowcase} from './lib/server/project-showcase';export {homepageRecentProjects} from './lib/project-discovery';",resolveDir:process.cwd()},bundle:true,platform:'node',format:'esm',write:false});
 const u=await import('data:text/javascript;base64,'+Buffer.from(outputFiles[0].text).toString('base64'));
 const fixture=JSON.parse(await readFile(new URL('./fixtures/robinhood-goth-discovery.json',import.meta.url)));
 const source={rpc:async()=>fixture.schedules};

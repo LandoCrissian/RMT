@@ -48,7 +48,8 @@ async function readContract(rpc:VaultRpc,evidence:Evidence,at:string,checked:num
  ]);
  const name=screenedContractName(rawName);
  if(!name||typeof code!=='string'||code.length>49154||!/^0x(?:[0-9a-f]{2})+$/i.test(code)||
-    erc165!==yes||invalid!==no||standard!==yes)return null;
+    erc165!==yes||invalid!==no)return null;
+ if(standard!==yes&&await supports('d9b67a26')!==yes)return null;
  const phase=evidence.kind==='schedule'?corroboratedChainPhase(evidence,terms):null;
  return {slug:'chain-4663-'+address.slice(2),name,contract:address,at:checked,active:null,remaining:null,minted:null,
   scheduleFeeBps:phase&&evidence.kind==='schedule'?evidence.schedule?.feeBps:undefined,discoveryBlock:phase?evidence.block:undefined,chainIdentityBlock:block,phases:phase?[phase]:[]};

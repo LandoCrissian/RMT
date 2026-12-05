@@ -1,3 +1,4 @@
+import {forwardAnchor} from './forward-anchor';
 import {parseRadarDrop, radarObject, type Drop, type Radar} from '../lammb-mint-radar';
 import {collectionSlug} from '../radar-directory';
 import {radarPlaceholderDescription} from '../storefront-readiness';
@@ -68,9 +69,9 @@ export async function populateUnclaimed(db: D1Database, drops: Drop[], now: numb
    (project_id,source,definition_json,name_override,normalized_name,normalized_host,base_override_revision,visibility,featured,revision,created_at,updated_at)
    SELECT ?,'admin',?,'',?,?,0,'public',0,1,?,?
    WHERE NOT EXISTS(SELECT 1 FROM submissions WHERE status<>'rejected' AND (normalized_name=? OR normalized_host=?))
-     AND (SELECT COUNT(*) FROM project_controls WHERE project_id LIKE 'chain-4663-%') < 100
+     AND (SELECT COUNT(*) FROM project_controls WHERE source='admin' AND created_at >= ? AND project_id LIKE 'chain-4663-%') < 100
    RETURNING project_id`)
-   .bind(id,JSON.stringify({...project,initialCategories:['nft']}),name,host,now,now,name,host).first<{project_id:string}>();
+   .bind(id,JSON.stringify({...project,initialCategories:['nft']}),name,host,now,now,name,host,now-86_400_000).first<{project_id:string}>();
   if (inserted?.project_id === id) { rows.push({drop, projectId: id}); projects.push(project); }
  }
  return rows;
@@ -100,10 +101,10 @@ export function withAutonomousMintDrops(radar: Radar | null, drops: Drop[], now:
 
 async function benchmarkCoverage(bucket: R2Bucket, through: number): Promise<Benchmark | null> {
  const [, reference] = chainProviders();
- if (!Number.isSafeInteger(through) || through < 128 || await reference.rpc('eth_chainId', []) !== '0x1237') return null;
+ if (!Number.isSafeInteger(through) || through <= forwardAnchor.block || await reference.rpc('eth_chainId', []) !== '0x1237') return null;
  const finalized = parseBlock(await reference.rpc('eth_getBlockByNumber', ['finalized', false]));
  if (finalized.number < through) return null;
- const from = through - 127;
+ const from = Math.max(forwardAnchor.block + 1, through - 127);
  const [expected, phases, mints] = await Promise.all([scanDiscovery(reference, 'all', from, through),
   replayDiscovery(bucket, 'phases'), replayDiscovery(bucket, 'mints')]);
  if ([phases, mints].some(page => page.from === null || page.from > from || page.through === null || page.through < through)) return null;
@@ -184,7 +185,8 @@ export async function publishAutonomousMintRadar(bucket: R2Bucket, db: D1Databas
  }
  const scheduled=candidates.filter(x=>x.evidence.kind==='schedule');
  const eligibleMints=candidates.filter(x=>x.evidence.kind==='mint'&&x.evidence.block<=mintThrough);
- const preferred=[...scheduled.slice(0,22),...eligibleMints.slice(0,8),...scheduled.slice(22)].slice(0,30);
+ const deployments=candidates.filter(x=>x.evidence.kind==='deployment');
+ const preferred=[...deployments.slice(0,4),...eligibleMints.slice(0,8),...scheduled,...deployments.slice(4),...eligibleMints.slice(8)].slice(0,30);
  const checked=await screenCandidates(preferred,Math.max(phaseThrough,mintThrough));
  const drops=preferred.flatMap((candidate,index)=>{
   const contract=candidate.evidence.contract;

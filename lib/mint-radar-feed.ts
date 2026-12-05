@@ -12,7 +12,7 @@ export type FeedFilter=typeof feedFilters[number];
 export type ConfirmedLammbAllocation={collection:string;source:string;startsAt:number;endsAt:number;terms:string;termsEs:string};
 // Only add reviewed creator terms here. Inbox drafts and requested spots are never evidence.
 const confirmedLammb:readonly ConfirmedLammbAllocation[]=[];
-export type FeedCard={id:string; name:string; at:number|null; ends:number|null; checked:number|null; status:'announced'|'upcoming'|'observed'|'stale'|'exhausted'|'unconfirmed'|'closed'; note:string; source:string|null; market:string|null; price:string|null; free:boolean; kinds:string[]; phases:Phase[]; artwork?:string; profile?:RadarProfiles[string]; walletKey?:string; remaining:number|null; conflict:boolean; lammb:ConfirmedLammbAllocation|null;contract?:string;chainIdentityBlock?:number;discoveryBlock?:number;onChain?:PublicMintTerms;announcementWindow?:[number,number];calendarEvent?:true;mintActivity?:MintActivityEvidence};
+export type FeedCard={id:string; name:string; at:number|null; ends:number|null; checked:number|null; status:'announced'|'upcoming'|'observed'|'stale'|'exhausted'|'unconfirmed'|'closed'; note:string; source:string|null; market:string|null; price:string|null; free:boolean; kinds:string[]; phases:Phase[]; phasesCheckedAt?:number;activePhaseId?:string; artwork?:string; profile?:RadarProfiles[string]; walletKey?:string; remaining:number|null; conflict:boolean; lammb:ConfirmedLammbAllocation|null;contract?:string;chainIdentityBlock?:number;discoveryBlock?:number;onChain?:PublicMintTerms;announcementWindow?:[number,number];calendarEvent?:true;mintActivity?:MintActivityEvidence};
 export function feedRows(r:Radar|null,now:number,es:boolean,profiles:RadarProfiles):FeedCard[]{
  const seen=new Set<string>();
  const market=radarWatchlist(r?.frames??[],now).filter(({drop})=>{if(seen.has(drop.contract))return false;seen.add(drop.contract);return true;});
@@ -25,7 +25,7 @@ export function feedRows(r:Radar|null,now:number,es:boolean,profiles:RadarProfil
   const profile=(Object.hasOwn(profiles,d.slug)?profiles[d.slug]:undefined)??savedProfile??(d.publishedProjectId===d.slug&&d.chainIdentityBlock?{id:d.slug,slug:d.slug,name:d.name}:undefined);
   const w=isWalletDrop(d.slug)&&walletDrops[d.slug].address===d.contract?d.slug:d.slug==='officialmutantape'&&a?.accessKind==='holders'?mutantHolderCheck:undefined;
   const phaseFresh=state.kind==='observed'||state.kind==='upcoming';
-  return {id:d.slug,mintActivity:d.mintActivity,chainIdentityBlock:d.chainIdentityBlock,discoveryBlock:d.discoveryBlock,contract:d.contract.toLowerCase(),name:d.name,at:a?.windowEnd?a.startsAt:p?.start??null,ends:a?.windowEnd??p?.end??null,checked:d.at,status:state.kind,note:a?(es?a.es.description:a.description):'',source:a?.sourceUrl??null,market:marketSlug?'https://opensea.io/collection/'+marketSlug+'/overview':null,price:p?priceEth(p):null,free:phaseFresh&&p?.wei==='0'&&p.currency!==null,kinds:phaseFresh?d.phases.filter(x=>x.end>now&&(x.start>=now||x.id===d.active)).map(x=>x.kind):[],phases:d.phases,artwork:profile?.artwork,profile,walletKey:w,remaining:state.remaining,conflict:!!a?.windowEnd,lammb:null};
+  return {id:d.slug,mintActivity:d.mintActivity,chainIdentityBlock:d.chainIdentityBlock,discoveryBlock:d.discoveryBlock,contract:d.contract.toLowerCase(),name:d.name,at:a?.windowEnd?a.startsAt:p?.start??null,ends:a?.windowEnd??p?.end??null,checked:d.at,status:state.kind,note:a?(es?a.es.description:a.description):'',source:a?.sourceUrl??null,market:marketSlug?'https://opensea.io/collection/'+marketSlug+'/overview':null,price:p?priceEth(p):null,free:phaseFresh&&p?.wei==='0'&&p.currency!==null,kinds:phaseFresh&&p?[p.kind]:[],phases:d.phases,phasesCheckedAt:d.at,activePhaseId:d.active??undefined,artwork:profile?.artwork,profile,walletKey:w,remaining:state.remaining,conflict:!!a?.windowEnd,lammb:null};
  });
  for(const [id,a] of notes){
   const profile=Object.hasOwn(profiles,id)?profiles[id]:undefined;
@@ -64,12 +64,12 @@ export function mergePublicMintRows(marketRows:FeedCard[], sources:MintFinderRow
   const otherKinds=base.kinds.filter(k=>k!=='public');
   const distinctPhase=otherKinds.length>0&&base.kinds[0]!=='public'&&(base.status==='announced'||base.status==='upcoming'||base.status==='observed');
   const chain=state!=='unavailable'?terms??undefined:undefined;
-  const foreground=!!chain&&((state==='open'||state==='upcoming')||!distinctPhase);
+  const foreground=!!chain&&(state==='sold-out'||state==='open'||(state==='upcoming'&&base.status!=='observed')||!distinctPhase);
   const status=state==='open'?'observed':state==='upcoming'?'upcoming':state==='sold-out'?'exhausted':state==='closed'?'closed':'unconfirmed';
   const combined:FeedCard={...base,walletKey:key,market:pin.source,contract:pin.address,
    ...(foreground&&chain?{onChain:chain,checked:chain.timestamp*1000,at:chain.open*1000,ends:chain.close*1000,status,
      remaining:chain.collectionRemaining,price:ethPrice(chain.nativePriceWei),free:(state==='open'||state==='upcoming')&&chain.nativePriceWei==='0',
-     kinds:state==='open'||state==='upcoming'?['public',...otherKinds]:otherKinds,conflict:false,
+     kinds:state==='open'||state==='upcoming'?['public']:[],conflict:false,
      ...(base.conflict&&base.at!==null&&base.ends!==null?{announcementWindow:[base.at,base.ends] as [number,number]}:{})}:
     distinctPhase?{onChain:chain,kinds:otherKinds}:{status:'unconfirmed',checked:null,remaining:null,price:null,free:false,kinds:otherKinds,at:null,ends:null}),
    phases:base.phases.filter(p=>p.kind!=='public')};
@@ -97,13 +97,60 @@ export function keepEnrichedCollections(rows:FeedCard[],evidence:RadarEvidence[]
    note:es?'Colección verificada. No hay un horario de acuñación vigente confirmado.':'Verified collection. No current mint schedule is confirmed.'}];
  })];
 }
-export function filterFeed(rows:FeedCard[],q:string,filter:FeedFilter,room:string[],now:number){
- const normalized=(x:string)=>x.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().trim();
- const query=normalized(q);
- return rows.filter(row=>(!query||normalized(row.name+' '+(row.profile?.name??'')).includes(query))&&(
- filter==='all'||(filter==='free'?row.free&&(row.checked===null||now-row.checked<=7_200_000):filter==='upcoming'?row.at!==null&&row.at>now&&(row.status==='announced'||row.status==='upcoming'):filter==='lammb'?!!row.lammb&&row.lammb.endsAt>now:filter==='wallet'?!!row.walletKey&&room.includes(row.walletKey):(row.checked===null||now-row.checked<=7_200_000)&&row.kinds.includes(filter))));
+function matchesPhase(filter:FeedFilter,kinds:string[],free:boolean) {
+ return filter==='all'||filter==='upcoming'||(filter==='free'?free:kinds.includes(filter));
 }
 
+function marketPhaseRow(row:FeedCard,p:Phase,checked:number,status:'observed'|'upcoming'):FeedCard {
+ return {...row,at:p.start,ends:p.end,checked,status,price:priceEth(p),free:p.wei==='0'&&p.currency!==null,kinds:[p.kind],
+  remaining:null,walletKey:undefined,onChain:undefined,lammb:null,note:'',source:null,announcementWindow:undefined};
+}
+
+function nextPhaseRow(row:FeedCard,filter:FeedFilter,now:number):FeedCard|undefined {
+ if(row.conflict||row.status==='exhausted'||row.onChain?.collectionRemaining===0)return;
+ const status=radarDisplayStatus(row,now);
+ let next=(status==='upcoming'||status==='announced')&&row.at!==null&&row.at>now&&matchesPhase(filter,row.kinds,row.free)?row:undefined;
+ const chain=row.onChain;
+ if(chain&&publicMintState(chain,now)==='upcoming'&&matchesPhase(filter,['public'],chain.nativePriceWei==='0')&&
+   (!next||next.at===null||chain.open*1000<next.at)){
+  next={...row,at:chain.open*1000,ends:chain.close*1000,checked:chain.timestamp*1000,status:'upcoming',price:ethPrice(chain.nativePriceWei),
+   free:chain.nativePriceWei==='0',kinds:['public'],remaining:chain.collectionRemaining,lammb:null,note:'',source:null};
+ }
+ // A separate public contract check cannot refresh marketplace private terms.
+ const checked=row.phasesCheckedAt;
+ if(checked===undefined||checked>now||now-checked>7_200_000)return next;
+ for(const p of row.phases){
+  if(p.start<=now||p.end<=p.start||(next&&next.at!==null&&p.start>=next.at))continue;
+  if(matchesPhase(filter,[p.kind],p.wei==='0'&&p.currency!==null))next=marketPhaseRow(row,p,checked,'upcoming');
+ }
+ return next;
+}
+
+export function filterFeed(rows:FeedCard[],q:string,filter:FeedFilter,room:string[],now:number,upcomingOnly=false){
+ const normalized=(x:string)=>x.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().trim();
+ const query=normalized(q);
+ return rows.flatMap(row=>{
+  if(query&&!normalized(row.name+' '+(row.profile?.name??'')).includes(query))return [];
+  const status=radarDisplayStatus(row,now);
+  if(filter==='wallet'){
+   return !upcomingOnly&&!row.conflict&&status==='observed'&&row.kinds.includes('public')&&row.walletKey&&room.includes(row.walletKey)?[row]:[];
+  }
+  if(filter==='lammb'){
+   if(!row.lammb||row.lammb.endsAt<=now)return [];
+   if(!upcomingOnly)return [row];
+   return row.lammb.startsAt>now&&row.at===row.lammb.startsAt?[row]:[];
+  }
+  if(!upcomingOnly&&filter==='all')return [row];
+  if(!upcomingOnly&&filter!=='upcoming'&&!row.conflict&&status==='observed'&&matchesPhase(filter,row.kinds,row.free))return [row];
+  const checked=row.phasesCheckedAt;
+  if(!upcomingOnly&&filter!=='upcoming'&&!row.conflict&&row.status!=='exhausted'&&checked!==undefined&&checked<=now&&now-checked<=7_200_000){
+   const active=row.phases.find(p=>p.id===row.activePhaseId&&p.start<=checked&&p.end>now&&matchesPhase(filter,[p.kind],p.wei==='0'&&p.currency!==null));
+   if(active)return [marketPhaseRow(row,active,checked,'observed')];
+  }
+  const next=nextPhaseRow(row,filter,now);
+  return next?[next]:[];
+ });
+}
 
 export function joinRadarCalendar(rows:FeedCard[],events:CalendarEvent[],es:boolean){
  const merged=[...rows];

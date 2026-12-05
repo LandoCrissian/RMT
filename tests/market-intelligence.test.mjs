@@ -111,3 +111,14 @@ test('market collection caps concurrency and stops starting requests after rate 
  assert.ok(peak<=4);assert.ok(requests<=4);assert.ok(report.failures['http-429']>=1);
  assert.equal(report.covered,0);assert.deepEqual(report.trends,[]);
 });
+
+test('marketplace event reads request only post-cutover data and drop stale returned events',async()=>{
+ const {forwardAnchor}=await import('../lib/server/forward-anchor.ts');
+ const t=forwardAnchor.timestamp+120;
+ const rows=await collectionEvents(pin,t,key,async url=>{
+  assert.equal(url.searchParams.get('after'),String(forwardAnchor.timestamp));
+  return Response.json({asset_events:[{...make(1),event_timestamp:t-1},{...make(2),event_timestamp:forwardAnchor.timestamp-1}],next:null});
+ });
+ assert.equal(rows.length,1);assert.equal(rows[0].event_timestamp,t-1);
+ assert.deepEqual(await collectionEvents(pin,t-180,key,async()=>{throw Error('unexpected historic fetch');}),[]);
+});

@@ -2,7 +2,10 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {build} from 'esbuild';
-const {outputFiles}=await build({entryPoints:['lib/server/nft-discovery.ts'],bundle:true,platform:'node',format:'esm',write:false});
+const {outputFiles}=await build({entryPoints:['lib/server/nft-discovery.ts'],plugins:[{name:'fixture-anchor',setup(build){
+ build.onResolve({filter:/forward-anchor$/},()=>({path:'anchor',namespace:'fixture'}));
+ build.onLoad({filter:/.*/,namespace:'fixture'},()=>({contents:"export const forwardAnchor={block:139232,hash:'0x'+(139232).toString(16).padStart(64,'0'),chainId:4663,timestamp:1795700000};"}));
+}}],bundle:true,platform:'node',format:'esm',write:false});
 const u=await import('data:text/javascript;base64,'+Buffer.from(outputFiles[0].text).toString('base64'));
 const fixture=JSON.parse(await readFile(new URL('./fixtures/robinhood-goth-discovery.json',import.meta.url),'utf8'));
 const {contract,schedules,mints}=fixture, zero='0x'+'0'.repeat(64), hex=n=>'0x'+n.toString(16),word=n=>BigInt(n).toString(16).padStart(64,'0');
@@ -14,7 +17,7 @@ function fake({rows=[],tip=140000,cap=8192,onLogs,wrongFork,chain='0x1237'}={}){
   if(method==='eth_getBlockByNumber'){
    const n=params[0]==='finalized'?tip:Number(params[0]);
    const matched=rows.find(l=>Number(l.blockNumber)===n);
-   return {number:hex(n),hash:n===wrongFork?id(9999):matched?.blockHash??id(n),timestamp:hex(timestamp)};
+   return {number:hex(n),transactions:[],hash:n===wrongFork?id(9999):matched?.blockHash??id(n),timestamp:hex(timestamp)};
   }
   assert.equal(method,'eth_getLogs');
   const [{address,topics,fromBlock,toBlock}]=params,from=Number(fromBlock),to=Number(toBlock);
@@ -79,17 +82,17 @@ test('capped, contradictory, removed and out-of-range responses fail closed',asy
   await assert.rejects(u.scanDiscovery(p,'mints',140000,140000));
  }
 });
-test('archive attempts and recent phases are independent of mint-lane throttling',async()=>{
+test('forward phases and deployment signals are independent of mint-lane throttling',async()=>{
  const box=memory(),p=fake({onLogs:({topics})=>{if(topics[0]===u.topics.erc721)throw Error('rate-limit');}});
  const r=await u.advanceDiscovery(box,[p],now);
  assert.equal(r.lanes.phases.through,140000);
- assert.equal(r.lanes.mints.through,r.split-1);
- assert.equal(r.lanes.backfill.through,r.floor-1);
+ assert.equal(r.lanes.mints.through,r.floor-1);
+ assert.equal(r.lanes.deployments.through,140000);
  assert.equal(r.lanes.mints.status,'unavailable');
- assert.ok(r.lanes.backfill.remaining===null);
+ assert.ok(!('backfill' in r.lanes));
  const q=fake(),next=await u.advanceDiscovery(box,[q],now);
  assert.equal(next.lanes.mints.through,140000);
- assert.equal(next.lanes.backfill.through,r.floor+8191);
+ assert.ok(p.queries.every(q=>q.from>=r.floor));
  assert.equal(next.lanes.phases.status,'caught-up');
  assert.equal(next.lanes.mints.remaining,0);
 });
@@ -99,8 +102,8 @@ test('shrink starts at the exact next block and does not move during a finalized
  await u.advanceDiscovery(box,[p],now);
  const first=state(box);
  assert.equal(first.lanes.mints.point.number,t);
- const scans=p.queries.filter(q=>q.topics[0]===u.topics.erc721&&q.from>=first.split);
- assert.deepEqual(scans.slice(0,2).map(q=>q.from),[first.split,first.split]);
+ const scans=p.queries.filter(q=>q.topics[0]===u.topics.erc721&&q.from>=first.floor);
+ assert.deepEqual(scans.slice(0,2).map(q=>q.from),[first.floor,first.floor]);
  const writes=box.writes.length;
  const failed=await u.advanceDiscovery(box,[fake({tip:t+2,wrongFork:t})],now);
  assert.equal(failed.status,'checkpoint-mismatch');
@@ -127,9 +130,10 @@ test('the wrong network fails over while an absent bucket makes no RPC calls',as
 });
 test('private replay reconstructs immutable contiguous evidence across snapshots and rejects tampering',async()=>{
  const box=memory();
- const p=fake({rows:[...schedules,...mints],tip:123285170});
+ const sample=mints.map(l=>({...l,blockNumber:hex(140000),blockHash:id(140000)}));
+ const p=fake({rows:sample,tip:140000});
  await u.advanceDiscovery(box,[p],now);
- for(let i=1;i<=7;i++)await u.advanceDiscovery(box,[fake({rows:[...schedules,...mints],tip:123285170+i})],now);
+ for(let i=1;i<=7;i++)await u.advanceDiscovery(box,[fake({rows:sample,tip:140000+i})],now);
  let page, all=[], pages=0;
  do {
   const r=await u.replayDiscovery(box,'mints',page);
@@ -141,24 +145,15 @@ test('private replay reconstructs immutable contiguous evidence across snapshots
  box.objects.get(key).body+=' ';
  await assert.rejects(u.replayDiscovery(box,'mints'),/changed evidence/);
 });
-test('historical floor is explicit and locked once state exists',async()=>{
- const p=fake(),box=memory();
- assert.equal((await u.advanceDiscovery(box,[p],now,'0x1234')).status,'invalid-backfill-floor');
- assert.equal((await u.advanceDiscovery(box,[p],now,'150000')).status,'unavailable');
- assert.equal(box.writes.length,0);
- const result=await u.advanceDiscovery(box,[p],now,'123182');
- assert.equal(result.floor,123182);
- assert.equal(result.lanes.backfill.through,131373);
- assert.equal((await u.advanceDiscovery(box,[p],now,'123184')).status,'backfill-floor-locked');
-});
-test('both current lanes catch up after a delayed tick without advancing the archival budget',async()=>{
- const store=memory(),first=await u.advanceDiscovery(store,[fake()],now);
- const grown=158640, second=await u.advanceDiscovery(store,[fake({tip:grown})],now+900_000);
- assert.equal(second.lanes.phases.through,grown);
- assert.equal(second.lanes.mints.through,grown);
- assert.equal(second.lanes.backfill.through-first.lanes.backfill.through,8192);
- assert.equal(second.lanes.mints.finalizedAgeSeconds,900);
- assert.equal(second.lanes.mints.remaining,0);
+test('old checkpoints and active legacy leases remain untouched; behind-anchor heads cannot query logs',async()=>{
+ const box=memory(),legacy='intelligence/nft-discovery-shadow-v1/state.json';
+ await box.put(legacy,'old manifest',{onlyIf:{etagDoesNotMatch:'*'}});
+ const p=fake({tip:139000});const before=box.writes.length;
+ assert.equal((await u.advanceDiscovery(box,[p],now)).status,'unavailable');
+ assert.equal(p.queries.length,0);assert.equal(box.writes.length,before);
+ const good=fake(),r=await u.advanceDiscovery(box,[good],now);
+ assert.equal(r.floor,139233);assert.ok(good.queries.every(q=>q.from>=r.floor));
+ assert.equal(await (await box.get(legacy)).text(),'old manifest');
 });
 test('a failed slice keeps its start pending even after earlier ranges succeeded',async()=>{
  const store=memory();
@@ -168,7 +163,7 @@ test('a failed slice keeps its start pending even after earlier ranges succeeded
   if(topics[0]===u.topics.erc721&&from>148192){firstUnavailable??=from;throw Error('unavailable');}
  }});
  const result=await u.advanceDiscovery(store,[p],now);
- assert.equal(result.lanes.phases.through,158640);
+ assert.ok(result.lanes.phases.through>=148192);
  assert.equal(result.lanes.mints.through,firstUnavailable-1);
  assert.equal(result.lanes.mints.remaining,158640-firstUnavailable+1);
  const resumed=await u.advanceDiscovery(store,[fake({tip:158640})],now);
@@ -186,43 +181,20 @@ test('a dense real-world-sized range stays below each response guard without tru
  assert.equal(result.lanes.mints.observations,1860);
  assert.equal((await u.replayDiscovery(store,'mints')).rows.length,1860);
 });
-test('archive starts after both time-sensitive lanes and stale heads stay visibly stale',async()=>{
- const store=memory(),p=fake();
- const boot=await u.advanceDiscovery(store,[p],now);
- const queries=p.queries;
- const firstBackfill=queries.findIndex(q=>q.from===boot.floor);
- assert.ok(firstBackfill>0);
- assert.ok(queries.slice(0,firstBackfill).every(q=>q.from>=boot.split));
+test('stale heads do not advance the forward cursor',async()=>{
+ const store=memory();await u.advanceDiscovery(store,[fake()],now);
  const stale=await u.advanceDiscovery(store,[fake()],now+2_000_000);
- assert.equal(stale.status,'unavailable');
- assert.equal(stale.lanes.mints.finalizedAgeSeconds,2000);
+ assert.equal(stale.status,'unavailable');assert.equal(stale.lanes.mints.finalizedAgeSeconds,2000);
  assert.equal(stale.lanes.mints.remaining,null);
 });
-
-
 test('saturated mint scans retain safe intermediate widths and advance contiguously',async()=>{
  const box=memory(),p=fake({onLogs:({topics,from,to})=>
   topics[0]===u.topics.erc721&&to-from+1>=128?Array(1000).fill(null):undefined});
  const result=await u.advanceDiscovery(box,[p],now);
- const split=result.split;
+ const split=result.floor;
  assert.equal(result.lanes.mints.through,split+255);
  const accepted=p.queries.filter(q=>q.topics[0]===u.topics.erc721&&q.from>=split&&q.to-q.from===63);
  assert.deepEqual(accepted.map(q=>q.from),[split,split+64,split+128,split+192]);
-});
-test('mint-only catch-up learns a bounded width and never moves schedule or history cursors',async()=>{
- const store=memory();
- await u.advanceDiscovery(store,[fake()],now);
- const before=state(store);
- const result=await u.advanceDiscovery(store,[fake({tip:158000})],now,undefined,'catchup');
- const after=state(store);
- assert.deepEqual(Object.keys(result.lanes),['mints']);
- assert.ok(after.lanes.mints.point.number>before.lanes.mints.point.number);
- assert.ok(after.lanes.mints.span>=16&&after.lanes.mints.span<=8192);
- assert.deepEqual(after.lanes.phases,before.lanes.phases);
- assert.deepEqual(after.lanes.backfill,before.lanes.backfill);
- assert.equal(u.nextMintSpan(1024,0),2048);
- assert.equal(u.nextMintSpan(1024,650),1024);
- assert.ok(u.nextMintSpan(1024,999)<1024);
 });
 test('single-block receipt recovery reads all exact transactions and rejects truncated or conflicting responses',async()=>{
  const n=140001, t0=id(7), t1=id(8), h=id(n);
@@ -239,7 +211,7 @@ test('single-block receipt recovery reads all exact transactions and rejects tru
  const store=memory();await u.advanceDiscovery(store,[fake()],now);
  const f=fake({tip:n,onLogs:()=>Array(1000).fill(null)}),rpc=f.rpc;
  f.rpc=async(method,params)=>method==='eth_getBlockReceipts'?receipts:method==='eth_getBlockByNumber'&&Number(params[0])===n?header:rpc(method,params);
- const result=await u.advanceDiscovery(store,[f],now,undefined,'catchup');
+ const result=await u.advanceDiscovery(store,[f],now);
  assert.equal(result.lanes.mints.through,n);
  assert.equal(result.lanes.mints.observations,2);
 });
@@ -258,14 +230,10 @@ test('the exact dense receipt seam persists every mint and advances contiguously
    method==='eth_getBlockByNumber'&&Number(params[0])===n?head:rpc(method,params);
   return p;
  };
- const tooLarge=await u.advanceDiscovery(store,[provider(6000)],now,undefined,'catchup');
+ const tooLarge=await u.advanceDiscovery(store,[provider(6000)],now);
  assert.equal(tooLarge.lanes.mints.status,'unavailable');
  assert.deepEqual(state(store),checkpoint);
- const writerDisabled=await u.advanceDiscovery(store,[provider(4444)],now,undefined,'catchup',false);
- assert.equal(writerDisabled.lanes.mints.status,'unavailable');
- assert.deepEqual(state(store),checkpoint);
-
- const recovered=await u.advanceDiscovery(store,[provider(4444)],now,undefined,'catchup');
+ const recovered=await u.advanceDiscovery(store,[provider(4444)],now);
  assert.equal(recovered.lanes.mints.through,n);
  assert.equal(recovered.lanes.mints.observations,4444);
  assert.equal(recovered.lanes.mints.receiptBlocks,1);
@@ -273,13 +241,37 @@ test('the exact dense receipt seam persists every mint and advances contiguously
  const size=Buffer.byteLength(store.objects.get(key).body);
  assert.ok(size>2_000_000&&size<=2_500_000);
  const follow=fake({tip:n+10});
- const next=await u.advanceDiscovery(store,[follow],now,undefined,'catchup',false);
+ const next=await u.advanceDiscovery(store,[follow],now);
  assert.equal(next.lanes.mints.through,n+10);
- assert.equal(follow.queries[0].from,n+1);
+ assert.equal(follow.queries.find(q=>q.topics[0]===u.topics.erc721).from,n+1);
  const replay=await u.replayDiscovery(store,'mints');
  assert.equal(replay.rows.length,4444);
  assert.equal(replay.rows.at(-1).tokens[0][0],'4444');
  assert.equal(replay.through,n+10);
- assert.deepEqual(state(store).lanes.phases,checkpoint.lanes.phases);
- assert.deepEqual(state(store).lanes.backfill,checkpoint.lanes.backfill);
+ assert.ok(state(store).lanes.phases.point.number>=checkpoint.lanes.phases.point.number);
+
+});
+test('sampled top-level CREATE without constructor events or ABI arguments uses the successful receipt',async()=>{
+ const n=140000,tx=id(801),c='0x'+'4'.repeat(40);
+ const sample={number:hex(n),hash:id(n),timestamp:hex(timestamp),transactions:[{hash:tx,to:null,input:'0x60006000f3',blockNumber:hex(n),blockHash:id(n),transactionIndex:'0x0'}]};
+ const receipt={transactionHash:tx,blockHash:id(n),blockNumber:hex(n),transactionIndex:'0x0',status:'0x1',to:null,contractAddress:c,logs:[]};
+ const p=fake(),rpc=p.rpc;
+ p.rpc=async(m,args)=>m==='eth_getBlockByNumber'&&args[1]===true?sample:m==='eth_getTransactionReceipt'?receipt:rpc(m,args);
+ const store=memory(),result=await u.advanceDiscovery(store,[p],now);
+ const [entry]=(await u.replayDiscovery(store,'deployments')).rows;
+ assert.deepEqual([entry.kind,entry.source,entry.contract,entry.tx],['deployment','direct-receipt',c,tx]);
+ assert.equal(result.lanes.deployments.directSample.number,n);
+});
+test('factory initialization signals require the exact successful create frame and receipt log',async()=>{
+ const tx=id(803),n=140000,c='0x'+'6'.repeat(40),topic='0xd7aca75208b9be5ffc04c6a01922020ffd62b55e68e502e317f5344960279af8';
+ const l={address:c,transactionHash:tx,blockHash:id(n),blockNumber:hex(n),logIndex:'0x1',data:'0x',topics:[topic]};
+ async function run(trace){
+  const p=fake({rows:[l]}),rpc=p.rpc;
+  p.rpc=async(m,args)=>m==='eth_getTransactionReceipt'?{transactionHash:tx,blockHash:id(n),blockNumber:hex(n),status:'0x1',to:c,logs:[l]}:
+   m==='debug_traceTransaction'?trace:rpc(m,args);
+  const store=memory();await u.advanceDiscovery(store,[p],now);return (await u.replayDiscovery(store,'deployments')).rows;
+ }
+ assert.equal((await run({type:'CALL',calls:[{type:'CREATE2',to:c}]}))[0].source,'factory-create2');
+ assert.equal((await run({type:'CALL',calls:[{type:'CALL',error:'reverted',calls:[{type:'CREATE',to:c}]}]})).length,0);
+ assert.equal((await run({type:'CALL',calls:[{type:'CREATE',to:'0x'+'7'.repeat(40)}]})).length,0);
 });

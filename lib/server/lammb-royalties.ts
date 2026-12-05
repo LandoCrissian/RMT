@@ -61,40 +61,56 @@ function genuineTransfer(log:Log,id:bigint,contract:string) {
   const from=parseAddress(log.topics[1].slice(2)),to=parseAddress(log.topics[2].slice(2));
   return isAddress(from)&&isAddress(to)&&from!==to?{from,to}:null;
 }
-export function marketSaleFromReceipt(value:unknown,hash:string,contract:string) {
-  const isNft=(item:Item)=>item.kind===2&&item.token===contract&&item.amount===BigInt(1);
+function decodeSettlement(value:unknown,hash:string){
   const receipt=value as {to?:unknown;status?:unknown;blockHash?:unknown;blockNumber?:unknown;transactionHash?:unknown;logs?:unknown}|null;
-  if(!receipt)throw unsupported('No confirmed Robinhood Chain receipt was found for that hash.');
-  if(typeof receipt.to!=='string'||![SEAPORT,ENTRY_POINT_V07].includes(receipt.to.toLowerCase())||receipt.status!=='0x1'||
-    typeof receipt.transactionHash!=='string'||receipt.transactionHash.toLowerCase()!==hash||
-    typeof receipt.blockHash!=='string'||!txPattern.test(receipt.blockHash)||!Array.isArray(receipt.logs)||receipt.logs.length>100)throw unsupported();
-  const logs=receipt.logs.map(parseLog),fills=logs.filter(l=>l.address===SEAPORT&&l.topics[0]===FULFILL);
-  if(fills.length!==1)throw unsupported();
-  const {offerer,recipient,offer,consideration}=decodeOrder(fills[0]);
-  const nfts=consideration.filter(isNft);
-  const listing=isNft(offer),nft=listing?offer:nfts[0],asset=assetFor(listing?consideration[0]:offer);
+  if(!receipt||!isAddress(receipt.to)||receipt.status!=='0x1'||typeof receipt.transactionHash!=='string'||receipt.transactionHash.toLowerCase()!==hash||
+    typeof receipt.blockHash!=='string'||!txPattern.test(receipt.blockHash)||!Array.isArray(receipt.logs)||receipt.logs.length>200)throw unsupported();
+  const logs=receipt.logs.map(parseLog);
+  return {to:receipt.to.toLowerCase(),logs,block:safeNumber(quantity(receipt.blockNumber)),blockHash:receipt.blockHash.toLowerCase()};
+}
+function saleForOrder(log:Log,settlement:ReturnType<typeof decodeSettlement>){
+  const {logs,block,blockHash}=settlement;
+  const {offerer,recipient,offer,consideration}=decodeOrder(log);
+  const isNft=(item:Item)=>item.kind===2&&item.amount===BigInt(1)&&isAddress(item.token);
+  const nfts=consideration.filter(isNft),listing=isNft(offer),nft=listing?offer:nfts[0];
+  const asset=assetFor(listing?consideration[0]:offer);
   if(!asset||!nft||(listing?nfts.length!==0:nfts.length!==1||asset==='ETH'))throw unsupported();
-  const transfers=logs.map(l=>genuineTransfer(l,nft.id,contract)).filter(t=>t!==null);
-  // Reject bundles, mints and receipts whose order does not match the actual NFT transfer.
-  if(transfers.length!==1||logs.filter(l=>l.topics[0]===TRANSFER&&l.topics.length===4).length!==1)throw unsupported();
+  const transfers=logs.map(l=>genuineTransfer(l,nft.id,nft.token)).filter(t=>t!==null);
+  if(transfers.length!==1)throw unsupported();
   const {from:seller,to:buyer}=transfers[0];
-  if(listing?(seller!==offerer||buyer!==recipient):(buyer!==offerer||buyer!==nfts[0].receiver))throw unsupported();
+  if(listing?(seller!==offerer||buyer!==recipient):(buyer!==offerer||buyer!==nfts[0].receiver||seller!==recipient))throw unsupported();
   const payments=consideration.filter(p=>!isNft(p));
-  if(!payments.length||payments.some(p=>!isAddress(p.receiver)||assetFor(p)!==asset))throw unsupported();
+  if((listing&&!payments.length)||payments.some(p=>!isAddress(p.receiver)||assetFor(p)!==asset))throw unsupported();
   const price=listing?payments.reduce((acc,p)=>acc+p.amount,BigInt(0)):offer.amount;
   if(price>=(BigInt(1)<<BigInt(256))||(!listing&&payments.reduce((acc,p)=>acc+p.amount,BigInt(0))>=price))throw unsupported();
-  return {seller,buyer,payments,asset,price,tokenId:nft.id,block:safeNumber(quantity(receipt.blockNumber)),
-    blockHash:receipt.blockHash.toLowerCase(),logs};
+  return {seller,buyer,payments,asset,price,tokenId:nft.id,contract:nft.token,orderHash:log.data.slice(0,66),block,blockHash,logs};
+}
+export function marketSalesFromReceipt(value:unknown,hash:string){
+  const settlement=decodeSettlement(value,hash);
+  const fills=settlement.logs.filter(l=>l.address===SEAPORT&&l.topics[0]===FULFILL);
+  const transfers=settlement.logs.filter(l=>l.topics[0]===TRANSFER&&l.topics.length===4);
+  if(!fills.length||fills.length!==transfers.length||fills.length>48)throw unsupported();
+  // Routers can fill several independently priced orders in one transaction. Each genuine
+  // Seaport event must correspond to one distinct ERC-721 token and its actual transfer.
+  const sales=fills.map(fill=>saleForOrder(fill,settlement));
+  if(new Set(sales.map(s=>s.orderHash)).size!==sales.length||
+    new Set(sales.map(s=>s.contract+':'+s.tokenId)).size!==sales.length)throw unsupported();
+  return sales;
+}
+export function marketSaleFromReceipt(value:unknown,hash:string,contract:string) {
+  const receipt=value as {to?:string}|null;
+  if(typeof receipt?.to!=='string'||![SEAPORT,ENTRY_POINT_V07].includes(receipt.to.toLowerCase()))throw unsupported();
+  const sales=marketSalesFromReceipt(value,hash);
+  if(sales.length!==1||sales[0].contract!==contract)throw unsupported();
+  return sales[0];
 }
 export function saleFromReceipt(value:unknown,hash:string){return marketSaleFromReceipt(value,hash,GENESIS_CONTRACT);}
-export async function verifyRoyaltyReceipt(hash:string):Promise<RoyaltyReceipt&{blockHash:string}> {
-  if(!txPattern.test(hash))throw new InputError('Enter a full Robinhood Chain transaction hash.');
-  hash=hash.toLowerCase();
-  return vaultChain(async(rpc,head)=>{
-    const [receipt,end]=await Promise.all([rpc('eth_getTransactionReceipt',[hash]),rpc('eth_getBlockByNumber',['finalized',false])]);
-    const sale=saleFromReceipt(receipt,hash),finalized=parseBlock(end);
-    if(sale.block>Math.min(finalized.number,head.number))throw unsupported('This sale is not finalized yet. Try its hash again later.');
-    // Read both sides of the sale block. If royalty terms changed in the same block, do not assign a payout.
+type TraceFrame={type?:string;from?:string;to?:string;value?:string;error?:unknown;revertReason?:unknown;failed?:boolean;success?:boolean;calls?:TraceFrame[]};
+function successfulCall(frame:TraceFrame|null):frame is TraceFrame{
+  return !!frame&&frame.type==='CALL'&&!frame.error&&!frame.revertReason&&frame.failed!==true&&frame.success!==false;
+}
+type ProofRpc=(method:'eth_getBlockByNumber'|'eth_call'|'debug_traceTransaction',params:unknown[])=>Promise<unknown>;
+export async function royaltyForGenesisSale(hash:string,sale:ReturnType<typeof saleFromReceipt>,rpc:ProofRpc):Promise<RoyaltyReceipt&{blockHash:string}>{
     if(sale.block<2)throw unsupported();
     const [block,before,after]=await Promise.all([
       rpc('eth_getBlockByNumber',[tag(sale.block),false]).then(parseBlock),
@@ -112,8 +128,28 @@ export async function verifyRoyaltyReceipt(hash:string):Promise<RoyaltyReceipt&{
         [sale.buyer,sale.seller].some(payer=>l.topics[1]==='0x'+addressWord(payer))&&l.topics[2]==='0x'+addressWord(receiver)&&/^0x[0-9a-f]{64}$/.test(l.data)&&BigInt(l.data)===amount);
       if(matches.length!==1)throw unsupported('The creator payment did not match a transfer of the expected token.');
     }
+    if(sale.asset==='ETH'){
+      // Seaport's order terms specify who should be paid. A successful call trace proves the native payment moved.
+      if(!sale.payments.some(p=>p.receiver===sale.seller)||new Set(sale.payments.map(p=>p.receiver)).size!==sale.payments.length)throw unsupported();
+      const trace=await rpc('debug_traceTransaction',[hash,{tracer:'callTracer',timeout:'4s'}]) as TraceFrame|null;
+      if(!trace||typeof trace!=='object')throw new InputError('Native payment trace unavailable.',503);
+      if(!successfulCall(trace)||trace.from?.toLowerCase()!==sale.buyer||trace.to?.toLowerCase()!==SEAPORT||
+        trace.value===undefined||quantity(trace.value)!==sale.price||!Array.isArray(trace.calls))throw unsupported();
+      const paid=trace.calls.filter(frame=>frame.value!==undefined&&quantity(frame.value)>BigInt(0));
+      if(paid.length!==sale.payments.length||sale.payments.some(item=>!paid.some(frame=>
+        successfulCall(frame)&&frame.from?.toLowerCase()===SEAPORT&&frame.to?.toLowerCase()===item.receiver&&quantity(frame.value)===item.amount)))throw unsupported();
+    }
     return {hash,tokenId:sale.tokenId.toString(),recipient:receiver,asset:sale.asset,amount:amount.toString(),
       block:sale.block,blockHash:block.hash,timestamp:block.timestamp};
+}
+export async function verifyRoyaltyReceipt(hash:string):Promise<RoyaltyReceipt&{blockHash:string}> {
+  if(!txPattern.test(hash))throw new InputError('Enter a full Robinhood Chain transaction hash.');
+  hash=hash.toLowerCase();
+  return vaultChain(async(rpc,head)=>{
+    const [receipt,end]=await Promise.all([rpc('eth_getTransactionReceipt',[hash]),rpc('eth_getBlockByNumber',['finalized',false])]);
+    const sale=saleFromReceipt(receipt,hash),finalized=parseBlock(end);
+    if(sale.block>Math.min(finalized.number,head.number))throw unsupported('This sale is not finalized yet. Try its hash again later.');
+    return royaltyForGenesisSale(hash,sale,rpc);
   },true);
 }
 const receiptColumns='hash,token_id AS tokenId,recipient,asset,amount,block_number AS block,block_timestamp AS timestamp';

@@ -6,7 +6,7 @@ import {readMintRadar} from './lammb-mint-radar';
 const statusKey='intelligence/radar-recovery-v1.json';
 const snapshotKey='intelligence/autonomous-mint-radar-v1.json';
 const staleAfter=25*60_000;
-export async function recoverStaleRadar(bucket:R2Bucket,db:D1Database,now:number,from?:string,collect=advanceDiscovery,source:RadarSource='traffic'){
+export async function recoverStaleRadar(bucket:R2Bucket,db:D1Database,now:number,collect=advanceDiscovery,source:RadarSource='traffic'){
  const [snapshot,prior]=await Promise.all([bucket.get(snapshotKey),bucket.get(statusKey)]);
  const current=await snapshot?.json<{at:number}>();
  if(source==='traffic' && current && current.at<=now && now-current.at<staleAfter)return;
@@ -16,7 +16,7 @@ export async function recoverStaleRadar(bucket:R2Bucket,db:D1Database,now:number
   {onlyIf:prior?{etagMatches:prior.etag}:{etagDoesNotMatch:'*'}});
  if(!claim)return;
  // No request data or marketplace credentials enter visitor-triggered recovery.
- const result=await collect(bucket,undefined,now,from);
+ const result=await collect(bucket,undefined,now);
  let published;
  try{
   if(result.lanes?.phases&&result.lanes.mints&&(result.lanes.phases.status!=='unavailable'||result.lanes.mints.status==='advanced')){

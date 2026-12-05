@@ -1,0 +1,71 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {createHmac} from 'node:crypto';
+import {readFile} from 'node:fs/promises';
+import worker,{runForwardClock} from '../infra/forward-clock.mjs';
+
+const env={RMT_FORWARD_CLOCK_KEY:'ab01'.repeat(16)};
+const tick=minute=>Date.UTC(2026,11,5,10,minute);
+const endpoint='https://rmtlaunch.fun/api/automation/market-intelligence';
+
+test('scheduler is cron-only and signs the exact operation and UTC slot using the text of the secret',async()=>{
+  const config=JSON.parse(await readFile(new URL('../infra/forward-clock.wrangler.jsonc',import.meta.url),'utf8'));
+  assert.equal(worker.fetch,undefined);
+  assert.equal(config.workers_dev,false);assert.equal(config.preview_urls,false);
+  assert.equal(config.observability.traces.enabled,false);assert.equal(config.observability.logs.invocation_logs,true);
+  assert.equal(config.routes,undefined);assert.deepEqual(config.triggers.crons,['7,22,37,52 * * * *']);
+  for(const minute of [7,22,37,52]){
+    const seen=[];
+    const slot=Math.floor(tick(minute)/900000)*900;
+    const report=await runForwardClock(tick(minute),env,async(url,init)=>{
+      const op=init.headers['x-rmt-market-operation'];seen.push(op);
+      assert.equal(url,endpoint);assert.equal(init.method,'POST');assert.equal(init.redirect,'error');
+      assert.equal(init.headers['x-rmt-clock-slot'],String(slot));
+      const signature=createHmac('sha256',Buffer.from(env.RMT_FORWARD_CLOCK_KEY,'utf8')).update(['rmt-forward-clock-v1',slot,op].join('\n')).digest('hex');
+      assert.equal(init.headers['x-rmt-clock-signature'],signature);
+      return Response.json({status:'observed',untrustedExtra:'exclude-me'});
+    });
+    assert.deepEqual(seen,['nft-radar-enrichment','nft-discovery-shadow',...(minute===7?['sales']:[]),'directory-floors','directory-offers','chain-shadow']);
+    assert.equal(report.slot,slot);assert.doesNotMatch(JSON.stringify(report),/exclude-me|ab01/);
+  }
+});
+
+test('benign nested enrichment is recognized and failed chain lanes are identified under a successful outer result',async()=>{
+  const report=await runForwardClock(tick(22),env,async(_,init)=>{
+    const op=init.headers['x-rmt-market-operation'];
+    if(op==='nft-radar-enrichment')return Response.json({status:{status:'not-needed',ignored:'secret-fixture'}});
+    if(op==='nft-discovery-shadow')return Response.json({status:'observed',lanes:{mints:{status:'advanced'},phases:{status:'unavailable'},deployments:{status:'caught-up'}},publicRadar:{enrichment:{status:'not-needed'}}});
+    return Response.json({status:'recent'});
+  });
+  assert.equal(report.results[0].status,'not-needed');
+  assert.equal(report.results[1].enrichment,'not-needed');
+  assert.deepEqual(report.results[1].unavailableLanes,['phases']);
+  assert.doesNotMatch(JSON.stringify(report),/secret-fixture/);
+});
+
+test('a shared marketplace cooldown never cancels chain dispatch and no operation is retried',async()=>{
+  const seen=[];
+  const report=await runForwardClock(tick(7),env,async(_,init)=>{
+    const op=init.headers['x-rmt-market-operation'];seen.push(op);
+    return Response.json({status:op==='nft-radar-enrichment'?'cooldown-hold':'observed'});
+  });
+  assert.deepEqual(seen,['nft-radar-enrichment','nft-discovery-shadow','chain-shadow']);
+  assert.deepEqual(report.results.filter(x=>x.status==='skipped-market').map(x=>x.operation),['sales','directory-floors','directory-offers']);
+  const nested=await runForwardClock(tick(22),env,async(_,init)=>Response.json(init.headers['x-rmt-market-operation']==='nft-discovery-shadow'
+    ?{status:'observed',publicRadar:{enrichment:{status:'marketplace-http',code:429}}}:{status:'recent'}));
+  assert.equal(nested.results.find(x=>x.operation==='directory-floors').status,'skipped-market');
+  assert.equal(nested.results.at(-1).status,'recent');
+});
+
+test('invalid bindings, unexpected trigger times and a denied signature fail closed',async()=>{
+  const noFetch=()=>assert.fail('Unexpected network request');
+  await assert.rejects(runForwardClock(tick(7),{},noFetch),/signing key/);
+  await assert.rejects(runForwardClock(tick(7),{RMT_FORWARD_CLOCK_KEY:'AB01'.repeat(16)},noFetch),/signing key/);
+  await assert.rejects(runForwardClock(tick(6),env,noFetch),/Unexpected clock/);
+  const report=await runForwardClock(tick(7),env,async()=>new Response(null,{status:401}));
+  assert.equal(report.results[0].http,401);
+  assert.ok(report.results.slice(1).every(x=>x.status==='skipped-auth'));
+  let disabledRetries=false;
+  await assert.rejects(worker.scheduled({scheduledTime:tick(7),noRetry:()=>{disabledRetries=true;}},{}),/signing key/);
+  assert.equal(disabledRetries,true);
+});

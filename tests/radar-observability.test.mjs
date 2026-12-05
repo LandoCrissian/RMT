@@ -38,7 +38,7 @@ test('a same-hour lease race cannot roll back the displayed finalized checkpoint
  assert.deepEqual(report.finalizedScan,{at,through:200,remaining:8});
  assert.equal(report.sample.matched,7);
 });
-test('mint-only observations do not replace recent schedule and archive coverage',async()=>{
+test('mint-only observations do not replace recent schedule coverage after cutover',async()=>{
  const bucket=storage();
  const phases={...scan.lanes.mints,through:220,remaining:0};
  const backfill={...phases,through:145};
@@ -46,6 +46,6 @@ test('mint-only observations do not replace recent schedule and archive coverage
  await recordRadarObservation(bucket,at+500,'github-catchup',{...scan,lanes:{mints:{...scan.lanes.mints,through:204,remaining:4}}});
  const report=await publicRadarObservations(bucket,at+800);
  assert.deepEqual(report.coverage.map(x=>[x.id,x.through,x.state]),[
-  ['phases',220,'current'],['mints',204,'catching-up'],['backfill',145,'current'],
+  ['phases',220,'current'],['mints',204,'catching-up'],
  ]);
 });

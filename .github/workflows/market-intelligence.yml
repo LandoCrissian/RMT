@@ -2,15 +2,10 @@ name: Refresh RMT market intelligence
 on:
   schedule:
     - cron: '17 * * * *'
-    - cron: '2,32,47 * * * *'
   workflow_dispatch:
     inputs:
       discovery_only:
         description: Run only finalized NFT discovery
-        type: boolean
-        default: false
-      historical_catch_up:
-        description: Advance up to eight historical checkpoints in this dispatch
         type: boolean
         default: false
 permissions:
@@ -21,7 +16,8 @@ concurrency:
   cancel-in-progress: false
 jobs:
   public-health:
-    if: github.ref == 'refs/heads/main' && (github.event.schedule == '17 * * * *' || github.event_name == 'workflow_dispatch')
+    needs: [refresh, nft-discovery]
+    if: always() && !cancelled() && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 2
     permissions:
@@ -45,9 +41,6 @@ jobs:
       - name: Refresh OpenSea and chain shadow
         if: github.event_name == 'workflow_dispatch' || github.event.schedule == '17 * * * *'
         run: node scripts/refresh-market-intelligence.mjs
-      - name: Advance chain shadow only
-        if: github.event.schedule == '2,32,47 * * * *'
-        run: node scripts/refresh-market-intelligence.mjs --chain-shadow
   nft-discovery:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
@@ -60,6 +53,4 @@ jobs:
         with:
           node-version: '24'
       - name: Scan finalized Robinhood NFT activity and reconcile Mint Radar
-        env:
-          RMT_DISCOVERY_CATCH_UP: ${{ github.event_name == 'schedule' || (inputs.historical_catch_up && inputs.discovery_only) }}
         run: node scripts/refresh-market-intelligence.mjs --nft-discovery-shadow

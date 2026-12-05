@@ -2,6 +2,8 @@
 
 The chain collector and existing OpenSea rankings are separate. The chain collector indexes supported Seaport settlements using finalized Robinhood Chain logs and successful receipts. It does not count unaccompanied transfers, mints, mixed or bundled settlements, or unsupported currencies. The checkpoint and last 4,096 verified entries are stored in a separate private R2 object. Each run advances at most 8,192 blocks, starts with the most recent 8,192 finalized blocks, uses CAS for the checkpoint and fails over across validated Robinhood Chain RPCs. This is not complete historical backfill or sustained full-chain coverage. No public ranking, membership, LAMMB job or UI was changed.
 
+This document records the earlier benchmark. Current production starts from the finalized cutover in [Operations](operations.md#forward-indexing).
+
 ## Provider findings
 
 - Robinhood public RPC and Pinax returned 54 and 2,302 Seaport logs from the same 4,096- and 65,536-block ranges. Sampled receipts below matched across both.

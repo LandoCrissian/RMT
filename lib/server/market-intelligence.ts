@@ -1,3 +1,4 @@
+import {forwardAnchor} from './forward-anchor';
 import {holdOpenSea,openSeaCooldown,openSeaRetryAfter} from './opensea-cooldown';
 import {boundedBody} from './bounded-market-body';
 import {collectWithOpenSeaRotation} from './opensea-rotation';
@@ -8,11 +9,13 @@ const refreshInterval=30*60_000;
 export const maxMarketSnapshotAge=90*60_000;
 class MarketSourceError extends Error{}
 export async function collectionEvents(pin:MarketPin,cut:number,key:string,read:typeof fetch=fetch){
+  if(cut<=forwardAnchor.timestamp)return [];
+  const lowerBound=Math.max(cut-2*windowSeconds-1,forwardAnchor.timestamp);
   const all:unknown[]=[];const cursors=new Set<string>();let cursor='';
   for(let i=0;i<4;i++){
     const url=new URL('https://api.opensea.io/api/v2/events/collection/'+pin.slug);
     url.searchParams.set('event_type','sale');url.searchParams.set('limit','100');
-    url.searchParams.set('after',String(cut-2*windowSeconds-1));url.searchParams.set('before',String(cut));
+    url.searchParams.set('after',String(lowerBound));url.searchParams.set('before',String(cut));
     if(cursor)url.searchParams.set('next',cursor);
     // Workers supports manual redirects; reject 3xx without forwarding credentials.
     const r=await read(url,{headers:{accept:'application/json','x-api-key':key},redirect:'manual',signal:AbortSignal.timeout(4500)});
@@ -23,7 +26,7 @@ export async function collectionEvents(pin:MarketPin,cut:number,key:string,read:
       (body.next!==null&&(typeof body.next!=='string'||!body.next.trim()))||
       (body.asset_events.length>0&&body.asset_events.every(row=>{const r=safeObject(row);return r.event_type!=='sale'||typeof r.payment!=='object';})))
       throw new MarketSourceError('Unknown market response');
-    all.push(...body.asset_events);
+    all.push(...body.asset_events.filter(row=>Number(safeObject(row).event_timestamp)>forwardAnchor.timestamp));
     if(!body.next)return all;
     if(body.next.length>600||cursors.has(body.next))throw new MarketSourceError('Invalid market cursor');
     cursors.add(body.next);cursor=body.next;

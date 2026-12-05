@@ -143,7 +143,7 @@ export async function genesisBalance(rpc:VaultRpc,address:string,blockTag:string
   const balance=wordValue(await rpc('eth_call',[{to:GENESIS_CONTRACT,data:'0x70a08231'+addressWord(address)},blockTag]));
   return safeNumber(balance);
 }
-export async function royaltyAt(rpc:VaultRpc,id:bigint,sale:bigint,blockTag:string){
+export async function royaltyAt(rpc:(method:'eth_call',params:unknown[])=>Promise<unknown>,id:bigint,sale:bigint,blockTag:string){
   const result=await rpc('eth_call',[{to:GENESIS_CONTRACT,data:'0x2a55205a'+hexWord(id)+hexWord(sale)},blockTag]);
   if(typeof result!=='string'||!/^0x0{24}[\da-f]{104}$/i.test(result))throw chainUnavailable();
   return {receiver:('0x'+result.slice(26,66)).toLowerCase(),amount:BigInt('0x'+result.slice(66))};

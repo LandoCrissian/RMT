@@ -1,9 +1,9 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {build} from 'esbuild';
-const {outputFiles}=await build({stdin:{contents:"export * from './lib/server/nft-discovery-provisional'; export {advanceDiscovery,topics} from './lib/server/nft-discovery';",resolveDir:process.cwd()},bundle:true,platform:'node',format:'esm',write:false});
+const {outputFiles}=await build({stdin:{contents:"export * from './lib/server/nft-discovery-provisional'; export {forwardAnchor} from './lib/server/forward-anchor'; export {advanceDiscovery,topics} from './lib/server/nft-discovery';",resolveDir:process.cwd()},bundle:true,platform:'node',format:'esm',write:false});
 const api=await import('data:text/javascript;base64,'+Buffer.from(outputFiles[0].text).toString('base64'));
-const n=140000, stamp=1795700000, now=stamp*1000;
+const n=api.forwardAnchor.block+768, stamp=1795700000, now=stamp*1000;
 const asHex=n=>'0x'+n.toString(16), word=n=>'0x'+n.toString(16).padStart(64,'0');
 const makeLog=({block=n,hash=word(block),tx=word(500)}={})=>({
  address:'0x1d3f3b153533bde7912da634b38ab50b3b90456d', blockNumber:asHex(block),blockHash:hash,transactionHash:tx,
@@ -111,4 +111,12 @@ test('an outage or poll delay is never presented as gapless coverage',async()=>{
  assert.equal(r.observations,1);
  await refresh(store,[fake('only')]);
  assert.equal((await refresh(store,one())).unscannedBlocks,null);
+});
+test('both provisional observers behind the cutover withhold all event queries',async()=>{
+ const anchor=api.forwardAnchor.block;
+ const p=one({latest:anchor-1,finalized:anchor-9});
+ for(const v of p){const read=v.rpc;v.rpc=async(m,args)=>{assert.notEqual(m,'eth_getLogs');return read(m,args);};}
+ assert.equal((await refresh(box(),p)).status,'withheld');
+ const partial=await refresh(box(),one({latest:anchor+5,finalized:anchor-400}));
+ assert.equal(partial.from,anchor+1);
 });

@@ -35,7 +35,7 @@ export function MintRadarFeed({rows:marketRows,initial,es,incomplete,profiles={}
  const moreFocus=useRef<string|null>(null);
  const searchRef=useRef<HTMLInputElement>(null);
  useEffect(()=>{if(moreFocus.current){document.getElementById(moreFocus.current)?.focus();moreFocus.current=null;}},[limit]);
- const [health,setHealth]=useState<{coverage?:{id:'mints'|'phases'|'backfill';through:number|null;remaining:number|null;at:number|null;state:'unavailable'|'current'|'catching-up'}[];finalizedScan:{at:number;through:number;remaining:number|null}|null;sample:{at:number;reference:number;matched:number;from:number;through:number}|null}|null>(null);
+ const [health,setHealth]=useState<{coverage?:{id:'phases'|'mints'|'deployments';through:number|null;remaining:number|null;at:number|null;state:'unavailable'|'current'|'catching-up'}[];finalizedScan:{at:number;through:number;remaining:number|null}|null;sample:{at:number;reference:number;matched:number;from:number;through:number}|null}|null>(null);
  const [chainCheckedAt,setChainCheckedAt]=useState<number|null>(null);
  const [observations,setObservations]=useState(terms),[selected,setSelected]=useState('');
  const walletPanel=useRef<HTMLDetailsElement>(null),walletInput=useRef<HTMLInputElement>(null);
@@ -115,8 +115,9 @@ export function MintRadarFeed({rows:marketRows,initial,es,incomplete,profiles={}
  const fresh=(p:WalletCheck|HolderCheck|undefined)=>p&&p.timestamp*1000<=now+15_000&&now-p.timestamp*1000<=ttl?p:undefined;
  const room=supported.filter(k=>{const p=fresh(proofs[k]);return p&&'publicStatus' in p&&p.publicStatus==='room'&&p.close*1000>now&&(p.publicRemaining??0)>0;});
  const saveKey=(row:FeedCard)=>row.contract??row.id;
- const filtered=filterFeed(rows,query,filter,room,now).filter(row=>!personal||savedMints.includes(saveKey(row))||
+ const filtered=filterFeed(rows,query,filter,room,now,lane==='calendar').filter(row=>!personal||savedMints.includes(saveKey(row))||
   Boolean(row.profile?.id&&followed.has(row.profile.id))||Boolean(row.walletKey&&room.includes(row.walletKey)));
+ const savedUpcoming=lane==='saved'?filterFeed(rows,'','upcoming',[],now).filter(row=>savedMints.includes(saveKey(row))):[];
  const grouped=groupRadarRows(lane==='saved'?filtered.filter(x=>savedMints.includes(saveKey(x))):filtered,now);
  const groups=lane==='all'||lane==='saved'?radarGroups:[lane];
  const shown=groups.flatMap(group=>grouped[group]);
@@ -125,6 +126,12 @@ export function MintRadarFeed({rows:marketRows,initial,es,incomplete,profiles={}
  const lanes:RadarView[]=['all','active','calendar','discovered','saved'];
  const viewNames={all:t('All','Todas'),active:t('Open','Abiertas'),calendar:t('Upcoming','Próximas'),discovered:t('Discovered','Detectadas'),saved:t('Saved','Guardadas')};
  const groupLabels={active:t('Open at last check','Abiertas al consultar'),calendar:t('Coming up','Próximas'),discovered:t('Contract discoveries','Contratos detectados'),other:t('Other results','Otros resultados')};
+ const coverageLabels={
+  phases:t('Public mint schedules','Horarios de acuñación pública'),
+  mints:t('Mint events','Eventos de acuñación'),
+  deployments:t('Deployment signals and sampled direct contract creations','Señales de despliegue y muestra de creaciones directas de contratos'),
+ };
+ const coverage=health?.coverage?.filter(lane=>Object.hasOwn(coverageLabels,lane.id))??[];
  const scanBehind=health?.finalizedScan?.remaining!=null&&health.finalizedScan.remaining>0;
  const delayed=chainCheckedAt!==null&&now-chainCheckedAt>=25*60_000;
  const emptyMessage=filter==='lammb'?t('No confirmed LAMMB holder allocation is published.','No se ha publicado una asignación confirmada para titulares de LAMMB.'):
@@ -216,7 +223,7 @@ export function MintRadarFeed({rows:marketRows,initial,es,incomplete,profiles={}
      {chainCheckedAt!==null&&<span className="radar-status">{t('Last discovery snapshot','Última lectura de hallazgos')} · <UtilityTime at={chainCheckedAt} language={es?'es':'en'}/></span>}
     </div>
    </div>
-   {lane==='saved'&&rows.some(x=>savedMints.includes(saveKey(x))&&nextRadarOpening(x,now)!==null)&&<div className="radar-quick-actions"><button type="button" onClick={()=>downloadReminder(rows.filter(x=>savedMints.includes(saveKey(x))))}>{t('Export upcoming saved mints (.ics)','Exportar próximas acuñaciones guardadas (.ics)')}</button></div>}
+   {savedUpcoming.length>0&&<div className="radar-quick-actions"><button type="button" onClick={()=>downloadReminder(savedUpcoming)}>{t('Export upcoming saved mints (.ics)','Exportar próximas acuñaciones guardadas (.ics)')}</button></div>}
    {!shown.length&&<div className="md-card radar-empty"><p>{emptyMessage}</p>{filter==='wallet'?<MintWalletShortcut es={es}/>:query||filter!=='all'?<button className="button button-outline" type="button" onClick={()=>{setFilter('all');setQuery('');setLimit(pageSize);searchRef.current?.focus();}}>{t('Clear search and filters','Borrar búsqueda y filtros')}</button>:lane!=='all'&&<button className="button button-outline" type="button" onClick={()=>{setLane('all');setLimit(pageSize);searchRef.current?.focus();}}>{t('See all results','Ver todos los resultados')}</button>}</div>}
    <div className="radar-list">{groups.map(group=>{
     const cards=grouped[group].filter(x=>visible.has(x.id));
@@ -224,8 +231,9 @@ export function MintRadarFeed({rows:marketRows,initial,es,incomplete,profiles={}
     return <section className="radar-group" key={group}>
      <h3>{groupLabels[group]}</h3>
      {cards.map(x=>{
-    const proof=x.walletKey?fresh(proofs[x.walletKey]):undefined, match=!!x.walletKey&&room.includes(x.walletKey);
+    const proof=x.walletKey?fresh(proofs[x.walletKey]):undefined;
     const status=radarDisplayStatus(x,now);
+    const match=!x.conflict&&status==='observed'&&x.kinds.includes('public')&&!!x.walletKey&&room.includes(x.walletKey);
     const target=x.conflict?null:status==='observed'?x.ends:status==='announced'||status==='upcoming'?x.at:null;
     const closing = status === 'observed';
     const showTimer = target !== null && target > now && (!closing || target - now <= 86_400_000);
@@ -301,8 +309,8 @@ export function MintRadarFeed({rows:marketRows,initial,es,incomplete,profiles={}
     <p>{t('A detected contract is not a confirmed mint. Check the source for terms before taking action.','Detectar un contrato no confirma la acuñación. Consulta la fuente para verificar las condiciones.')}</p>
     {incomplete&&<p className="radar-status">{t('Marketplace coverage may be incomplete.','La cobertura del mercado puede estar incompleta.')}</p>}
     {chainCheckedAt!==null&&<p className="radar-status">{t('Last discovery snapshot','Última lectura de hallazgos')} · {date(chainCheckedAt)}{delayed?' · '+t('Refresh delayed','Actualización demorada'):''}</p>}
-    {health?.coverage&&<ul className="radar-lane-health">{health.coverage.map(c=><li key={c.id}>
-     <strong>{c.id==='mints'?t('Mint events','Eventos de acuñación'):c.id==='phases'?t('Public schedules','Horarios públicos'):t('Historical scan','Consulta histórica')}</strong>
+    {coverage.length>0&&<ul className="radar-lane-health">{coverage.map(c=><li key={c.id}>
+     <strong>{coverageLabels[c.id]}</strong>
      <span>{c.state==='unavailable'?t('Latest check unavailable','Última consulta no disponible'):c.remaining===0?t('Caught up to the observed head','Al día con el último bloque observado'):
       c.remaining!==null?c.remaining.toLocaleString(lang)+' '+t('blocks remaining at check','bloques pendientes al consultar'):t('Remaining coverage unknown','Cobertura pendiente desconocida')}
       {c.at!==null?' · '+date(c.at):''}</span>

@@ -1,40 +1,58 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {build} from 'esbuild';
-const {outputFiles}=await build({stdin:{contents:"export * from './lib/server/chain-market';export * from './lib/server/lammb-royalties';",resolveDir:process.cwd()},bundle:true,platform:'node',format:'esm',write:false});
+const {outputFiles}=await build({stdin:{contents:"export * from './lib/server/chain-market';export * from './lib/server/forward-anchor';export * from './lib/server/lammb-royalties';",resolveDir:process.cwd()},bundle:true,platform:'node',format:'esm',write:false});
 const a=await import('data:text/javascript;base64,'+Buffer.from(outputFiles[0].text).toString('base64'));
-const hash='0x'+'a'.repeat(64),blockHash='0x'+'b'.repeat(64),contract='0xe638f58c87258ece6c0eddc46f70327663635c69',end=5999;
+const hash='0x'+'a'.repeat(64),blockHash='0x'+'b'.repeat(64),contract='0xe638f58c87258ece6c0eddc46f70327663635c69',start=a.forwardAnchor.block,end=start+5999;
 const hex=n=>'0x'+n.toString(16),word=n=>BigInt(n).toString(16).padStart(64,'0'),address=s=>'0'.repeat(24)+s.repeat(40);
 const buyer=address('1'),seller=address('2');
 const fill={address:a.SEAPORT,topics:[a.FULFILL,'0x'+seller,'0x'+word(0)],data:'0x'+[word(0),buyer,word(128),word(288),word(1),word(2),'0'.repeat(24)+contract.slice(2),word(42),word(1),word(1),word(0),word(0),word(0),word(1000),seller].join(''),
  transactionHash:hash,blockHash,blockNumber:hex(end)};
 const transfer={address:contract,topics:[a.TRANSFER,'0x'+seller,'0x'+buyer,'0x'+word(42)],data:'0x'};
 const receipt={to:a.SEAPORT,status:'0x1',transactionHash:hash,blockHash,blockNumber:hex(end),logs:[fill,transfer]};
-const provider=(over={})=>({name:'fixture',logCap:256,rpc:async(method)=>Object.hasOwn(over,method)?over[method]:
- ({eth_chainId:'0x1237',eth_getBlockByNumber:{number:hex(end),hash:blockHash,timestamp:hex(1_800_000_000)},eth_getLogs:[fill,fill],eth_getTransactionReceipt:receipt})[method]});
+const provider=(over={})=>({name:'fixture',logCap:256,rpc:async(method,params)=>{
+ if(Object.hasOwn(over,method))return over[method];
+ if(method==='eth_getBlockByNumber'){
+  const h=params[0]==='finalized'?end:Number(params[0]);
+  return {number:hex(h),hash:h===start?a.forwardAnchor.hash:blockHash,timestamp:hex(h===start?a.forwardAnchor.timestamp:a.forwardAnchor.timestamp+2)};
+ }
+ return ({eth_chainId:'0x1237',eth_getLogs:[fill,fill],eth_getTransactionReceipt:receipt})[method];
+}});
+const bucket=()=>{
+ const objects=new Map();let sequence=0;
+ return {
+  objects,
+  async get(k){const obj=objects.get(k);return obj&&{etag:obj.etag,json:async()=>JSON.parse(obj.value)};},
+  async put(k,value,opts={}){
+   const old=objects.get(k),condition=opts.onlyIf;
+   if(condition?.etagMatches!==undefined&&condition.etagMatches!==old?.etag||condition?.etagDoesNotMatch==='*'&&old)return null;
+   const etag=String(++sequence);objects.set(k,{value,etag});return {etag};
+  }
+ };
+};
 test('chain evidence is tied to a finalized successful settlement, not an ordinary transfer',async()=>{
  const v=await a.verifyBatch(provider(),end-8);
  assert.equal(v.rows.length,1);assert.equal(v.rows[0].amount,'1000');
- assert.equal((await a.verifyBatch(provider({eth_getTransactionReceipt:{...receipt,logs:[transfer]}}),end-8)).rows.length,0);
+ await assert.rejects(a.verifyBatch(provider({eth_getTransactionReceipt:{...receipt,logs:[transfer]}}),end-8),/omits candidate/);
  assert.equal((await a.verifyBatch(provider({eth_getTransactionReceipt:{...receipt,logs:[fill,transfer,transfer]}}),end-8)).rows.length,0);
  await assert.rejects(a.verifyBatch(provider({eth_getTransactionReceipt:{...receipt,blockHash:hash}}),end-8),/mismatch/);
  await assert.rejects(a.verifyBatch(provider({eth_chainId:'0x1'}),end-8),/wrong chain/);
  assert.throws(()=>a.batchCandidates(Array(1000).fill(fill),end-8,end),/coverage/);
 });
 test('checkpoint advances only on complete failover and retries respect the persistent interval',async()=>{
- let state,etag='0',seq=0;
- const box={get:async()=>state?{etag,json:async()=>state}:null,put:async(k,value,{onlyIf})=>{
-  if(onlyIf.etagMatches!==undefined&&onlyIf.etagMatches!==etag)return null;
-  state=JSON.parse(value);etag=String(++seq);return {etag};
- }};
+ const box=bucket();
+ await box.put('intelligence/chain-shadow-v1.json',JSON.stringify({legacy:true}));
  const healthy=provider();healthy.logCap=8192;
  const broken=provider({eth_chainId:'0x1'});broken.name='broken';
  const now=1_800_000_000_000;
  const first=await a.refreshChainShadow(box,[broken,healthy],now);
- assert.equal(first.through,end);assert.equal(first.advanced,end);assert.equal(first.lagBlocks,0);assert.equal(first.indexed,1);assert.equal(first.provider,'fixture');
+ assert.equal(first.through,end);assert.equal(first.advanced,end-start);assert.equal(first.lagBlocks,0);assert.equal(first.indexed,1);assert.equal(first.provider,'fixture');
  assert.equal((await a.refreshChainShadow(box,[healthy],now+1000)).status,'recent');
  const failure=await a.refreshChainShadow(box,[broken],now+3_600_000);
- assert.equal(failure.status,'unavailable');assert.equal(state.after,end);assert.equal(state.rows.length,1);
+ assert.equal(failure.status,'unavailable');assert.equal(failure.through,end);
+ const stored=await a.readForwardChainMarket(box);assert.equal(stored.collections['suited-apes'].sales,1);
+ assert.equal(stored.collections['suited-apes'].volume.ETH,'1000');assert.equal(stored.latest[0].buyer,'0x'+buyer.slice(24));
+ assert.deepEqual(await (await box.get('intelligence/chain-shadow-v1.json')).json(),{legacy:true});
  assert.equal((await a.refreshChainShadow(box,[healthy],now+3_601_000)).status,'unverified');
  assert.equal((await a.readChainHealth(box)).at,now);
 });
@@ -50,6 +68,82 @@ test('a dense log or receipt window shrinks without skipping the first unindexed
   return provider().rpc(method,params);
  };
  const batch=await a.collectChainBatch([wide],0);
- assert.deepEqual(starts,[[hex(1),hex(end)],[hex(1),hex(4096)]]);
- assert.equal(batch.from,1);assert.equal(batch.to,4096);
+ assert.deepEqual(starts,[[hex(start+1),hex(end)],[hex(start+1),hex(start+4096)]]);
+ assert.equal(batch.from,start+1);assert.equal(batch.to,start+4096);
+});
+
+test('rejecting either a changed chain anchor or a changed committed checkpoint issues no log lookup',async()=>{
+ for(const previous of [start,start+4]){
+  const requests=[],base=provider(),p={...base,rpc:async(method,params)=>{
+   requests.push(method);
+   const result=await base.rpc(method,params);
+   return method==='eth_getBlockByNumber'&&params[0]===hex(previous)?{...result,hash} : result;
+  }};
+  await assert.rejects(a.verifyBatch(p,previous,16,previous===start?a.forwardAnchor.hash:blockHash),/canonical/);
+  assert.equal(requests.includes('eth_getLogs'),false);
+ }
+});
+
+test('a confirmed Genesis sale is counted once; a missing native trace stays pending until actual payment is proven',async()=>{
+ const genesis='0x7a543c61c021e9a5c7949fabdc2f4e0a58088daf',creator=address('3');
+ const genesisFill={...fill,data:'0x'+[word(0),buyer,word(128),word(288),word(1),word(2),'0'.repeat(24)+genesis.slice(2),
+  word(42),word(1),word(2),word(0),word(0),word(0),word(900),seller,word(0),word(0),word(0),word(100),creator].join('')};
+ const confirmed={...receipt,logs:[genesisFill,{...transfer,address:genesis}]};
+ const base=provider({eth_getTransactionReceipt:confirmed,eth_getLogs:[genesisFill],eth_call:'0x'+creator+word(100)});
+ let traceReady=false,after=start;
+ const p={...base,logCap:8192,rpc:async(method,params)=>{
+  if(method==='eth_getLogs'){assert.ok(Number(params[0].fromBlock)>start);after=Number(params[0].toBlock);}
+  if(method==='eth_call')assert.ok(Number(params[1])>=start);
+  if(method==='debug_traceTransaction'){
+   if(!traceReady)throw Error('not supported by provider');
+   return {type:'CALL',from:'0x'+buyer.slice(24),to:a.SEAPORT,value:hex(1000),calls:[
+    {type:'CALL',from:a.SEAPORT,to:'0x'+seller.slice(24),value:hex(900)},
+    {type:'CALL',from:a.SEAPORT,to:'0x'+creator.slice(24),value:hex(100)}]};
+  }
+  return base.rpc(method,params);
+ }};
+ const box=bucket(),now=1_800_000_000_000;
+ assert.equal((await a.refreshChainShadow(box,[p],now)).pendingRoyalties,1);assert.equal(after,end);
+ let report=await a.readForwardChainMarket(box);
+ assert.deepEqual(report.collections.lammbs,{sales:1,volume:{ETH:'1000'}});
+ assert.deepEqual(report.genesisRoyalties,{confirmed:0,amounts:{},unproven:0,pending:1});
+ traceReady=true;await a.refreshChainShadow(box,[p],now+61_000);await a.refreshChainShadow(box,[p],now+122_000);
+ report=await a.readForwardChainMarket(box);assert.equal(report.collections.lammbs.sales,1);
+ assert.deepEqual(report.genesisRoyalties,{confirmed:1,amounts:{ETH:'100'},unproven:0,pending:0});
+ assert.equal([...box.objects.keys()].filter(k=>k.includes('/pages/')).length,2);
+});
+
+test('native royalty quotes and order terms alone cannot verify a payment',async()=>{
+ const genesis='0x7a543c61c021e9a5c7949fabdc2f4e0a58088daf',creator=address('3');
+ const event={...fill,data:'0x'+[word(0),buyer,word(128),word(288),word(1),word(2),'0'.repeat(24)+genesis.slice(2),word(42),word(1),word(2),
+  word(0),word(0),word(0),word(900),seller,word(0),word(0),word(0),word(100),creator].join('')};
+ const s=a.saleFromReceipt({...receipt,logs:[event,{...transfer,address:genesis}]},hash);
+ for(const trace of [null,{type:'CALL',from:'0x'+buyer.slice(24),to:a.SEAPORT,value:hex(1000),calls:[]}]){
+  const p=provider({eth_call:'0x'+creator+word(100),debug_traceTransaction:trace});
+  await assert.rejects(a.royaltyForGenesisSale(hash,s,p.rpc));
+ }
+});
+
+test('directory-only contracts are attributed to the pinned collection and alternate RPCs do not double count',async()=>{
+ const vamps='0x93a3ecadfe057b695fe3a98bbd4fd3e4557ca55d',event={...fill,data:fill.data.replace(contract.slice(2),vamps.slice(2))};
+ const good=provider({eth_getLogs:[event,event],eth_getTransactionReceipt:{...receipt,logs:[event,{...transfer,address:vamps}]}});
+ const p={...good,logCap:8192},box=bucket(),now=1_800_000_000_000;
+ await a.refreshChainShadow(box,[provider({eth_chainId:'0x1'}),p],now);
+ const r=await a.readForwardChainMarket(box,now);assert.equal(r.collections.vamps.sales,1);assert.equal(r.collections.vamps.volume.ETH,'1000');
+ assert.ok(r.trackedContracts>r.openSeaSaleFeeds);assert.equal(r.status,'observed');
+ assert.equal((await a.readForwardChainMarket(box,now+31*60_000)).status,'stale');
+});
+
+test('a routed sweep counts independently priced Seaport orders, but rejects duplicate identities or unmatched transfers',async()=>{
+ const second={...fill,data:'0x'+[word(2),buyer,word(128),word(288),word(1),word(2),'0'.repeat(24)+contract.slice(2),word(43),word(1),
+  word(1),word(0),word(0),word(0),word(2500),seller].join('')};
+ const nft2={...transfer,topics:[a.TRANSFER,'0x'+seller,'0x'+buyer,'0x'+word(43)]};
+ const routed={...receipt,to:'0x'+'9'.repeat(40),logs:[fill,second,transfer,nft2]};
+ const p=provider({eth_getLogs:[fill,second],eth_getTransactionReceipt:routed}),r=await a.verifyBatch(p,end-2);
+ assert.deepEqual(r.rows.map(s=>[s.tokenId,s.amount]),[['42','1000'],['43','2500']]);assert.equal(r.unclassified,0);
+ assert.equal(r.rows[1].orderHash,'0x'+word(2));assert.equal(r.rows[0].tx,r.rows[1].tx);
+ for(const logs of [[fill,second,transfer],[fill,fill,transfer,nft2],[fill,second,transfer,transfer]]){
+  const broken=provider({eth_getLogs:logs.filter(l=>l.topics[0]===a.FULFILL),eth_getTransactionReceipt:{...routed,logs}});
+  const b=await a.verifyBatch(broken,end-2);assert.equal(b.rows.length,0);assert.equal(b.unclassified,1);
+ }
 });

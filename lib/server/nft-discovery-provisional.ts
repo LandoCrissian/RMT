@@ -1,10 +1,11 @@
+import {forwardAnchor} from './forward-anchor';
 import {chainProviders,type ChainProvider} from './chain-market';
 import {scanDiscovery,type Evidence} from './nft-discovery';
 import {parseBlock,tag,txPattern} from './lammb-rpc';
 
 // This replaceable private cache is never read by the finalized scanner, listing
 // pipeline, the portfolio, or any public route.
-const key='intelligence/nft-discovery-provisional-v1/snapshot.json';
+const key='intelligence/nft-discovery-provisional-v1/'+forwardAnchor.hash+'/snapshot.json';
 const windowBlocks=256, maxTipAge=35_000, ttl=45_000, futureTolerance=10_000, maxBytes=320_000;
 type Block=ReturnType<typeof parseBlock>;
 type Active={version:1;status:'unconfirmed';at:number;from:number;tip:Block;rows:Evidence[]};
@@ -21,7 +22,7 @@ function decodeCache(text:string):Snapshot {
  if(row.status==='withheld')return row;
  if(row.status!=='unconfirmed'||!Number.isSafeInteger(row.from)||!Number.isSafeInteger(row.tip?.number)||
   !Number.isSafeInteger(row.tip?.timestamp)||!txPattern.test(row.tip?.hash??'')||
-  row.from<1||row.from>row.tip.number+1||row.tip.number-row.from>=windowBlocks||!Array.isArray(row.rows)||
+  row.from<=forwardAnchor.block||row.from>row.tip.number+1||row.tip.number-row.from>=windowBlocks||!Array.isArray(row.rows)||
   row.rows.some(x=>!x||typeof x.id!=='string'||!Number.isSafeInteger(x.block)||x.block<row.from||x.block>row.tip.number))throw Error('invalid cache');
  return row;
 }
@@ -77,10 +78,10 @@ export async function observeProvisionalDiscovery(store:Store|undefined,provider
   if(providers.length!==2||providers[0].name===providers[1].name)throw Error('two distinct observers required');
   const [a,b]=await Promise.all(providers.map(p=>heads(p,started)));
   const common=Math.min(a.latest.number,b.latest.number);
-  if(Math.abs(a.latest.number-b.latest.number)>128)throw Error('observer lag');
+  if(common<=forwardAnchor.block||Math.abs(a.latest.number-b.latest.number)>128)throw Error('observer lag');
   // Exclude any heights already reported finalized by either provider. This
   // exclusion does not establish finality. The permanent scanner does that.
-  const from=Math.min(common+1,Math.max(1,common-windowBlocks+1,a.finalized.number+1,b.finalized.number+1));
+  const from=Math.min(common+1,Math.max(forwardAnchor.block+1,common-windowBlocks+1,a.finalized.number+1,b.finalized.number+1));
   const [first,second]=await Promise.all(providers.map(p=>at(p,common)));
   if(!same(first,second)||!closeEnough(first,clock())||
    (a.latest.number===common&&!same(a.latest,first))||(b.latest.number===common&&!same(b.latest,second)))throw Error('tip disagreement');

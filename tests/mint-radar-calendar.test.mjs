@@ -29,14 +29,14 @@ test('traffic recovery never scans a fresh snapshot and atomically bounds repeat
  const collect=async()=>{count++;return {status:'unavailable'};};
  let count=0;
  objects.set(snapshot,{etag:'fresh',json:async()=>({at:now-10_000})});
- await u.recoverStaleRadar(bucket,{},now,undefined,collect);
+ await u.recoverStaleRadar(bucket,{},now,collect);
  assert.equal(count,0);
  objects.delete(snapshot);
- await Promise.all([u.recoverStaleRadar(bucket,{},now,undefined,collect),u.recoverStaleRadar(bucket,{},now,undefined,collect)]);
+ await Promise.all([u.recoverStaleRadar(bucket,{},now,collect),u.recoverStaleRadar(bucket,{},now,collect)]);
  assert.equal(count,1);
- await u.recoverStaleRadar(bucket,{},now+24*60_000,undefined,collect);
+ await u.recoverStaleRadar(bucket,{},now+24*60_000,collect);
  assert.equal(count,1);
- await u.recoverStaleRadar(bucket,{},now+26*60_000,undefined,collect);
+ await u.recoverStaleRadar(bucket,{},now+26*60_000,collect);
  assert.equal(count,2);
 });
 test('saved calendar exports only future non-conflicting events in one calendar',()=>{

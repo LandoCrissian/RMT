@@ -1,10 +1,11 @@
+import {forwardAnchor} from './forward-anchor';
 import type {advanceDiscovery} from './nft-discovery';
 import type {publishAutonomousMintRadar} from './autonomous-mint-radar';
 
-const key='intelligence/radar-observations-v3.json', hour=3_600_000, max=96;
+const key=`intelligence/forward/${forwardAnchor.block}/radar-observations.json`, hour=3_600_000, max=96;
 type Scan=Awaited<ReturnType<typeof advanceDiscovery>>;
 type Publication=Awaited<ReturnType<typeof publishAutonomousMintRadar>>;
-export type RadarSource='github'|'github-catchup'|'scheduled-backup'|'traffic';
+export type RadarSource='clock'|'github'|'github-catchup'|'scheduled-backup'|'traffic';
 type Benchmark=NonNullable<Publication['benchmark']>;
 type Observation={at:number;source:RadarSource;status:Scan['status'];lanes?:Scan['lanes'];publication?:Publication['status'];enrichment?:Publication['enrichment']};
 type Watermark={at:number;through:number;remaining:number|null};
@@ -44,13 +45,14 @@ export async function publicRadarObservations(bucket:R2Bucket,now:number){
  const data=await readRadarObservations(bucket);
  const {samples}=data;
  const current=watermark(data);
- const coverage=(['phases','mints','backfill'] as const).flatMap(id=>{
+ const coverage=(['phases','mints','deployments'] as const).flatMap(id=>{
   const attempts=data.runs.filter(r=>r.at<=now&&r.at>now-max*hour&&r.lanes?.[id]);
   if(!attempts.length)return [];
   const successful=attempts.filter(r=>r.lanes?.[id]?.status!=='unavailable')
    .sort((a,b)=>b.lanes![id]!.through-a.lanes![id]!.through||b.at-a.at)[0];
   const lane=successful?.lanes?.[id];
-  return [{id,through:lane?.through??null,remaining:lane?.remaining??null,at:successful?.at??null,
+  const sample=id==='deployments'?successful?.lanes?.deployments?.directSample:undefined;
+  return [{id,...(id==='deployments'?{scope:'creation-signals',directSample:sample??null}:{}),through:lane?.through??null,remaining:lane?.remaining??null,at:successful?.at??null,
    state:attempts[0].lanes![id]!.status==='unavailable'?'unavailable' as const:lane?.remaining===0?'current' as const:'catching-up' as const}];
  });
  const sample=samples.find(s=>s.at<=now&&s.at>now-max*hour)??null;

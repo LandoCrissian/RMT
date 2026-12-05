@@ -106,7 +106,7 @@ async function callTool(request: Request, input: unknown, background?: (task:Pro
           if(access.role!=='owner')return;
           const now=Date.now();
           await Promise.allSettled([advanceRadarEnrichment(bucket,db,now,env.RMT_OPENSEA_READ_TOKEN,env.RMT_OPENSEA_ROTATION_KEY),
-            recoverStaleRadar(bucket,db,now,env.RMT_NFT_DISCOVERY_BACKFILL_FROM,undefined,'scheduled-backup'),
+            recoverStaleRadar(bucket,db,now,undefined,'scheduled-backup'),
             ...(env.RMT_NFT_DISCOVERY_PROVISIONAL==='1'?[refreshMintChainPreview(bucket,now)]:[])]);
         })().catch(()=>null));
       }

@@ -1,9 +1,9 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {build} from 'esbuild';
-const {outputFiles}=await build({stdin:{contents:"export * from './lib/server/mint-radar-chain-preview'; export {approvedMarkets} from './lib/market-intelligence';",resolveDir:process.cwd()},bundle:true,platform:'node',format:'esm',write:false});
+const {outputFiles}=await build({stdin:{contents:"export * from './lib/server/mint-radar-chain-preview'; export {forwardAnchor} from './lib/server/forward-anchor'; export {approvedMarkets} from './lib/market-intelligence';",resolveDir:process.cwd()},bundle:true,platform:'node',format:'esm',write:false});
 const u=await import('data:text/javascript;base64,'+Buffer.from(outputFiles[0].text).toString('base64'));
-const now=1795700000000, key='intelligence/nft-discovery-provisional-v1/snapshot.json';
+const now=1795700000000, key='intelligence/nft-discovery-provisional-v1/'+u.forwardAnchor.hash+'/snapshot.json';
 const hash='0x'+'f'.repeat(64);
 function bucket(){
  const state=new Map();let seq=0;
@@ -15,9 +15,9 @@ function bucket(){
  }};
 }
 const known=u.approvedMarkets[0], other=u.approvedMarkets[1];
-const row=(contract,kind,id)=>({contract,kind,id,block:500,tx:hash,blockHash:hash,tokenId:'92',price:'900',internal:'never'});
+const row=(contract,kind,id)=>({contract,kind,id,block:u.forwardAnchor.block+500,tx:hash,blockHash:hash,tokenId:'92',price:'900',internal:'never'});
 async function set(store,rows,at=now){
- await store.put(key,JSON.stringify({version:1,status:'unconfirmed',from:245,tip:{number:500,timestamp:now/1000,hash},at,rows}));
+ await store.put(key,JSON.stringify({version:1,status:'unconfirmed',from:u.forwardAnchor.block+245,tip:{number:u.forwardAnchor.block+500,timestamp:now/1000,hash},at,rows}));
 }
 test('many concurrent visits can start only one RPC collection attempt, with a minimum interval',async()=>{
  const store=bucket();let calls=0;
@@ -72,10 +72,11 @@ test('curated project lookup uses one scoped visibility check with no unreviewed
 test('finalized mint and schedule lanes reconcile provisional rows independently',async()=>{
  const store=bucket();
  await set(store,[row(known.contract,'mint','a'),row(other.contract,'schedule','b')]);
- const boundaries={anchor:100,floor:101};
- const cursor=(lane,n)=>({...boundaries,point:{number:n,hash},segment:'intelligence/nft-discovery-shadow-v1/'+lane+'/'+'f'.repeat(64)+'.json'});
- await store.put('intelligence/nft-discovery-shadow-v1/state.json',JSON.stringify({
-  version:1,floor:100,split:101,lanes:{mints:cursor('mints',500),phases:cursor('phases',499),backfill:{...cursor('backfill',100),anchor:99,floor:100}},
+ const anchor=u.forwardAnchor, prefix='intelligence/nft-forward-v1/'+anchor.hash+'/';
+ const boundaries={anchor:anchor.block,floor:anchor.block+1};
+ const cursor=(lane,n)=>({...boundaries,point:{number:anchor.block+n,hash},segment:prefix+lane+'/'+'f'.repeat(64)+'.json'});
+ await store.put(prefix+'state.json',JSON.stringify({
+  version:1,anchor:{number:anchor.block,hash:anchor.hash},floor:anchor.block+1,lanes:{mints:cursor('mints',500),phases:cursor('phases',499),deployments:cursor('deployments',499)},
  }));
  const data=await u.mintChainPreview(store,now,async ids=>{
   assert.deepEqual(ids,[other.projectId]);

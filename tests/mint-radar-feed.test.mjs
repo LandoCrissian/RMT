@@ -73,3 +73,30 @@ test('view groups prioritize current evidence without mistaking a contract for a
  assert.equal(radarDisplayStatus(stale,now),'stale');
  assert.equal(radarDisplayStatus(expired,now),'unconfirmed');
 });
+test('upcoming private terms retain their own price and source timestamp alongside a public phase',()=>{
+ const phase={id:'vip',kind:'gtd',label:'VIP',start:now+60_000,end:now+120_000,currency:'0x'+'0'.repeat(40),wei:'0',limit:1,cap:null};
+ const paid={...phase,id:'public',kind:'public',start:now-120_000,end:now+30_000,wei:'1000000000000000'};
+ const record={...pinned,at:now-2000,active:paid.id,phases:[paid,phase]};
+ const [row]=mergePublicMintRows(feedRows({frames:[{at:now,drops:[record]}]},now,false,{}),[fresh],now,{}).filter(x=>x.id==='wearers');
+ assert.deepEqual(row.kinds,['public']);
+ const [future]=filterFeed([row],'','all',[],now,true);
+ assert.equal(future.status,'upcoming');assert.equal(future.at,phase.start);assert.deepEqual(future.kinds,['gtd']);
+ assert.equal(future.price,'0');assert.equal(future.free,true);assert.equal(future.checked,record.at);
+ assert.equal(future.walletKey,undefined);assert.equal(future.onChain,undefined);
+ assert.deepEqual(filterFeed([row],'','gtd',[],now),[future]);
+ assert.deepEqual(filterFeed([row],'','free',[],now),[future]);
+ assert.deepEqual(filterFeed([row],'','public',[],now),[row]);
+ assert.deepEqual(filterFeed([row],'','wallet',['wearers'],now,true),[]);
+ assert.deepEqual(filterFeed([{...row,phasesCheckedAt:now-7_200_001}],'','gtd',[],now),[]);
+ assert.deepEqual(filterFeed([{...row,status:'exhausted'}],'','gtd',[],now),[]);
+});
+
+test('phase and wallet filters reject ended, expired or conflicting opportunities',()=>{
+ const open={id:'foo',name:'Foo',at:now-5000,ends:now+5000,checked:now,status:'observed',conflict:false,
+   kinds:['public'],phases:[],free:true,walletKey:'foo'};
+ for(const changed of [{ends:now},{checked:now+30_000},{conflict:true},{status:'closed'},{status:'exhausted'}]){
+  for(const filter of ['public','free','wallet'])assert.deepEqual(filterFeed([{...open,...changed}],'',filter,['foo'],now),[]);
+ }
+ const pastAnnouncement={...open,status:'announced',checked:null};
+ assert.deepEqual(filterFeed([pastAnnouncement],'','free',[],now),[]);
+});
