@@ -38,9 +38,9 @@ test('a validated credential is encrypted, survives later invocations and renews
  assert.equal((await rotate(db,boot,secret,clock,collect,fetch)).rotation.status,'rotated');
  assert.deepEqual(used,[next,next,later]);assert.deepEqual(network,[now,now+120*hour]);
 });
-test('partial coverage retains the original and honours both exponential backoff and provider retry deadlines',async()=>{
+test('a rejected candidate retains the original and honours both exponential backoff and provider retry deadlines',async()=>{
  const db=storage(),used=[];
- const collect=async token=>{used.push(token);return summary(token===next?23:24);};
+ const collect=async token=>{used.push(token);return token===next?summary(0,{'http-401':24}):summary();};
  let minted=0;
  const first=await rotate(db,boot,secret,now,collect,async()=>{minted++;return issued(now);});
  assert.equal(first.rotation.status,'failed');assert.equal(first.snapshot.covered,24);assert.equal(db.read().active,undefined);
@@ -75,4 +75,19 @@ test('disabled or corrupt storage, invalid keys and redirect errors fail safely 
  db.corrupt();
  assert.equal((await rotate(db,boot,secret,at+1,collect,unexpected)).rotation.status,'failed');
  assert.deepEqual(used,[boot,boot,boot,next,boot]);
+});
+
+test('a positive partial read establishes a usable credential without claiming a complete market',async()=>{
+ const db=storage();
+ const result=await rotate(db,boot,secret,now,async()=>summary(23,{'http-404':1}),async()=>issued(now));
+ assert.equal(result.rotation.status,'rotated');assert.equal(result.snapshot.covered,23);
+});
+test('a revoked unexpired cached key yields to a verified bootstrap',async()=>{
+ const db=storage(),used=[];
+ await rotate(db,boot,secret,now,async()=>summary(),async()=>issued(now));
+ const result=await rotate(db,boot,secret,now+hour,async token=>{
+  used.push(token);return token===next?summary(0,{'http-401':24}):summary();
+ },async()=>{throw Error('unexpected issuance');});
+ assert.deepEqual(used,[next,boot]);assert.equal(result.snapshot.covered,24);
+ assert.equal(result.rotation.status,'deferred');assert.equal(db.read().active,undefined);
 });

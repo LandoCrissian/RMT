@@ -64,8 +64,22 @@ export async function collectWithOpenSeaRotation(bucket:R2Bucket,bootstrap:strin
   }catch{return fallback({status:'failed'});}
   const expiry=state.active?.expiresAt;
   const existing=expiry&&expiry>now&&active?active:bootstrap;
-  const usingExisting=async(status:Report['status'],nextAttemptAt?:number)=>({snapshot:await collect(existing),rotation:{status,
-    ...(expiry?{expiresAt:expiry}:{}),...(nextAttemptAt?{nextAttemptAt}:{})}});
+  let stateEtag=current?.etag;
+  const usingExisting=async(status:Report['status'],nextAttemptAt?:number)=>{
+    const snapshot=await collect(existing);
+    if(stateEtag && existing!==bootstrap && snapshot.covered===0 && snapshot.failures?.['http-401'] && !snapshot.failures?.['http-429']){
+      // An unexpired key can be revoked. A confirmed bootstrap can serve reads immediately.
+      const replacement=await collect(bootstrap);
+      if(replacement.covered>0 && !replacement.failures?.['http-401'] && !replacement.failures?.['http-403'] && !replacement.failures?.['http-429']){
+        const retry=Math.max(now+retryFloor,state.retryAt,nextAttemptAt??0);
+        await bucket.put(objectKey,JSON.stringify({version:1,failures:state.failures,retryAt:retry}),
+          {onlyIf:{etagMatches:stateEtag}});
+        return {snapshot:replacement,rotation:{status:'deferred' as const,nextAttemptAt:retry}};
+      }
+      return {snapshot:replacement,rotation:{status:'failed' as const,nextAttemptAt}};
+    }
+    return {snapshot,rotation:{status,...(expiry?{expiresAt:expiry}:{}),...(nextAttemptAt?{nextAttemptAt}:{})}};
+  };
   if(expiry&&expiry-now>renewBefore)return usingExisting('current');
   if(now<state.retryAt)return usingExisting('deferred',state.retryAt);
 
@@ -77,6 +91,7 @@ export async function collectWithOpenSeaRotation(bucket:R2Bucket,bootstrap:strin
   try{lock=await bucket.put(objectKey,JSON.stringify(pending),{onlyIf:current?{etagMatches:current.etag}:{etagDoesNotMatch:'*'}});}
   catch{return usingExisting('failed');}
   if(!lock)return usingExisting('deferred',retryAt);
+  stateEtag=lock.etag;
 
   let proposed:MarketSnapshot|undefined,wait=retryAt;
   try {
@@ -84,7 +99,8 @@ export async function collectWithOpenSeaRotation(bucket:R2Bucket,bootstrap:strin
     if(candidate.retryAt)wait=Math.max(wait,candidate.retryAt);
     if(candidate.token&&candidate.expiresAt&&candidate.token!==existing){
       proposed=await collect(candidate.token);
-      if(proposed.tracked>0&&proposed.tracked===proposed.covered){
+      // A verified read proves credential health. Market completeness is validated separately on publication.
+      if(proposed.covered>0&&!proposed.failures?.['http-401']&&!proposed.failures?.['http-403']&&!proposed.failures?.['http-429']){
         const sealed=await seal(key,candidate.token,candidate.expiresAt);
         const confirmed=await bucket.put(objectKey,JSON.stringify({version:1,retryAt:0,failures:0,active:sealed}),
           {onlyIf:{etagMatches:lock.etag}});
