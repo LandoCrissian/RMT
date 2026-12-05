@@ -9,6 +9,9 @@ for(const [engine,width,height] of [[webkit,320,568],[webkit,375,812],[webkit,39
  try{
   const page=await browser.newPage({viewport:{width,height},extraHTTPHeaders:{DNT:'1'}});
   await page.goto(origin);const trigger=page.locator('.guide-entry-button'),directory=page.locator('.directory-heading').first();
+  // The fresh guest's save hint is inserted above the directory after session and library hydration.
+  await page.getByRole('complementary',{name:'Getting started',exact:true}).waitFor();
+  await page.evaluate(()=>document.fonts.ready.then(()=>true));
   await trigger.scrollIntoViewIfNeeded();
   const offset=()=>page.evaluate(()=>window.scrollY);
   const dirTop=()=>directory.evaluate(el=>el.getBoundingClientRect().top+window.scrollY);
