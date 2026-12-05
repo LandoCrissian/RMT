@@ -20,6 +20,17 @@ concurrency:
   group: rmt-market-intelligence
   cancel-in-progress: false
 jobs:
+  public-health:
+    if: github.ref == 'refs/heads/main' && (github.event.schedule == '17 * * * *' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: node scripts/check-production-health.mjs
   refresh:
     if: github.ref == 'refs/heads/main' && !inputs.discovery_only
     runs-on: ubuntu-latest
