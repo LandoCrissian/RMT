@@ -27,7 +27,7 @@
 }
 
 @media(min-width:600px){
-  .browse-toolbar:has(.directory-filter){display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:12px}
-  .browse-toolbar:has(.directory-filter) .browse-controls{margin-top:0;gap:12px}
+  .browse-toolbar:has(.directory-filter){display:grid;grid-template-columns:minmax(min-content,1fr) minmax(0,auto);align-items:center;gap:12px}
+  .browse-toolbar:has(.directory-filter) .browse-controls{min-width:0;flex-wrap:wrap;margin-top:0;gap:12px}
   .browse-toolbar:has(.directory-filter) .browse-options{width:auto}
 }
