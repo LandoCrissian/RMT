@@ -12,7 +12,7 @@ const main='https://rpc.mainnet.chain.robinhood.com';
 const archive='https://robinhood.rpc.pinax.network';
 const prefix='intelligence/forward-market/'+forwardAnchor.hash+'/';
 const bucketKey=prefix+'checkpoint.json';
-const maxBlocks=8192, maxReceipts=24, interval=60_000;
+const defaultLogCap=8192, salesLogCap=16384, maxReceipts=24, interval=60_000;
 const pins=new Map<string,string>();
 for(const pin of [...approvedMarkets,...directoryFloorMarkets]){
  const contract=pin.contract.toLowerCase();
@@ -20,15 +20,31 @@ for(const pin of [...approvedMarkets,...directoryFloorMarkets]){
  pins.set(contract,pin.projectId);
 }
 const id=4663;
-type Method='eth_chainId'|'eth_getBlockByNumber'|'eth_getLogs'|'eth_getTransactionReceipt'|'eth_getBlockReceipts'|'eth_call'|'eth_getCode'|'debug_traceTransaction';
+type Method='eth_chainId'|'eth_getBlockByNumber'|'eth_getLogs'|'eth_getTransactionReceipt'|'eth_getBlockReceipts'|'eth_call'|'eth_getCode'|'debug_traceTransaction'|'debug_traceBlockByHash';
 type Rpc=(method:Method,params:unknown[])=>Promise<unknown>;
-export type ChainProvider={name:string;rpc:Rpc;logCap:number};
+export type ChainProvider={name:string;rpc:Rpc;logCap:number;salesLogCap?:number};
 export function rpcProvider(name:string,url:string,logCap:number,fetcher:typeof fetch=fetch,permit=()=>true):ChainProvider {
- let remaining=32;
+ let remaining=32,nextPinaxRequest=0;
  return {name,logCap,async rpc(method,params){
-  if(remaining--<=0||!permit())throw Error('request budget');
-  const response=await fetcher(url,{method:'POST',redirect:'manual',headers:{'content-type':'application/json'},
-   body:JSON.stringify({jsonrpc:'2.0',id:1,method,params}),signal:AbortSignal.timeout(8500)});
+  async function request(){
+   if(remaining--<=0||!permit())throw Error('request budget');
+   if(name==='pinax'){
+    const slot=Math.max(Date.now(),nextPinaxRequest);
+    nextPinaxRequest=slot+250;
+    if(slot>Date.now())await new Promise(resolve=>setTimeout(resolve,slot-Date.now()));
+   }
+   return fetcher(url,{method:'POST',redirect:'manual',headers:{'content-type':'application/json'},
+    body:JSON.stringify({jsonrpc:'2.0',id:1,method,params}),signal:AbortSignal.timeout(8500)});
+  }
+  let response=await request();
+  if(name==='pinax'&&response.status===429){
+   const delay=response.headers.get('retry-after');
+   if(delay!==null&&/^\d+$/.test(delay)&&Number(delay)<=5){
+    await response.body?.cancel().catch(()=>{});
+    nextPinaxRequest=Math.max(nextPinaxRequest,Date.now()+Number(delay)*1000);
+    response=await request();
+   }
+  }
   if(!response.ok){void response.body?.cancel().catch(()=>{});throw Error(response.status===413?'RPC response too large':'provider unavailable');}
   const body=safeObject(JSON.parse(await boundedBody(response,4_000_000)));
   if(body.id!==1||body.jsonrpc!=='2.0'||body.error||!Object.hasOwn(body,'result'))throw Error('invalid RPC response');
@@ -37,7 +53,7 @@ export function rpcProvider(name:string,url:string,logCap:number,fetcher:typeof 
 }
 export function chainProviders(alchemy?:string,fetcher:typeof fetch=fetch){
  let budget=42;const deadline=Date.now()+65_000,permit=()=>--budget>=0&&Date.now()<deadline;
- return [rpcProvider('robinhood',main,maxBlocks,fetcher,permit),rpcProvider('pinax',archive,maxBlocks,fetcher,permit),
+ return [{...rpcProvider('robinhood',main,defaultLogCap,fetcher,permit),salesLogCap},{...rpcProvider('pinax',archive,defaultLogCap,fetcher,permit),salesLogCap},
   ...(/^[\w-]{12,128}$/.test(alchemy??'')?[rpcProvider('alchemy','https://robinhood-mainnet.g.alchemy.com/v2/'+alchemy,10,fetcher,permit)]:[])];
 }
 type Evidence={projectId:string;contract:string;orderHash:string;tx:string;block:number;blockHash:string;timestamp:number;tokenId:string;asset:Asset;amount:string;buyer:string;seller:string};
@@ -80,13 +96,13 @@ async function canonical(provider:ChainProvider,height:number,expected?:string){
  if(block.number!==height||(expected&&block.hash!==expected))throw Error('canonical block mismatch');
  return block;
 }
-export async function verifyBatch(provider:ChainProvider,after:number|null,window=maxBlocks,afterHash?:string){
+export async function verifyBatch(provider:ChainProvider,after:number|null,window=salesLogCap,afterHash?:string){
  const previous=Math.max(after??forwardAnchor.block,forwardAnchor.block);
  if(!Number.isSafeInteger(previous)||!Number.isSafeInteger(window)||window<1)throw Error('invalid checkpoint');
  const [chain,final,anchor]=await Promise.all([provider.rpc('eth_chainId',[]),provider.rpc('eth_getBlockByNumber',['finalized',false]),
    canonical(provider,forwardAnchor.block,forwardAnchor.hash)]);
  if(chain!==tag(id)||anchor.timestamp!==forwardAnchor.timestamp)throw Error('wrong chain or anchor');
- const tip=parseBlock(final),from=previous+1,to=Math.min(tip.number,previous+Math.min(window,provider.logCap));
+ const tip=parseBlock(final),from=previous+1,to=Math.min(tip.number,previous+Math.min(window,provider.salesLogCap??provider.logCap));
  if(tip.number<previous)throw Error('provider behind checkpoint');
  if(previous!==anchor.number&&afterHash)await canonical(provider,previous,afterHash);
  if(from>to)return {from,to:previous,hash:afterHash??anchor.hash,finalized:tip.number,unclassified:0,rows:[] as Evidence[]};
@@ -123,7 +139,7 @@ export async function verifyBatch(provider:ChainProvider,after:number|null,windo
 }
 export async function collectChainBatch(providers:ChainProvider[],after:number|null,afterHash?:string){
  for(const p of providers){
-  for(const width of new Set([maxBlocks,4096,512,32,1].map(n=>Math.min(n,p.logCap)))){
+  for(const width of new Set([salesLogCap,8192,4096,512,32,1].map(n=>Math.min(n,p.salesLogCap??p.logCap)))){
    try{return {...await verifyBatch(p,after,width,afterHash),provider:p.name};}catch{/* Retry the identical first unindexed block. */}
   }
  }

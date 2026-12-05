@@ -40,6 +40,14 @@ test('concurrent deliveries share the conditional storage claim',async()=>{
  assert.equal(answers.filter(x=>x.admitted).length,1);
  assert.equal(bucket.rows.size,1);
 });
+test('five-minute admission is restricted to NFT discovery and expires independently',async()=>{
+ const s=slot+300,bucket=storage(),t=s*1000;
+ assert.equal((await admitForwardClock(signed('nft-discovery-shadow',s),bucket,secret,t)).admitted,true);
+ await assert.rejects(admitForwardClock(signed('nft-discovery-shadow',s),bucket,secret,t+360001),{status:401});
+ for(const op of scheduled.filter(name=>name!=='nft-discovery-shadow')){
+  await assert.rejects(admitForwardClock(signed(op,s),bucket,secret,t),{status:401});
+ }
+});
 test('inactive credentials, unknown or private operations, and mismatched operation or purpose fail before storage',async()=>{
  const deniedStorage={get:()=>assert.fail('inspected storage before authentication')};
  for(const key of [undefined,'','x'.repeat(64),'bc'.repeat(32)]){

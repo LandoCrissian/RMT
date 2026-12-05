@@ -16,7 +16,7 @@ function deployment(block:number,blockHash:string,tx:string,index:number,contrac
 
 // Constructors can emit no logs. Inspect the complete transaction list for one
 // explicitly sampled block, selecting CREATE by a null recipient, never calldata.
-async function sampleDirect(p:ChainProvider,n:number){
+export async function sampleDirect(p:ChainProvider,n:number){
  const raw=await p.rpc('eth_getBlockByNumber',[tag(n),true]) as Record<string,unknown>;
  const header=parseBlock(raw),txs=raw.transactions;
  if(header.number!==n||!Array.isArray(txs)||txs.length>256)throw Error('invalid deployment sample');
@@ -51,35 +51,64 @@ function factoryFrame(trace:unknown,contract:string):'factory-create'|'factory-c
  return null;
 }
 
-export async function scanDeploymentRange(p:ChainProvider,from:number,to:number){
+export async function scanDeploymentRange(p:ChainProvider,from:number,to:number,witness?:ChainProvider){
  if(!Number.isSafeInteger(from)||!Number.isSafeInteger(to)||from<=forwardAnchor.block||to<from)throw Error('outside forward deployment range');
  const queries=[{topics:[ownerEvent,zero]},{topics:[seaEvent]}];
  const logs=await Promise.all(queries.map(q=>p.rpc('eth_getLogs',[{...q,fromBlock:tag(from),toBlock:tag(to)}])));
- const rows=new Map<string,Deployment>();
- const checked=new Set<string>();
+ type Signal={address:string;blockHash:string;transactionHash:string;logIndex:string;topics:string[];data:string};
+ const transactions=new Map<string,{block:number;blockHash:string;signals:Map<string,Signal>}>();
  for(const [i,page] of logs.entries()){
   if(!Array.isArray(page)||page.length>=1000)throw Error('uncertain deployment signal coverage');
   for(const l of page){
-   const block=height(l?.blockNumber),index=height(l?.logIndex);
+   const block=height(l?.blockNumber);
+   height(l?.logIndex);
    if(!hash(l?.blockHash)||!hash(l.transactionHash)||!isAddress(l.address)||block<from||block>to||l.removed===true||
     !Array.isArray(l.topics)||l.topics[0]!==queries[i].topics[0]||(i===0&&l.topics[1]!==zero))throw Error('invalid deployment signal');
    if(l.data!=='0x'||(i===0?(l.topics.length!==3||!/^0x0{24}[0-9a-f]{40}$/.test(l.topics[2])||l.topics[2]===zero):l.topics.length!==1))continue;
-   const contract=l.address.toLowerCase(),key=l.transactionHash+contract;
-   if(checked.has(key))continue;
-   checked.add(key);
-   if(checked.size>6)throw Error('deployment verification budget');
-   const r=await p.rpc('eth_getTransactionReceipt',[l.transactionHash]) as Record<string,unknown>;
-   if(!r||r.status!=='0x1'||r.transactionHash!==l.transactionHash||r.blockHash!==l.blockHash||height(r.blockNumber)!==block||
-    !Array.isArray(r.logs)||!r.logs.some(x=>x.address?.toLowerCase()===contract&&x.blockHash===l.blockHash&&x.transactionHash===l.transactionHash&&x.logIndex===l.logIndex&&x.data===l.data&&JSON.stringify(x.topics)===JSON.stringify(l.topics)))throw Error('unverified signal receipt');
-   const direct=r.to===null&&typeof r.contractAddress==='string'&&r.contractAddress.toLowerCase()===contract;
-   const source=direct?'direct-receipt':factoryFrame(await p.rpc('debug_traceTransaction',
-    [l.transactionHash,{tracer:'callTracer',timeout:'2s'}]),contract);
-   if(!source)continue;
-   const row=deployment(block,l.blockHash,l.transactionHash,index,contract,source);
-   rows.set(row.id,row);
+   const group=transactions.get(l.transactionHash)??{block,blockHash:l.blockHash,signals:new Map<string,Signal>()};
+   if(group.block!==block||group.blockHash!==l.blockHash)throw Error('conflicting deployment transaction');
+   group.signals.set(l.address.toLowerCase(),l);
+   transactions.set(l.transactionHash,group);
   }
  }
- const sample=await sampleDirect(p,to);
- for(const row of sample.rows)rows.set(row.id,row);
- return {rows:[...rows.values()],sample:{block:to,hash:sample.hash}};
+ // Stop before the first whole block beyond the proof allowance. Both log pages
+ // already cover the prefix. The next invocation starts at its exact successor.
+ const groups=[...transactions.entries()].sort((a,b)=>a[1].block-b[1].block);
+ // A dense first block must be admissible as a whole. Use block receipts and
+ // traces for that case, independent of how many transactions emitted signals.
+ const dense=groups.length>4&&groups[4][1].block===from;
+ const through=dense?from:groups.length>4?groups[4][1].block-1:to;
+ let receiptsByTx:Map<string,Record<string,unknown>>|undefined;
+ if(dense){
+  const receipts=await p.rpc('eth_getBlockReceipts',[tag(from)]);
+  if(!Array.isArray(receipts)||receipts.length>2048)throw Error('invalid deployment block receipts');
+  receiptsByTx=new Map(receipts.map(r=>[r.transactionHash,r]));
+ }
+ const tracedBlocks=new Map<string,Promise<Map<string,unknown>>>();
+ function traces(blockHash:string){
+  let pending=tracedBlocks.get(blockHash);
+  if(!pending){
+   pending=(witness??p).rpc('debug_traceBlockByHash',[blockHash,{tracer:'callTracer',timeout:'2s'}]).then(traces=>{
+    if(!Array.isArray(traces)||traces.length>2048||traces.some(item=>!hash(item.txHash)||!item.result)||new Set(traces.map(item=>item.txHash)).size!==traces.length)throw Error('invalid deployment block traces');
+    return new Map(traces.map(item=>[item.txHash,item.result]));
+   });
+   tracedBlocks.set(blockHash,pending);
+  }
+  return pending;
+ }
+ const verified=await Promise.all(groups.filter(([,g])=>g.block<=through).map(async ([tx,g])=>{
+  const receipt=receiptsByTx?receiptsByTx.get(tx):await p.rpc('eth_getTransactionReceipt',[tx]) as Record<string,unknown>;
+  if(!receipt||receipt.status!=='0x1'||receipt.transactionHash!==tx||receipt.blockHash!==g.blockHash||
+   height(receipt.blockNumber)!==g.block||!Array.isArray(receipt.logs))throw Error('unverified signal receipt');
+  const rows:Deployment[]=[];
+  let trace:Promise<unknown>|undefined;
+  for(const [contract,l] of g.signals){
+   if(!receipt.logs.some(x=>x.address?.toLowerCase()===contract&&x.blockHash===l.blockHash&&x.transactionHash===tx&&x.logIndex===l.logIndex&&x.data===l.data&&JSON.stringify(x.topics)===JSON.stringify(l.topics)))throw Error('unverified signal receipt');
+   const direct=receipt.to===null&&typeof receipt.contractAddress==='string'&&receipt.contractAddress.toLowerCase()===contract;
+   const source=direct?'direct-receipt':factoryFrame(witness||dense?(await traces(g.blockHash)).get(tx):await (trace??=p.rpc('debug_traceTransaction',[tx,{tracer:'callTracer',timeout:'2s'}])),contract);
+   if(source)rows.push(deployment(g.block,g.blockHash,tx,height(l.logIndex),contract,source));
+  }
+  return rows;
+ }));
+ return {rows:verified.flat(),through};
 }

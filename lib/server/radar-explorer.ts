@@ -15,7 +15,10 @@ export function explorerMetrics(raw:unknown,address:string,at:number):RadarMetri
  const source='https://robinhoodchain.blockscout.com/token/'+address;
  const field=(value:number):RadarField<number>=>({value,source,at,provider:'blockscout'});
  const holders=radarCount(t.holders_count??t.holders),supply=radarCount(t.total_supply);
- return {...(holders===undefined?{}:{holders:field(holders)}),...(supply===undefined?{}:{indexedSupply:field(supply)})};
+ const metrics:RadarMetrics={};
+ if(supply!==undefined)metrics.indexedSupply=field(supply);
+ if(holders!==undefined&&(t.type!=='ERC-721'||supply===undefined||holders<=supply))metrics.holders=field(holders);
+ return metrics;
 }
 export async function readExplorerState(bucket:R2Bucket|undefined){
  return (await (await bucket?.get(key))?.json<Explorer>())??{next:0,checks:{}};

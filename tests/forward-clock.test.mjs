@@ -13,20 +13,31 @@ test('scheduler is cron-only and signs the exact operation and UTC slot using th
   assert.equal(worker.fetch,undefined);
   assert.equal(config.workers_dev,false);assert.equal(config.preview_urls,false);
   assert.equal(config.observability.traces.enabled,false);assert.equal(config.observability.logs.invocation_logs,true);
-  assert.equal(config.routes,undefined);assert.deepEqual(config.triggers.crons,['7,22,37,52 * * * *']);
+  assert.equal(config.routes,undefined);assert.deepEqual(config.triggers.crons,['2-59/5 * * * *']);
   for(const minute of [7,22,37,52]){
     const seen=[];
     const slot=Math.floor(tick(minute)/900000)*900;
     const report=await runForwardClock(tick(minute),env,async(url,init)=>{
       const op=init.headers['x-rmt-market-operation'];seen.push(op);
       assert.equal(url,endpoint);assert.equal(init.method,'POST');assert.equal(init.redirect,'error');
-      assert.equal(init.headers['x-rmt-clock-slot'],String(slot));
-      const signature=createHmac('sha256',Buffer.from(env.RMT_FORWARD_CLOCK_KEY,'utf8')).update(['rmt-forward-clock-v1',slot,op].join('\n')).digest('hex');
+      const opSlot=op==='nft-discovery-shadow'?Math.floor(tick(minute)/300000)*300:slot;
+      assert.equal(init.headers['x-rmt-clock-slot'],String(opSlot));
+      const signature=createHmac('sha256',Buffer.from(env.RMT_FORWARD_CLOCK_KEY,'utf8')).update(['rmt-forward-clock-v1',opSlot,op].join('\n')).digest('hex');
       assert.equal(init.headers['x-rmt-clock-signature'],signature);
       return Response.json({status:'observed',untrustedExtra:'exclude-me'});
     });
     assert.deepEqual(seen,['nft-radar-enrichment','nft-discovery-shadow',...(minute===7?['sales']:[]),'directory-floors','directory-offers','chain-shadow']);
     assert.equal(report.slot,slot);assert.doesNotMatch(JSON.stringify(report),/exclude-me|ab01/);
+  }
+});
+
+test('intermediate five-minute ticks run only finalized discovery',async()=>{
+  for(const minute of [2,12,17,27,32,42,47,57]){
+    const report=await runForwardClock(tick(minute),env,async(_,init)=>{
+      assert.equal(Number(init.headers['x-rmt-clock-slot']),Math.floor(tick(minute)/300000)*300);
+      return Response.json({status:'observed'});
+    });
+    assert.deepEqual(report.results.map(x=>x.operation),['nft-discovery-shadow']);
   }
 });
 

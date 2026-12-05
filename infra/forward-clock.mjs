@@ -45,11 +45,14 @@ async function dispatch(operation, key, slot, request) {
 
 export async function runForwardClock(scheduledTime, env, request=fetch) {
   const minute = new Date(scheduledTime).getUTCMinutes();
-  if (!Number.isSafeInteger(scheduledTime) || scheduledTime<0 || minute%15!==7) throw Error('Unexpected clock invocation.');
+  if (!Number.isSafeInteger(scheduledTime) || scheduledTime<0 || minute%5!==2) throw Error('Unexpected clock invocation.');
   if (!/^[a-f0-9]{64}$/.test(env.RMT_FORWARD_CLOCK_KEY??'')) throw Error('Clock signing key unavailable.');
   const key = await crypto.subtle.importKey('raw',encoder.encode(env.RMT_FORWARD_CLOCK_KEY),{name:'HMAC',hash:'SHA-256'},false,['sign']);
   const slot = Math.floor(scheduledTime/900_000)*900;
-  const operations = ['nft-radar-enrichment','nft-discovery-shadow',...(minute===7?['sales']:[]),'directory-floors','directory-offers','chain-shadow'];
+  const discoverySlot = Math.floor(scheduledTime/300_000)*300;
+  const operations = minute%15===7
+    ? ['nft-radar-enrichment','nft-discovery-shadow',...(minute===7?['sales']:[]),'directory-floors','directory-offers','chain-shadow']
+    : ['nft-discovery-shadow'];
   const results = [];
   let hold = false, denied = false;
   for (const operation of operations) {
@@ -58,12 +61,12 @@ export async function runForwardClock(scheduledTime, env, request=fetch) {
       results.push({operation,status:denied?'skipped-auth':'skipped-market'});
       continue;
     }
-    const result = await dispatch(operation,key,slot,request);
+    const result = await dispatch(operation,key,operation==='nft-discovery-shadow'?discoverySlot:slot,request);
     results.push(result);
     denied = result.http===401 || result.http===403;
     if (result.hold || result.http===429 || (!chain && ['http-error','dispatch-unavailable','unknown-response'].includes(result.status))) hold=true;
   }
-  return {slot,results};
+  return {slot,discoverySlot,results};
 }
 
 export default {

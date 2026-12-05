@@ -8,8 +8,9 @@ export async function admitForwardClock(request:Request,bucket:R2Bucket|undefine
   const slotText=request.headers.get('x-rmt-clock-slot')??'';
   const signature=request.headers.get('x-rmt-clock-signature')??'';
   const slot=Number(slotText);
+  const interval=op==='nft-discovery-shadow'?300:900;
   if(!secret||!/^[a-f0-9]{64}$/.test(secret)||!operations.has(op)||!/^\d{10}$/.test(slotText)||
-    slot%900!==0||slot*1000>now+5000||now-slot*1000>960000||!/^[a-f0-9]{64}$/.test(signature)){
+    slot%interval!==0||slot*1000>now+5000||now-slot*1000>(interval+60)*1000||!/^[a-f0-9]{64}$/.test(signature)){
     throw new InputError('Invalid collector clock.',401);
   }
   const key=await crypto.subtle.importKey('raw',encoder.encode(secret),{name:'HMAC',hash:'SHA-256'},false,['verify']);

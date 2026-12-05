@@ -31,6 +31,15 @@ test('explorer and market stats preserve distinct source times, supply semantics
  assert.equal(m.floor.value,'0.25 ETH');assert.equal(m.volume.value,'23 WETH');assert.equal(m.sales.value,0);
  assert.equal(v.radarMarketStats({total:{floor_price:1}},'case',at).floor,undefined);
 });
+test('omit impossible ERC-721 holder counts and keep the indexed supply',()=>{
+ const address='0x7a543c61c021e9a5c7949fabdc2f4e0a58088daf';
+ const token={address_hash:address,type:'ERC-721',holders_count:'1193',total_supply:'720'};
+ const metrics=v.explorerMetrics(token,address,at);
+ assert.equal(metrics.holders,undefined);
+ assert.equal(metrics.indexedSupply.value,720);
+ assert.equal(v.explorerMetrics({...token,type:'ERC-1155'},address,at).holders.value,1193);
+ assert.equal(v.explorerMetrics({...token,total_supply:null},address,at).holders.value,1193);
+});
 test('new finalized evidence must change known configuration and cannot regress the checkpoint',()=>{
  const contract='0x'+'a'.repeat(40),projectId='chain-4663-'+contract.slice(2);
  const rows=(block,limit)=>[{projectId,drop:{contract,name:'Case',discoveryBlock:block,chainIdentityBlock:123,phases:[{kind:'public',start:1,end:2,wei:'1',currency:'ETH',limit}]}}];

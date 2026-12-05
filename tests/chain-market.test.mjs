@@ -147,3 +147,26 @@ test('a routed sweep counts independently priced Seaport orders, but rejects dup
   const b=await a.verifyBatch(broken,end-2);assert.equal(b.rows.length,0);assert.equal(b.unclassified,1);
  }
 });
+
+test('sales catch-up clears a quarter-hour of chain growth and retries the same lower bound when a wide response is dense',async()=>{
+ const tip=start+18500,requests=[];let crowded=false;
+ const p={name:'verified-fixture',logCap:8192,salesLogCap:16384,rpc:async(method,params)=>{
+  if(method==='eth_chainId')return '0x1237';
+  if(method==='eth_getBlockByNumber'){
+   const n=params[0]==='finalized'?tip:Number(params[0]);
+   return {number:hex(n),timestamp:hex(a.forwardAnchor.timestamp+Math.floor((n-start)/9)),hash:n===start?a.forwardAnchor.hash:blockHash};
+  }
+  assert.equal(method,'eth_getLogs');
+  const {fromBlock,toBlock}=params[0];requests.push([Number(fromBlock),Number(toBlock)]);
+  if(crowded&&Number(toBlock)-Number(fromBlock)>=8192){
+   return Array.from({length:25},(_,i)=>({...fill,blockNumber:hex(start+10000+i),transactionHash:'0x'+word(i+1)}));
+  }
+  return [];
+ }};
+ let batch=await a.collectChainBatch([p],start,a.forwardAnchor.hash);
+ assert.equal(batch.to,start+16384);assert.ok(batch.to-batch.from+1>8316);
+ assert.deepEqual(requests,[[start+1,start+16384]]);requests.length=0;crowded=true;
+ batch=await a.collectChainBatch([p],start,a.forwardAnchor.hash);
+ assert.equal(batch.to,start+8192);assert.deepEqual(requests,[[start+1,start+16384],[start+1,start+8192]]);
+ const providers=a.chainProviders();assert.ok(providers.every(p=>p.logCap===8192&&p.salesLogCap===16384));
+});

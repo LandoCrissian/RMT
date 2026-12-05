@@ -275,3 +275,54 @@ test('factory initialization signals require the exact successful create frame a
  assert.equal((await run({type:'CALL',calls:[{type:'CALL',error:'reverted',calls:[{type:'CREATE',to:c}]}]})).length,0);
  assert.equal((await run({type:'CALL',calls:[{type:'CREATE',to:'0x'+'7'.repeat(40)}]})).length,0);
 });
+test('deployment proof budgeting preserves whole blocks and reuses transaction proofs for multiple contracts',async()=>{
+ const start=139233,topic='0xd7aca75208b9be5ffc04c6a01922020ffd62b55e68e502e317f5344960279af8';
+ const signals=Array.from({length:12},(_,i)=>{
+  const block=start+100*i;
+  return log({address:'0x'+word(i+20).slice(-40),blockNumber:hex(block),blockHash:id(block),transactionHash:id(i+10),logIndex:'0x0',data:'0x',topics:[topic]});
+ });
+ signals.push({...signals[0],address:'0x'+word(100).slice(-40),logIndex:'0x1'});
+ const p=fake({rows:signals,tip:start+1200}),base=p.rpc,calls=new Map(),checked=[];
+ p.rpc=async(method,args)=>{
+  if(method==='eth_getBlockByNumber'&&args[1]===true)throw Error('sample unavailable');
+  if(method==='eth_getTransactionReceipt'||method==='debug_traceTransaction'){
+   const tx=args[0],logs=signals.filter(s=>s.transactionHash===tx),first=logs[0],key=method+tx;
+   calls.set(key,(calls.get(key)??0)+1);
+   if(method==='debug_traceTransaction')return {type:'CALL',calls:logs.map(s=>({type:'CREATE2',to:s.address}))};
+   checked.push(tx);
+   return {transactionHash:tx,blockNumber:first.blockNumber,blockHash:first.blockHash,status:'0x1',to:first.address,logs};
+  }
+  return base(method,args);
+ };
+ const store=memory();
+ const first=await u.advanceDiscovery(store,[p],now);
+ assert.equal(first.lanes.deployments.through,start+800-1);
+ assert.equal(first.lanes.deployments.observations,9);
+ assert.equal(first.lanes.deployments.directSample,undefined);
+ assert.equal(checked.length,8);
+ const second=await u.advanceDiscovery(store,[p],now);
+ assert.equal(second.lanes.deployments.remaining,0);
+ assert.equal(second.lanes.deployments.observations,4);
+ assert.equal((await u.replayDiscovery(store,'deployments')).rows.length,13);
+ assert.ok([...calls.values()].every(count=>count===1));
+});
+test('five factory transactions in the first block use one complete receipt page and one block-hash-bound trace',async()=>{
+ const n=139233,topic='0xd7aca75208b9be5ffc04c6a01922020ffd62b55e68e502e317f5344960279af8';
+ const rows=Array.from({length:5},(_,i)=>log({address:'0x'+word(i+40).slice(-40),blockNumber:hex(n),blockHash:id(n),transactionHash:id(i+20),logIndex:hex(i),data:'0x',topics:[topic]}));
+ const p=fake({rows,tip:n}),base=p.rpc;let receiptCalls=0,traceCalls=0;
+ p.rpc=async(method,args)=>{
+  if(method==='eth_getBlockReceipts'){
+   assert.deepEqual(args,[hex(n)]);receiptCalls++;
+   return rows.map(l=>({transactionHash:l.transactionHash,blockHash:id(n),blockNumber:hex(n),status:'0x1',to:l.address,logs:[l]}));
+  }
+  return base(method,args);
+ };
+ const witness={name:'pinax',logCap:8192,rpc:async(method,args)=>{
+  assert.equal(method,'debug_traceBlockByHash');assert.equal(args[0],id(n));traceCalls++;
+  return rows.map(l=>({txHash:l.transactionHash,result:{type:'CALL',calls:[{type:'CREATE2',to:l.address}]}}));
+ }};
+ const recorded=await u.advanceDiscovery(memory(),[p,witness],now);
+ assert.equal(recorded.lanes.deployments.through,n);
+ assert.equal(recorded.lanes.deployments.observations,5);
+ assert.equal(receiptCalls,1);assert.equal(traceCalls,1);
+});
