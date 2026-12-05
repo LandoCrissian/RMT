@@ -3,7 +3,7 @@ import test from 'node:test';
 import {build} from 'esbuild';
 
 const {outputFiles:[{text}]}=await build({
-  stdin:{contents:`export * from './lib/public-locales'; export * from './lib/spanish-project-copy'; export {seedProjects} from './lib/catalog'; export {accountContinuation,signInHref} from './lib/account-navigation';
+  stdin:{contents:`export * from './lib/public-locales'; export * from './lib/hub-title'; export * from './lib/spanish-project-copy'; export {seedProjects} from './lib/catalog'; export {accountContinuation,signInHref} from './lib/account-navigation';
   export {maintenanceProtectedPath} from './lib/server/site-availability';`,resolveDir:process.cwd()},
   plugins:[{name:'workers-test',setup(b){
     b.onResolve({filter:/^cloudflare:workers$/},()=>({path:'workers',namespace:'stub'}));
@@ -72,4 +72,15 @@ test('explicit home preference survives returning visits without affecting SEO o
   assert.equal(check('/projects/vamps',es),null);
   assert.equal(check('/?continue=anything',es),null);
   assert.equal(check('/',es,'text/x-component'),null);
+});
+
+test('hydrated Hub tab titles follow the active locale across account navigation and search',()=>{
+  for(const [section,title] of Object.entries({library:'Mi biblioteca',activity:'Actividad',studio:'Estudio de creadores',account:'Mi cuenta',member:'Perfil de miembro'})){
+    assert.equal(api.hubPageTitle('es',section),title+' | RMT');
+  }
+  assert.equal(api.hubPageTitle('en','library'),'My library | RMT');
+  assert.equal(api.hubPageTitle('es','discover'),api.directoryTitle('es'));
+  assert.equal(api.hubPageTitle('es','discover',undefined,undefined,true),'Resultados de búsqueda | RMT');
+  assert.equal(api.hubPageTitle('es','claim',undefined,'FOMO4NFT'),'Reclamar FOMO4NFT | RMT');
+  assert.equal(api.hubPageTitle('es','discover','FOMO4NFT'),'FOMO4NFT | RMT');
 });

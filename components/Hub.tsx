@@ -60,6 +60,7 @@ import type {View as ActivityView} from './ActivityFeed';
 import PublicProfilePage from './PublicProfilePage';
 import ProjectBuilders from './ProjectBuilders';
 import {PROFILE_HANDLE_PATTERN, type PublicProfile} from '@/lib/profiles';
+import {hubPageTitle, type HubSection as Section} from '@/lib/hub-title';
 import { stageLabel, type StudioSession } from './studio-shared';
 import {useSiteSettings} from './use-site-settings';
 import {recordSiteMetric} from '@/lib/client/site-metrics';
@@ -96,17 +97,10 @@ const ReviewQueue = dynamic(() => import('./ReviewQueue'), {loading: WorkspaceLo
 const ClaimProject = dynamic(() => import('./ClaimProject'), {loading: WorkspaceLoading});
 const ProfileEditor = dynamic(() => import('./ProfileEditor'), {loading: WorkspaceLoading});
 
-type Section = 'discover' | 'activity' | 'library' | 'games' | 'music' | 'tools' | 'studio' | 'review' | 'claim' | 'account' | 'profile' | 'member' | 'control';
 type Session = StudioSession;
 const emptySession: Session = { authenticated: false, userId: null, displayName: null, isAdmin: false };
 const legacyCategories = Object.entries(legacyPrimary).map(([name,id],position) => ({id,name,position,archived:false}));
 const categorySections: Partial<Record<Section,string>> = {games:legacyPrimary.Games, music:legacyPrimary.Music, tools:legacyPrimary.Tools};
-const sectionTitles: Record<Section, string> = {
-  discover: 'RMT — Robinhood Chain Projects, Games & Apps',
-  library: 'My library | RMT', games: 'Games | RMT', music: 'Music | RMT', tools: 'Tools | RMT',
-  studio: 'Builder Studio | RMT', review: 'Review queue | RMT', claim: 'Claim a project | RMT', account: 'My account | RMT',
-  activity: 'Activity | RMT', profile: 'My profile | RMT', member: 'Member profile | RMT', control:'Control Center | RMT',
-};
 type DirectoryReturn={query:string;categories:string[];sort:DirectorySort;paging:{key:string;page:number};top:number};
 const returnableSections=['discover','games','music','tools','library'];
 const readDirectoryReturn=()=>history.state?.rmtDirectoryReturn as DirectoryReturn|undefined;
@@ -474,11 +468,8 @@ function HubContent({ initialNow,publishedEvents,marketEnabled,initialProjectId,
   useEffect(() => {
     // The server emits canonical metadata for direct requests. Keep the browser
     // tab title in step with in-app history navigation as well.
-    document.title = selected ? `${selected.name} | RMT`
-      : claimProject ? `Claim ${claimProject.name} | RMT`
-      : normalizeProjectQuery(query) && !['studio', 'review', 'claim', 'account', 'activity', 'profile', 'member', 'control'].includes(section) ? 'Search results | RMT'
-      : sectionTitles[section];
-  }, [selected, claimProject, section, query]);
+    document.title = hubPageTitle(language,section,selected?.name,claimProject?.name,Boolean(normalizeProjectQuery(query)));
+  }, [language, selected, claimProject, section, query]);
 
   function navigateShowcase(project:Project,updates=false){
     const wasOpen=!!selected;

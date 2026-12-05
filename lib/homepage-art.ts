@@ -1,5 +1,5 @@
 import type {Metadata} from 'next';
-import {publicPageAlternates, type PublicLanguage} from './public-locales';
+import {directoryTitle, publicPageAlternates, type PublicLanguage} from './public-locales';
 import {InputError} from './submission-validation';
 
 export const flagship = '/social/home-ecosystem-v2.jpg';
@@ -13,7 +13,7 @@ export function homepageArtwork(value:unknown):string {
   throw new InputError('Choose an RMT homepage image or upload a new one.');
 }
 export function homepageMetadata(path:string, language: PublicLanguage = 'en'):Metadata {
-  const title=language==='es'?'RMT — Proyectos, juegos y aplicaciones de Robinhood Chain':'RMT — Robinhood Chain Projects, Games & Apps';
+  const title=directoryTitle(language);
   const description=language==='es'?'Descubre juegos, aplicaciones y coleccionables de Robinhood Chain. Explora el directorio independiente de RMT sin cuenta ni billetera.':'Explore the independent directory of Robinhood Chain games, apps, NFT projects and community tools. Browse without an account or wallet.';
   const url=language==='es'?'https://rmtlaunch.fun/es':'https://rmtlaunch.fun/';
   const selected=homepageArtwork(path), spanish=language==='es';

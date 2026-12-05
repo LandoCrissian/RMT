@@ -84,3 +84,7 @@ export function preferredPublicHome(request: Request): Response | null {
   if(!cookie.split(';').some(pair=>pair.trim()===languagePreference+'=es')) return null;
   return new Response(null,{status:307,headers:{location:'/es','cache-control':'private, no-store',vary:'Cookie, Accept'}});
 }
+
+export function directoryTitle(language: PublicLanguage) {
+  return language === 'es' ? 'RMT — Proyectos, juegos y aplicaciones de Robinhood Chain' : 'RMT — Robinhood Chain Projects, Games & Apps';
+}

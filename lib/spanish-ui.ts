@@ -1,4 +1,5 @@
 const messages: Record<string,string> = {
+  "Claim": "Reclamar", "Claim a project": "Reclamar un proyecto", "Member profile": "Perfil de miembro",
   "Creator ecosystem": "Ecosistema del creador",
   "Card presentation": "Presentación de tarjetas",
   "Gallery": "Galería",
