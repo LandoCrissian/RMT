@@ -23,6 +23,7 @@ export function LammbMintDesk({language='en',portable=false,images={},radar}:{la
   {radar?<UtilityTitle title={es?'Radar de acuñación':'Mint Radar'} kicker={<UtilityStatus>{es?'Público · solo lectura':'Public · read-only'}</UtilityStatus>}
    description={es?'Explora colecciones, consulta próximas acuñaciones y verifica cupos públicos compatibles.':'Explore collections, track upcoming mints, and check supported public wallet caps.'}>
     <MintWalletShortcut es={es}/>
+    <a className="md-assist-entry" href={'/mint-assist/'+(es?'?lang=es':'')}>{es?'Mint Assist · Prueba para el propietario':'Mint Assist · Owner testnet'}</a>
   </UtilityTitle>:<header className="md-intro"><div><p className="md-eyebrow">{t.intro}</p><h1>{t.title}</h1><p className="md-dek">{t.dek}</p></div><span className="md-mode"><span/>{t.preview}</span></header>}
   {radar}
   {!radar&&<>

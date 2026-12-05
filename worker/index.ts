@@ -4,6 +4,7 @@ import { runWithConnectorBinding } from "../lib/connector-context";
 import type { ConnectorBinding } from "../lib/connector-contract.mjs";
 import { proxyFirebaseAuth } from "../lib/server/firebase-auth-proxy";
 import { hiddenSponsorshipResponse, maintenanceResponse, normalizedRoutePath } from "../lib/server/site-availability";
+import { mintAssistResponse } from '../lib/server/mint-assist-owner';
 
 import {preferredPublicHome, publicRouteLanguage, withPublicRouteLanguage} from "../lib/public-locales";
 
@@ -39,6 +40,8 @@ const worker = {
     return runWithConnectorBinding(binding, async () => {
       const siteDb=(env as Cloudflare.Env & {DB?:D1Database}).DB;
       if(siteDb){const unavailable=await maintenanceResponse(request,siteDb);if(unavailable)return unavailable;}
+      const mintAssist=await mintAssistResponse(request,env);
+      if(mintAssist)return mintAssist;
       const redirect=legacyProjectRedirect(request);
       if(redirect)return redirect;
       const response = await handler.fetch(withPublicRouteLanguage(request), env, ctx);

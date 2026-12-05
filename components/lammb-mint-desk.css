@@ -196,3 +196,5 @@
 .radar-source-copy{font-size:.8rem;margin:.65rem 0}
 .radar-source-banner{display:block;width:100%;max-height:150px;object-fit:cover;border-radius:6px;margin:.5rem 0}
 .radar-field-metrics dd:last-child{flex-basis:100%;gap:4px;flex-wrap:wrap}
+
+.md-assist-entry{display:inline-flex;align-items:center;min-height:44px;padding:.45rem .75rem;border:1px solid var(--ut-edge);border-radius:.55rem;color:var(--ut-accent);font-weight:650;font-size:.875rem;text-decoration:none}.md-assist-entry:hover,.md-assist-entry:focus-visible{border-color:var(--ut-accent);text-decoration:underline}
