@@ -9,7 +9,10 @@ for (const [engine,width,height] of [[webkit,320,568],[webkit,375,812],[webkit,3
     const page = await browser.newPage({viewport:{width,height},extraHTTPHeaders:{DNT:'1'}});
     const catalogResponse = await page.request.get(new URL('/api/catalog',origin).href);
     assert.ok(catalogResponse.ok());
-    await page.goto(origin,{waitUntil:'domcontentloaded'});
+    await Promise.all([
+      page.waitForResponse(response=>new URL(response.url()).pathname==='/api/session' && response.ok()),
+      page.goto(origin,{waitUntil:'domcontentloaded'}),
+    ]);
     const {categories,projects} = await catalogResponse.json();
     const trigger = page.getByRole('button',{name:'Filters',exact:true});
     const dialog = page.getByRole('dialog',{name:'Categories'});
@@ -64,11 +67,13 @@ for (const [engine,width,height] of [[webkit,320,568],[webkit,375,812],[webkit,3
       await chips.getByRole('button',{name:'Reset filters',exact:true}).click();
       await chips.waitFor({state:'detached'});
       assert.equal(await count.innerText(),String(projects.length));
-      const search=page.getByRole('searchbox');await search.fill('no-matching-project-for-filter-qa');
+      const search=page.getByRole('combobox',{name:'Search projects and experiences',exact:true});
+      await search.fill('no-matching-project-for-filter-qa');
       await trigger.click();await option(first.name).focus();await page.keyboard.press('Space');
       assert.equal(await option(first.name).isChecked(),true);
       await dialog.getByRole('button',{name:'Apply (0)',exact:true}).click();
       assert.equal(await count.innerText(),'0');
+      await page.getByRole('heading',{name:'No projects found.',exact:true}).waitFor();
     }
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
     console.log(engine.name(),width+'×'+height,'category counts, draft, cancel, focus, apply, chips, clear and layout passed');
