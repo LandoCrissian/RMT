@@ -12,6 +12,7 @@ import {ethPrice} from '../lib/lammb-mint-wallet';
 import {priceEth} from '../lib/lammb-mint-radar';
 import {useProjectLibrary,type SessionStatus} from './use-project-library';
 import type {StudioSession} from './studio-shared';
+import {RadarTestnetScheduling} from './RadarTestnetScheduling';
 import {RadarIntelligence,RadarProjectTimeline,useRadarIntelligence} from './RadarIntelligence';
 import {RadarArtwork,RadarCollectionEvidence} from './RadarCollectionEvidence';
 import {radarAddress} from '../lib/radar-intelligence';
@@ -41,7 +42,6 @@ export function MintRadarFeed({rows:marketRows,initial,es,incomplete,profiles={}
  const walletPanel=useRef<HTMLDetailsElement>(null),walletInput=useRef<HTMLInputElement>(null);
  const {intel,error:intelError}=useRadarIntelligence();
  const rows=useMemo(()=>keepEnrichedCollections(mergePublicMintRows(marketRows,finder?observations:null,now,profiles),intelError?[]:intel?.data??[],es),[marketRows,finder,observations,now,profiles,intel?.data,intelError,es]);
- const needsSession=personal||rows.some(x=>x.profile?.id);
  useEffect(()=>{
   if(!finder)return;
   const end=new AbortController();let pending=false;
@@ -68,14 +68,14 @@ export function MintRadarFeed({rows:marketRows,initial,es,incomplete,profiles={}
   try{const raw:unknown=JSON.parse(localStorage.getItem(savesKey)??'[]');if(Array.isArray(raw))setSavedMints(raw.filter(x=>typeof x==='string'&&x.length<=120).slice(0,50));}catch{}
   return()=>{clearInterval(tick);call.current?.abort();};
  },[]);
- useEffect(()=>{if(!needsSession)return;
+ useEffect(()=>{
   const ctrl=new AbortController();setSessionState('loading');
   fetch('/api/session',{cache:'no-store',signal:ctrl.signal}).then(async r=>{
    if(!r.ok)throw Error();const data=await r.json() as StudioSession;
    if(!ctrl.signal.aborted){setSession(data);setSessionState('ready');}
   }).catch(()=>{if(!ctrl.signal.aborted)setSessionState('error');});
   return()=>ctrl.abort();
- },[needsSession,sessionRev]);
+ },[sessionRev]);
  const [followBusy,setFollowBusy]=useState(false);
  const [followList,setFollowList]=useState<{account:string;ids:string[]}|null>(null),[followError,setFollowError]=useState(false);
  const account=session.authenticated&&!session.suspended?session.userId:null;
@@ -185,6 +185,8 @@ export function MintRadarFeed({rows:marketRows,initial,es,incomplete,profiles={}
  return <>
   <section id="mint-highlights" aria-labelledby="radar-feed-title" className="radar-feed">
    <LammbMintWarmup/>
+   {sessionState==='ready'&&session.authenticated&&session.provider==='firebase'&&session.emailVerified&&
+    !session.suspended&&session.controlRole==='owner'&&<RadarTestnetScheduling es={es}/>}
    <div className="radar-toolbar">
     <div className="md-section-title radar-toolbar-heading">
      <h2 id="radar-feed-title">{t('Mint highlights','Acuñaciones destacadas')}</h2>
