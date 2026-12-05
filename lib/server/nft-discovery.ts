@@ -309,22 +309,22 @@ export async function advanceDiscovery(store:Store|undefined,providers:ChainProv
   collected=await Promise.all(first.map(async result=>{
    const {lane,p,tip}=result,cursor=previous.lanes[lane];
    let {segment,learned}=result;
-    if(segment&&p&&tip&&p.logCap>=4096){
-     for(let pass=1;pass<(lane==='mints'?4:2);pass++){
-      if(!segment||segment.to.number>=tip.number)break;
-      try{
-       const extra=await prepare(p,lane,{...cursor,point:segment.to},tip,learned??8192,segment.to,true,traceWitness);
-       if(!extra||segment.rows.length+extra.rows.length>=4000)break;
-       const merged:Segment={...segment,to:extra.to,rows:[...segment.rows,...extra.rows]};
-       const receiptBlocks=(segment.receiptBlocks??0)+(extra.receiptBlocks??0);
-       if(receiptBlocks)merged.receiptBlocks=receiptBlocks;
-       if(extra.sample){merged.samples=[...(segment.samples??(segment.sample?[segment.sample]:[])),extra.sample];merged.sample=extra.sample;}
-       if(segmentSize(merged)>maxSegmentBytes)break;
-       segment=merged;
-       if(lane==='mints')learned=nextMintSpan(extra.to.number-extra.from+1,extra.rows.length);
-      }catch(e){if(e instanceof Divergence)throw e;break;}
-     }
+   if(segment&&p&&tip&&p.logCap>=4096){
+    for(let pass=1;pass<(lane==='mints'?4:2);pass++){
+     if(!segment||segment.to.number>=tip.number)break;
+     try{
+      const extra=await prepare(p,lane,{...cursor,point:segment.to},tip,learned??8192,segment.to,true,traceWitness);
+      if(!extra||segment.rows.length+extra.rows.length>=4000)break;
+      const merged:Segment={...segment,to:extra.to,rows:[...segment.rows,...extra.rows]};
+      const receiptBlocks=(segment.receiptBlocks??0)+(extra.receiptBlocks??0);
+      if(receiptBlocks)merged.receiptBlocks=receiptBlocks;
+      if(extra.sample){merged.samples=[...(segment.samples??(segment.sample?[segment.sample]:[])),extra.sample];merged.sample=extra.sample;}
+      if(segmentSize(merged)>maxSegmentBytes)break;
+      segment=merged;
+      if(lane==='mints')learned=nextMintSpan(extra.to.number-extra.from+1,extra.rows.length);
+     }catch(e){if(e instanceof Divergence)throw e;break;}
     }
+   }
    return {...result,segment,learned};
   }));
  }

@@ -24,15 +24,16 @@ type Method='eth_chainId'|'eth_getBlockByNumber'|'eth_getLogs'|'eth_getTransacti
 type Rpc=(method:Method,params:unknown[])=>Promise<unknown>;
 export type ChainProvider={name:string;rpc:Rpc;logCap:number;salesLogCap?:number};
 export function rpcProvider(name:string,url:string,logCap:number,fetcher:typeof fetch=fetch,permit=()=>true):ChainProvider {
- let remaining=32,nextPinaxRequest=0;
+ let remaining=32,nextPinaxRequest=0,cooling=false;
  return {name,logCap,async rpc(method,params){
   async function request(){
-   if(remaining--<=0||!permit())throw Error('request budget');
+   if(cooling||remaining--<=0)throw Error('request budget');
    if(name==='pinax'){
     const slot=Math.max(Date.now(),nextPinaxRequest);
     nextPinaxRequest=slot+250;
     if(slot>Date.now())await new Promise(resolve=>setTimeout(resolve,slot-Date.now()));
    }
+   if(cooling||!permit())throw Error('request budget');
    return fetcher(url,{method:'POST',redirect:'manual',headers:{'content-type':'application/json'},
     body:JSON.stringify({jsonrpc:'2.0',id:1,method,params}),signal:AbortSignal.timeout(8500)});
   }
@@ -44,6 +45,7 @@ export function rpcProvider(name:string,url:string,logCap:number,fetcher:typeof 
     nextPinaxRequest=Math.max(nextPinaxRequest,Date.now()+Number(delay)*1000);
     response=await request();
    }
+   if(response.status===429)cooling=true;
   }
   if(!response.ok){void response.body?.cancel().catch(()=>{});throw Error(response.status===413?'RPC response too large':'provider unavailable');}
   const body=safeObject(JSON.parse(await boundedBody(response,4_000_000)));

@@ -170,3 +170,13 @@ test('sales catch-up clears a quarter-hour of chain growth and retries the same 
  assert.equal(batch.to,start+8192);assert.deepEqual(requests,[[start+1,start+16384],[start+1,start+8192]]);
  const providers=a.chainProviders();assert.ok(providers.every(p=>p.logCap===8192&&p.salesLogCap===16384));
 });
+test('Pinax charges its bounded rate-limit retry and defers an extended cooldown to the next tick',async()=>{
+ const limited=seconds=>new Response(null,{status:429,headers:{'retry-after':String(seconds)}});
+ let calls=0,charged=0;
+ const p=a.rpcProvider('pinax','https://example.invalid',8192,async()=>++calls===1?limited(0):Response.json({jsonrpc:'2.0',id:1,result:'0x1237'}),()=>{charged++;return true;});
+ assert.equal(await p.rpc('eth_chainId',[]),'0x1237');assert.equal(calls,2);assert.equal(charged,2);
+ let delayed=0;
+ const q=a.rpcProvider('pinax','https://example.invalid',8192,async()=>{delayed++;return limited(60);});
+ await assert.rejects(q.rpc('eth_chainId',[]));await assert.rejects(q.rpc('eth_chainId',[]));
+ assert.equal(delayed,1);
+});
