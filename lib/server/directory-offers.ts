@@ -64,7 +64,7 @@ export async function refreshDirectoryOffers(bucket:R2Bucket|undefined,bootstrap
  const quotes=Object.fromEntries(Object.entries(saved?.quotes??{}).filter(([,q])=>validOffer(q,now)));
  const lease=await bucket.put(key,JSON.stringify({attempt:now,next,quotes}),{onlyIf:prior?{etagMatches:prior.etag}:{etagDoesNotMatch:'*'}});
  if(!lease)return {status:'recent' as const};
- let processed=0,covered=0;
+ let processed=0,covered=0,verified=0;
  let status:'observed'|'limited'|'credential-rejected'='observed';
  const deadline=AbortSignal.timeout(17_000);
  for(;processed<Math.min(batchSize,directoryFloorMarkets.length)&&!deadline.aborted;){
@@ -79,11 +79,14 @@ export async function refreshDirectoryOffers(bucket:R2Bucket|undefined,bootstrap
    if(response.status===401||response.status===403){status='credential-rejected';void response.body?.cancel().catch(()=>{});break;}
    if(!response.ok||!/^application\/(?:[\w.+-]+\+)?json\b/i.test(response.headers.get('content-type')??'')){void response.body?.cancel().catch(()=>{});continue;}
    const payload=JSON.parse(await boundedBody(response,128_000));
+   if(!Array.isArray(payload?.offers)||payload.offers.length>1)continue;
+   covered++;
    const quote=bestCollectionOffer(payload,pin,Date.now());
-   if(quote){quotes[pin.projectId]=quote;covered++;}
+   if(quote){quotes[pin.projectId]=quote;verified++;}
    else delete quotes[pin.projectId];
   }catch{/* Provider or response validation failed. Keep an observation only through its original expiry. */}
  }
  const written=await bucket.put(key,JSON.stringify({attempt:now,next:(next+processed)%directoryFloorMarkets.length,quotes}),{onlyIf:{etagMatches:lease.etag}});
- return {status:written?status:'unavailable',processed,covered};
+ const outcome=status==='observed'&&covered<processed?'incomplete':status;
+ return {status:written&&processed>0?outcome:'unavailable',processed,covered,verified};
 }
