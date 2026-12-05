@@ -48,8 +48,24 @@ async function open(key:CryptoKey,state:Cipher){
   if(!keyPattern.test(token))throw Error('Invalid stored market credential');
   return token;
 }
+// Issuance metadata is supplied with the bootstrap by the operator. Binding it to
+// the exact token prevents a secret replacement from inheriting a predecessor's expiry.
+async function bootstrapExpiry(metadata:string|undefined,token:string,now:number){
+  if(!metadata||metadata.length>512)return undefined;
+  try{
+    const record=JSON.parse(metadata);
+    if(typeof record?.expires_at!=='string'||!/^[a-f0-9]{64}$/.test(record.sha256))return undefined;
+    const expiresAt=Date.parse(record.expires_at);
+    if(!dateOk(expiresAt)||expiresAt<=now||expiresAt>now+8*24*hour)return undefined;
+    const bytes=new Uint8Array(await crypto.subtle.digest('SHA-256',encoder.encode(token)));
+    const fingerprint=Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('');
+    return fingerprint===record.sha256?expiresAt:undefined;
+  }catch{return undefined;}
+}
+const verifiedRead=(snapshot:MarketSnapshot)=>snapshot.covered>0&&!snapshot.failures?.['http-401']&&
+  !snapshot.failures?.['http-403']&&!snapshot.failures?.['http-429'];
 export async function collectWithOpenSeaRotation(bucket:R2Bucket,bootstrap:string,secret:string|undefined,now:number,collect:Collect,
-  read:typeof fetch=fetch):Promise<{snapshot:MarketSnapshot;rotation?:Report}>{
+  read:typeof fetch=fetch,bootstrapMetadata?:string):Promise<{snapshot:MarketSnapshot;rotation?:Report}>{
   const fallback=(rotation?:Report)=>collect(bootstrap).then(snapshot=>({snapshot,...(rotation?{rotation}:{})}));
   if(!secret)return fallback();
   if(!/^[0-9a-f]{64}$/i.test(secret))return fallback({status:'failed'});
@@ -62,21 +78,25 @@ export async function collectWithOpenSeaRotation(bucket:R2Bucket,bootstrap:strin
     if(!isState(state))throw Error('Invalid market credential state');
     if(state.active)active=await open(key,state.active);
   }catch{return fallback({status:'failed'});}
-  const expiry=state.active?.expiresAt;
-  const existing=expiry&&expiry>now&&active?active:bootstrap;
+  const expiry=active&&state.active!.expiresAt>now?state.active!.expiresAt:undefined;
+  const existing=expiry?active!:bootstrap;
   let stateEtag=current?.etag;
   const usingExisting=async(status:Report['status'],nextAttemptAt?:number)=>{
-    const snapshot=await collect(existing);
-    if(stateEtag && existing!==bootstrap && snapshot.covered===0 && snapshot.failures?.['http-401'] && !snapshot.failures?.['http-429']){
-      // An unexpired key can be revoked. A confirmed bootstrap can serve reads immediately.
-      const replacement=await collect(bootstrap);
-      if(replacement.covered>0 && !replacement.failures?.['http-401'] && !replacement.failures?.['http-403'] && !replacement.failures?.['http-429']){
-        const retry=Math.max(now+retryFloor,state.retryAt,nextAttemptAt??0);
-        await bucket.put(objectKey,JSON.stringify({version:1,failures:state.failures,retryAt:retry}),
-          {onlyIf:{etagMatches:stateEtag}});
-        return {snapshot:replacement,rotation:{status:'deferred' as const,nextAttemptAt:retry}};
+    let snapshot=await collect(existing);
+    const revoked=Boolean(expiry&&snapshot.covered===0&&snapshot.failures?.['http-401']&&!snapshot.failures?.['http-429']);
+    if(revoked&&existing!==bootstrap)snapshot=await collect(bootstrap);
+    if(!expiry||revoked){
+      const supplied=verifiedRead(snapshot)?await bootstrapExpiry(bootstrapMetadata,bootstrap,now):undefined;
+      // A verified bootstrap can be adopted during backoff without another issuance.
+      // A conclusive revocation drops the old credential even if its replacement fails.
+      if(supplied||revoked){
+        const retry=Math.max(state.retryAt,nextAttemptAt??0,revoked?now+retryFloor:0);
+        const sealed=supplied?await seal(key,bootstrap,supplied):undefined;
+        const saved=await bucket.put(objectKey,JSON.stringify({version:1,failures:state.failures,retryAt:retry,active:sealed}),
+          {onlyIf:stateEtag?{etagMatches:stateEtag}:{etagDoesNotMatch:'*'}});
+        return {snapshot,rotation:{status:saved&&verifiedRead(snapshot)?'deferred' as const:'failed' as const,
+          ...(saved&&supplied?{expiresAt:supplied}:{}),...(retry?{nextAttemptAt:retry}:{})}};
       }
-      return {snapshot:replacement,rotation:{status:'failed' as const,nextAttemptAt}};
     }
     return {snapshot,rotation:{status,...(expiry?{expiresAt:expiry}:{}),...(nextAttemptAt?{nextAttemptAt}:{})}};
   };
@@ -100,7 +120,7 @@ export async function collectWithOpenSeaRotation(bucket:R2Bucket,bootstrap:strin
     if(candidate.token&&candidate.expiresAt&&candidate.token!==existing){
       proposed=await collect(candidate.token);
       // A verified read proves credential health. Market completeness is validated separately on publication.
-      if(proposed.covered>0&&!proposed.failures?.['http-401']&&!proposed.failures?.['http-403']&&!proposed.failures?.['http-429']){
+      if(verifiedRead(proposed)){
         const sealed=await seal(key,candidate.token,candidate.expiresAt);
         const confirmed=await bucket.put(objectKey,JSON.stringify({version:1,retryAt:0,failures:0,active:sealed}),
           {onlyIf:{etagMatches:lock.etag}});
@@ -109,7 +129,7 @@ export async function collectWithOpenSeaRotation(bucket:R2Bucket,bootstrap:strin
     }
   }catch{/* Preserve the current credential. Provider and storage errors never leave this boundary. */}
   if(wait>retryAt){
-    try{await bucket.put(objectKey,JSON.stringify({...pending,retryAt:wait}),{onlyIf:{etagMatches:lock.etag}});}catch{/* The original retry remains recorded. */}
+    try{const updated=await bucket.put(objectKey,JSON.stringify({...pending,retryAt:wait}),{onlyIf:{etagMatches:lock.etag}});if(updated)stateEtag=updated.etag;}catch{/* The original retry remains recorded. */}
   }
   // A refresh that hit a read limit must not immediately switch credentials to retry it.
   if(proposed?.failures?.['http-429'])return {snapshot:proposed,rotation:{status:'failed',...(expiry?{expiresAt:expiry}:{}),nextAttemptAt:wait}};

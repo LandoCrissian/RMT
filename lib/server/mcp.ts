@@ -115,7 +115,7 @@ async function callTool(request: Request, input: unknown, background?: (task:Pro
       const env=runtime();
       const access=await controlRole(database(),user.userId,env.RMT_ADMIN_USER_IDS);
       if(access.role!=='owner')throw new InputError('RMT owner access is required.',403);
-      result=await refreshMarket(env.BUCKET,env.RMT_OPENSEA_READ_TOKEN,Date.now(),env.RMT_OPENSEA_ROTATION_KEY);
+      result=await refreshMarket(env.BUCKET,env.RMT_OPENSEA_READ_TOKEN,Date.now(),env.RMT_OPENSEA_ROTATION_KEY,env.RMT_OPENSEA_BOOTSTRAP_METADATA);
     } else if (params.name === "rmt_identity") {
       const access=await controlRole(database(),user.userId,runtime().RMT_ADMIN_USER_IDS);
       const linked=await database().prepare('SELECT 1 AS found FROM account_links WHERE legacy_user_id=?').bind(user.userId).first();

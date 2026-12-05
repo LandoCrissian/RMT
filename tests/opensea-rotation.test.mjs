@@ -91,3 +91,32 @@ test('a revoked unexpired cached key yields to a verified bootstrap',async()=>{
  assert.deepEqual(used,[next,boot]);assert.equal(result.snapshot.covered,24);
  assert.equal(result.rotation.status,'deferred');assert.equal(db.read().active,undefined);
 });
+const metadata=async(token,expiresAt)=>JSON.stringify({
+ sha256:Buffer.from(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(token))).toString('hex'),
+ expires_at:new Date(expiresAt).toISOString()
+});
+test('provider expiry is recorded only for a matching bootstrap and positive data, with issuance backoff preserved',async()=>{
+ const db=storage(), expiresAt=now+7*24*hour,meta=await metadata(boot,expiresAt);
+ const busy=async()=>Response.json({},{status:429,headers:{'retry-after':'90000'}});
+ const first=await rotate(db,boot,secret,now,async()=>summary(23,{'http-404':1}),busy,meta);
+ assert.equal(first.rotation.expiresAt,expiresAt);assert.equal(first.rotation.nextAttemptAt,now+90_000_000);
+ assert.equal(db.read().active.expiresAt,expiresAt);assert.equal(db.read().retryAt,now+90_000_000);
+ const unexpected=async()=>{throw Error('unexpected issuance during cooldown');};
+ const second=await rotate(db,boot,secret,now+hour,async()=>summary(),unexpected,meta);
+ assert.deepEqual(second.rotation,{status:'current',expiresAt});
+ const revoked=await rotate(db,boot,secret,now+2*hour,async()=>summary(0,{'http-401':1}),unexpected,meta);
+ assert.equal(revoked.rotation.status,'failed');assert.equal(revoked.rotation.expiresAt,undefined);
+ assert.equal(db.read().active,undefined);assert.equal(db.read().retryAt,now+90_000_000);
+});
+test('mismatched, expired and unverified bootstrap metadata cannot create an active credential',async()=>{
+ for(const [data,snapshot] of [
+  [await metadata(next,now+7*24*hour),summary()],
+  [await metadata(boot,now),summary()],
+  [await metadata(boot,now+7*24*hour),summary(0,{'http-401':1})],
+  [await metadata(boot,now+7*24*hour),summary(1,{'http-429':1})],
+ ]){
+  const db=storage();
+  const result=await rotate(db,boot,secret,now,async()=>snapshot,async()=>new Response(null,{status:503}),data);
+  assert.equal(db.read().active,undefined);assert.equal(result.rotation.expiresAt,undefined);
+ }
+});

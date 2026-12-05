@@ -86,7 +86,7 @@ export function POST(request:Request){return handle(async()=>{
   try{
     const result=kind==='chain'?await refreshChainShadow(env.BUCKET,chainProviders(env.RMT_ALCHEMY_ROBINHOOD_KEY)):
       kind==='floors'?await refreshDirectoryFloors(env.BUCKET,env.RMT_OPENSEA_READ_TOKEN,env.RMT_OPENSEA_ROTATION_KEY):
-      await refreshMarket(env.BUCKET,env.RMT_OPENSEA_READ_TOKEN,at,env.RMT_OPENSEA_ROTATION_KEY);
+      await refreshMarket(env.BUCKET,env.RMT_OPENSEA_READ_TOKEN,at,env.RMT_OPENSEA_ROTATION_KEY,env.RMT_OPENSEA_BOOTSTRAP_METADATA);
     waitUntil(record(result));
     if(kind==='floors'&&result.status==='observed'){
       waitUntil(refreshMintRadar(env.BUCKET,env.RMT_OPENSEA_READ_TOKEN,env.RMT_OPENSEA_ROTATION_KEY).catch(()=>undefined));
