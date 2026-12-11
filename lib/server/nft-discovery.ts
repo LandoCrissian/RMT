@@ -163,7 +163,8 @@ const maxSegmentBytes=2_000_000;
 // A single fully verified mint block can produce more retained evidence than a
 // normal scan page. Keep the exception below the RPC body budget and never
 // extend it to arbitrary log ranges or multi-block joins.
-const maxReceiptSegmentBytes=2_500_000;
+// A 10k ERC-721 burst retains about 5 MB after including transaction IDs.
+const maxReceiptSegmentBytes=6_500_000;
 type Cursor={anchor:number;floor:number;point:Point;segment:string|null;span?:number};
 type State={version:1;anchor:Point;floor:number;lanes:Record<Lane,Cursor>};
 type Segment={version:1;lane:Lane;from:number;to:Point;prior:string|null;rows:Evidence[];receiptBlocks?:number;sample?:Point;samples?:Point[]};
@@ -364,16 +365,22 @@ export async function replayDiscovery(store:Pick<Store,'get'>,lane:Lane,page?:{k
  let key=page?page.key:cursor.segment, through=page?.through??cursor.point.number, expectedHash=page?page.hash:cursor.point.hash;
  const pageEnd=through;
  const rows:Evidence[]=[];
+ let replayBytes=0;
  for(let steps=0;key&&steps<4;steps++){
   const name=key.split('/').at(-1);
   if(!name||!/^[a-f0-9]{64}\.json$/.test(name)||key!==prefix+lane+'/'+name)throw Error('invalid replay path');
   const body=await (await store.get(key))?.text();
   if(!body||await contentDigest(body)+'.json'!==name)throw Error('missing or changed evidence');
+  // Keep the original four-page replay memory budget. Return the cursor
+  // before consuming a large next page so the next call starts there.
+  const bytes=new TextEncoder().encode(body).length;
+  if(replayBytes+bytes>4*maxSegmentBytes)break;
+  replayBytes+=bytes;
   const segment=JSON.parse(body) as Segment;
   if(segment.version!==1||segment.lane!==lane||segment.to.number!==through||
    expectedHash&&segment.to.hash!==expectedHash||!Number.isSafeInteger(segment.from)||segment.from<cursor.floor||
    segment.from>through||!Array.isArray(segment.rows)||segment.rows.some(row=>row.block<segment.from||row.block>through)||
-   !fitsSegment(segment,new TextEncoder().encode(body).length)||
+   !fitsSegment(segment,bytes)||
    (segment.from===cursor.floor?segment.prior!==null:typeof segment.prior!=='string'))throw Error('invalid evidence chain');
   rows.push(...segment.rows);
   through=segment.from-1;
