@@ -27,3 +27,17 @@ test('MultiSea profile publishes separate bilingual social cards without overrid
  assert.deepEqual(appSocialMetadata(undefined,'en'),{});
  assert.deepEqual(appSocialMetadata('other-app','es'),{});
 });
+
+test('reviewed apps expose distinct localized share images with canonical links',()=>{
+ const urls=new Set();
+ for(const slug of ['blockscout','defillama','pons','hoodscan','growthepie','chainlist','noxa','geckoterminal','dexscreener']){
+  for(const lang of ['en','es']){
+   const {openGraph,twitter}=appSocialMetadata(slug,lang);
+   assert.equal(openGraph.url,'https://rmtlaunch.fun'+(lang==='es'?'/es':'')+'/apps/'+slug);
+   assert.equal(twitter.card,'summary_large_image');
+   assert.equal(twitter.images[0].url,openGraph.images[0].url);
+   urls.add(twitter.images[0].url);
+  }
+ }
+ assert.equal(urls.size,18);
+});

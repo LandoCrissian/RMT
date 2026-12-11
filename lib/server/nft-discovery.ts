@@ -111,7 +111,23 @@ export async function scanMintReceiptsBlock(p:ChainProvider,n:number){
  if(block.number!==n||!Array.isArray(txs)||txs.length>256||!txs.every(tx=>hash(tx)))throw Error('uncertain receipt header');
  const txHashes=txs.map(tx=>hash(tx)!);
  if(new Set(txHashes).size!==txHashes.length)throw Error('duplicate block transaction');
- const receipts=await p.rpc('eth_getBlockReceipts',[tag(n)]);
+ let receipts:unknown;
+ try{receipts=await p.rpc('eth_getBlockReceipts',[tag(n)]);}
+ catch(error){
+  // Split only a bounded, complete header. Each request uses the same shared
+  // permit and every result still goes through the contiguous checks below.
+  if(!['size-or-log-limit','rpc-method-unavailable'].includes(rpcFailure(error))||!txHashes.length||txHashes.length>12)throw error;
+  const parts:unknown[]=[];
+  let bytes=0;
+  for(const tx of txHashes){
+   const part=await p.rpc('eth_getTransactionReceipt',[tx]);
+   if(!part||typeof part!=='object')throw error;
+   bytes+=new TextEncoder().encode(JSON.stringify(part)).length;
+   if(bytes>10_000_000)throw Error('receipt set too large');
+   parts.push(part);
+  }
+  receipts=parts;
+ }
  if(!Array.isArray(receipts)||receipts.length!==txs.length)throw Error('incomplete block receipts');
  const rows:Evidence[]=[];
  let nextLog=0;

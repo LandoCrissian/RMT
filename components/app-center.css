@@ -121,3 +121,7 @@
 .ac-steps ol{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,350px),1fr));gap:20px 32px;list-style:decimal;margin-top:20px}
 .ac-steps li{margin-left:22px;padding-left:6px;line-height:1.6;font-size:1rem;color:#d1d7dd}
 .ac-steps li::marker{color:var(--lime);font-weight:700}
+.shelf-tile{--inset:20px}
+.shelf-tile img.shelf-banner{grid-column:1/-1;width:calc(100% + 2 * var(--inset));max-width:none;height:clamp(70px,7vw,96px);object-fit:cover;border-radius:0;margin:calc(-1 * var(--inset)) calc(-1 * var(--inset)) 9px;box-shadow:none}
+@media(max-width:580px){.shelf-tile{--inset:16px}.shelf-tile img.shelf-banner{height:66px;margin-bottom:12px}}
+@media(max-width:355px){.ac-shell[lang=es] .block-art{top:-6px;width:52%;right:-11%}}

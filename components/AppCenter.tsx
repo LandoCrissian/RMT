@@ -5,6 +5,7 @@ import {appCategories,appCenterPath,findApp,reviewedLaunch,parseAppCategory,revi
 import {appPageAlternates,localizedPath,type PublicLanguage} from '@/lib/public-locales';
 import {appSocialMetadata} from '@/lib/app-social';
 import './app-center.css';
+import {AppActions} from './SavedApps';
 import AppShelf,{AppGlyph} from './AppShelf';
 
 const labels={
@@ -16,7 +17,8 @@ export function appCenterMetadata(lang:PublicLanguage,slug?:string):Metadata{
  const app=slug?findApp(slug):undefined;
  if(slug&&!app)return {robots:{index:false,follow:false}};
  const t=labels[lang];
- return {title:(app?app.name+' · ':'')+t.title+' | RMT',description:app?.subtitle[lang]??t.lead,alternates:appPageAlternates(lang,slug),...(app&&app.slug!=='multisea'?{openGraph:{title:app.name+' · RMT',description:app.subtitle[lang],url:appPageAlternates(lang,slug).canonical},twitter:{card:'summary' as const,title:app.name+' · RMT',description:app.subtitle[lang]}}:appSocialMetadata(app?.slug,lang))};
+ return {title:(app?app.name+' · ':'')+t.title+' | RMT',description:app?.subtitle[lang]??t.lead,alternates:appPageAlternates(lang,slug),...appSocialMetadata(app?.slug,lang)};
+
 }
 
 function AppNav({lang,slug,category}:{lang:PublicLanguage;slug?:string;category?:string}){
@@ -41,7 +43,7 @@ function AppBrandIcon({app}:{app:ListedApp}){
 
 function AppBrandCover({app,lang}:{app:ListedApp;lang:PublicLanguage}){
  const brand=app.brand;
- if(!brand)return null;
+ if(!brand)return <figure className="ac-cover"><img src={'/app-art/'+app.slug+'.webp'} width={1200} height={270} alt=""/></figure>;
  return <figure className="ac-cover">
   <img src={brand.banner} width={brand.width} height={brand.height} alt={brand.alt[lang]} fetchPriority="high"/>
   <figcaption>{labels[lang].artworkBy}</figcaption>
@@ -94,7 +96,7 @@ export function AppCenter({lang,slug,query}:{lang:PublicLanguage;slug?:string;qu
      <AppBrandCover app={app} lang={lang}/>
      <div className="ac-hero-copy">
       <p className="ac-eyebrow">{appCategories[app.category][lang]}</p><h1 id="ac-title" className="ac-name"><AppBrandIcon app={app}/>{app.name}</h1>
-      <p className="ac-lead">{app.subtitle[lang]}</p><p className="ac-domain">{t.independent}</p>
+      <p className="ac-lead">{app.subtitle[lang]}</p><p className="ac-domain">{t.independent}</p><AppActions lang={lang} slug={app.slug} name={app.name}/>
      </div>
      <div className="ac-launch">
       <h2><ShieldCheck size={16} aria-hidden="true"/>{t.handoff}</h2>

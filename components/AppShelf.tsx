@@ -1,4 +1,5 @@
 'use client';
+import SavedApps from './SavedApps';
 import {useState} from 'react';
 import {Blocks,ChartNoAxesCombined,Orbit,ScanSearch,ChartSpline,Network,Flame,ChartCandlestick,Activity,Search,X,BookOpen} from 'lucide-react';
 import {appCategories,appCenterPath,listApps,type AppCategory} from '@/lib/app-center';
@@ -41,10 +42,12 @@ export default function AppShelf({lang,category}:{lang:PublicLanguage;category?:
  <label className="shelf-search"><Search size={19}/><input type="text" aria-label={search} placeholder={search} value={q} onChange={e=>setQ(e.target.value)}/>{q&&<button onClick={()=>setQ('')} aria-label={es?'Borrar':'Clear search'}><X size={17}/></button>}</label></div>
  <nav className="shelf-filters" aria-label={es?'Categorías':'Categories'}><a href={home} aria-current={!category?'page':undefined}>{es?'Todas':'All apps'}</a>
  {(Object.keys(appCategories) as AppCategory[]).filter(c=>listApps(c).length).map(c=><a key={c} href={home+'?category='+c} aria-current={c===category?'page':undefined}>{appCategories[c][lang]}</a>)}</nav>
+ {featured&&<SavedApps lang={lang}/>}
  {featured&&<a href={appCenterPath(lang,featured.slug)} className="shelf-feature"><div><span><BookOpen size={16}/>{es?'Guía destacada':'Featured guide'}</span><h2>Blockscout</h2>
  <p>{es?'Sigue una transacción desde el envío hasta la confirmación.':'Follow a transaction from sender to confirmation.'}</p><strong>{es?'Ver guía':'View guide'}</strong></div><BlockArt/></a>}
  <div className="shelf-count"><h2>{category?appCategories[category][lang]:norm(q)?(es?'Resultados':'Results'):(es?'Más apps':'More apps')}</h2><span role="status">{shown.length} {shown.length===1?'app':'apps'}</span></div>
  <div className="shelf-grid">{shown.map(a=><a key={a.slug} href={appCenterPath(lang,a.slug)} className="shelf-tile" style={{'--accent':a.color??'#b7d6ff'} as React.CSSProperties}>
+ <img className="shelf-banner" src={a.brand?.banner??'/app-art/'+a.slug+'.webp'} alt="" loading="lazy"/>
  {a.brand?<img src={a.brand.icon} width="52" height="52" alt=""/>:<AppGlyph slug={a.slug} color={a.color}/>}
  <div><small>{appCategories[a.category][lang]}</small><h3>{a.name}</h3></div><p>{a.subtitle[lang]}</p></a>)}</div>
  {!apps.length&&<div className="ac-panel"><p>{es?'No hay apps que coincidan.':'No matching apps here.'}</p><a href={home} className="ac-back">{es?'Ver todas las apps':'Browse all apps'}</a></div>}

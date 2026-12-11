@@ -1,3 +1,4 @@
+import {findApp} from './app-center';
 import type {Metadata} from 'next';
 import {appPageAlternates,type PublicLanguage} from './public-locales';
 
@@ -9,7 +10,16 @@ const text={
 } as const;
 
 export function appSocialMetadata(slug:string|undefined,language:PublicLanguage):Pick<Metadata,'openGraph'|'twitter'>{
- if(slug!=='multisea')return {};
+ if(slug!=='multisea'){
+  const app=slug&&findApp(slug);
+  if(!app)return {};
+  const title=app.name+(language==='es'?' en RMT':' on RMT'),description=app.subtitle[language];
+  const image={url:imageOrigin+'/app-art/'+slug+'-v1-'+language+'.jpg',width:1200,height:630,type:'image/jpeg',alt:title+' · Robinhood Chain'};
+  return {
+   openGraph:{type:'website',siteName:'RMT',title,description,url:appPageAlternates(language,app.slug).canonical,locale:text[language].locale,images:[image]},
+   twitter:{card:'summary_large_image',title,description,images:[{url:image.url,alt:image.alt}]}
+  };
+ }
  const {title,description,alt,locale}=text[language];
  const image = {url:imageOrigin+'/social/multisea-app-center-v'+multiSeaCardRevision+'-'+language+'.jpg',width:1200,height:630,type:'image/jpeg',alt};
  return {

@@ -48,6 +48,7 @@ import {observeRmtSession} from '@/lib/firebase-client';
 import {LibrarySyncStatus} from './LibrarySyncStatus';
 import {signInHref} from '@/lib/account-navigation';
 import './account.css';
+import SavedApps from './SavedApps';
 import type {LibraryVisit} from './LibraryDashboard';
 import {useRecentProjects} from './use-recent-projects';
 import { useProjectLibrary, type SessionStatus } from './use-project-library';
@@ -930,6 +931,7 @@ function HubContent({ initialNow,publishedEvents,marketEnabled,initialProjectId,
               onLaunch={p=>{if(!session.isAdmin&&!maintenance)recordSiteMetric('outbound',p.id,new URL(p.launchUrl).hostname);}}
               following={!hasSearch&&followAccount?<FollowingLibrary key={followAccount} account={followAccount} projects={projects} onOpen={openProject}/>:undefined}
               status={<><LibrarySyncStatus library={library}/>{!session.authenticated&&sessionStatus==='ready'&&<a className="text-link" href={signInHref(path('/#library'))} target="_top">{t('Sign in to sync your library')}</a>}</>}/></section>}
+            <SavedApps lang={language} query={query}/>
             {!hasSearch && library.pendingImportCount > 0 && <section className="library-import" aria-label="Bring device favorites into your account"><div><h3>{library.pendingImportCount} {library.pendingImportCount === 1 ? 'favorite is' : 'favorites are'} waiting on this device.</h3><p>Choose to add these browser favorites to this account. Your existing account library stays in place.</p></div><div className="library-import-actions"><button className="button button-lime" disabled={library.busy} onClick={() => void importDeviceLibrary()}>{library.busy ? <LoaderCircle size={14} className="rmt-spin" /> : <Cloud size={14} />} Add to my account</button><button disabled={library.busy} onClick={library.dismissImport}>Later</button></div></section>}
             {library.status === 'loading' && <div className="library-load-state" role="status"><LoaderCircle className="rmt-spin" size={18} /><div><strong>{t("Opening your library…")}</strong><p>{t("Checking where your favorites are saved.")}</p></div></div>}
             {library.status === 'error' && <div className="library-load-state library-load-error" role="alert"><AlertCircle size={18} /><div><strong>{t("Your library needs a reconnect.")}</strong><p>{library.error}</p></div><button className="button button-outline" onClick={() => void refreshSession()}><RefreshCw size={14} /> {t("Try again")}</button></div>}

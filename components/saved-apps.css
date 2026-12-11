@@ -1,0 +1,8 @@
+.app-pins{margin:16px 0 22px;min-width:0}
+.app-pins h2{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:baseline;font-size:1.13rem;letter-spacing:-.02em;margin:0 0 10px}
+.app-pins div,.app-actions{display:flex;flex-wrap:wrap;gap:8px}
+.app-actions{margin-top:16px}
+.app-pins a,.app-actions button{display:inline-flex;align-items:center;gap:8px;min-height:44px;background:#191f24;border-radius:14px;color:#f6f9fa;border:1px solid #364046;font-size:.93rem;font-weight:650;padding:8px 14px;text-decoration:none;cursor:pointer}
+.app-pins a:hover,.app-actions button:hover,.app-actions button[aria-pressed=true]{border-color:#c6ff42;color:#c6ff42}
+.app-pins small,.app-actions small{color:#aab6c0;font-size:.83rem;font-weight:450;letter-spacing:0;overflow-wrap:anywhere}
+.app-actions small{width:100%}

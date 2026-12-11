@@ -156,7 +156,12 @@ export async function verifyBatch(provider:ChainProvider,after:number|null,windo
  if(previous!==anchor.number&&afterHash)await canonical(provider,previous,afterHash);
  if(from>to)return {from,to:previous,hash:afterHash??anchor.hash,finalized:tip.number,unclassified:0,rows:[] as Evidence[]};
  const logs=await provider.rpc('eth_getLogs',[{address:SEAPORT,topics:[FULFILL],fromBlock:tag(from),toBlock:tag(to)}]);
- const all=batchCandidates(logs,from,to),rows:Evidence[]=[];let unclassified=0;
+ const candidates=batchCandidates(logs,from,to).sort((a,b)=>a.block-b.block);
+ // Allow room for a receipt and canonical header per sale plus the seam.
+ // Only checkpoint complete blocks. A dense first block must remain atomic.
+ const boundary=candidates[9]?.block;
+ const through=boundary===undefined?to:Math.max(from,boundary-1);
+ const all=candidates.filter(item=>item.block<=through),rows:Evidence[]=[];let unclassified=0;
  const blocks=new Map<number,ReturnType<typeof parseBlock>>([[tip.number,tip]]);
  for(const item of all){
   const receipt=await provider.rpc('eth_getTransactionReceipt',[item.hash]),shape=safeObject(receipt);
@@ -183,13 +188,17 @@ export async function verifyBatch(provider:ChainProvider,after:number|null,windo
    unclassified++;
   }
  }
- const end=blocks.get(to)??await canonical(provider,to);
- return {from,to,hash:end.hash,finalized:tip.number,unclassified,rows};
+ const end=blocks.get(through)??await canonical(provider,through);
+ return {from,to:through,hash:end.hash,finalized:tip.number,unclassified,rows};
 }
 export async function collectChainBatch(providers:ChainProvider[],after:number|null,afterHash?:string){
  for(const p of providers){
   for(const width of new Set([salesLogCap,8192,4096,512,32,1].map(n=>Math.min(n,p.salesLogCap??p.logCap)))){
-   try{return {...await verifyBatch(p,after,width,afterHash),provider:p.name};}catch{/* Retry the identical first unindexed block. */}
+   try{return {...await verifyBatch(p,after,width,afterHash),provider:p.name};}catch(error){
+    // Smaller ranges cannot fix a throttle or a denied endpoint. Reserve
+    // the remaining shared calls for the next independent provider.
+    if(providerUnavailable(error)&&!String((error as Error)?.message).includes('range exceeds receipt budget'))break;
+   }
   }
  }
  return null;
@@ -223,7 +232,8 @@ export async function refreshChainShadow(bucket:R2Bucket|undefined,providers:Cha
  const draining=s.pending.length>1000;
  const batch=draining?{provider:'royalty-retry',from:s.after+1,to:s.after,hash:s.hash,finalized:s.after+(s.lagBlocks??0),unclassified:0,rows:[] as Evidence[]}:
    await collectChainBatch(providers,s.after,s.hash);
- if(!batch)return {status:'unavailable',through:s.after};
+ if(!batch)return {status:'unavailable',through:s.after,diagnostics:Object.fromEntries(
+  providers.filter(p=>p.diagnostics&&['robinhood','pinax','alchemy'].includes(p.name)).map(p=>[p.name,p.diagnostics]))};
  const proofs:RoyaltyProof[]=[],unproven:{tx:string;orderHash:string;tokenId:string}[]=[];
  // Process the oldest queued sale first; unavailable providers do not turn a missing receipt into zero royalties.
  const queue=[...s.pending,...batch.rows.filter(row=>row.contract===GENESIS_CONTRACT)];

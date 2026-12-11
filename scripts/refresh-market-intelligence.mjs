@@ -29,7 +29,7 @@ if(process.argv.includes('--nft-discovery-shadow')){
   process.exit(0);
 }
 const chainJob=shadow?null:request(true).then(r=>{
-  console.log('Chain shadow',JSON.stringify({status:r.status,provider:r.provider,from:r.from,through:r.through,finalized:r.finalized,lagBlocks:r.lagBlocks,advanced:r.advanced,indexed:r.indexed,cached:r.cached}));
+  console.log('Chain shadow',JSON.stringify({status:r.status,provider:r.provider,from:r.from,through:r.through,finalized:r.finalized,lagBlocks:r.lagBlocks,advanced:r.advanced,indexed:r.indexed,cached:r.cached,diagnostics:r.diagnostics}));
 }).catch(()=>console.log('Chain shadow unavailable; OpenSea result checked separately.'));
 let result;
 try{result=await request(shadow);}finally{await chainJob;}

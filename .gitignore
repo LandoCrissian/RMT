@@ -52,3 +52,4 @@ yarn-error.log*
 
 # Recovery artifacts are private and must stay outside source control.
 *.rmtenc
+/public/app-art/

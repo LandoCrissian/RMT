@@ -96,3 +96,4 @@ const fallbackFile=join(destination,`rmt-${version}.jpg`);
 if(rebuild || !existsSync(fallbackFile)) await sharp(fallback).jpeg({quality: 88, mozjpeg: true}).toFile(fallbackFile);
 
 await (await import('./build-showcase-cards.mjs')).buildShowcaseCards(root,rebuild);
+await import('./build-app-art.mjs');

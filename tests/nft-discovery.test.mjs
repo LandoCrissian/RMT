@@ -399,3 +399,22 @@ test('an oversized first mint block is requested once per pass and stays pending
   assert.equal(state(store).lanes.mints.point.number,prior);
  }
 });
+
+test('oversize receipt fallback requires exact complete header order and bounded requests',async()=>{
+ const n=140001,h=id(n),txs=[id(7),id(8)];
+ let missing=false,count=0;
+ const p={rpc:async(method,[tx])=>{
+  if(method==='eth_getBlockByNumber')return {number:hex(n),hash:h,timestamp:hex(timestamp),transactions:txs};
+  if(method==='eth_getBlockReceipts')throw Error('Source exceeds size limit');
+  assert.equal(method,'eth_getTransactionReceipt');count++;
+  const i=txs.indexOf(tx);
+  if(missing&&i===1)return null;
+  return {transactionIndex:hex(i),transactionHash:tx,blockHash:h,blockNumber:hex(n),logs:[log({blockNumber:hex(n),blockHash:h,transactionHash:tx,logIndex:hex(i)})]};
+ }};
+ assert.equal((await u.scanMintReceiptsBlock(p,n)).length,2);
+ missing=true;
+ await assert.rejects(u.scanMintReceiptsBlock(p,n),/size limit/);
+ txs.push(...Array.from({length:11},(_,i)=>id(20+i)));
+ await assert.rejects(u.scanMintReceiptsBlock(p,n),/size limit/);
+ assert.equal(count,4);
+});

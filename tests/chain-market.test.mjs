@@ -207,3 +207,32 @@ test('single numeric block receipt requests have bounded headroom without relaxi
  await assert.rejects(answer(4100000).rpc('eth_getBlockReceipts',['latest']),/size limit/);
  await assert.rejects(answer(4100000).rpc('eth_getTransactionReceipt',[hash]),/size limit/);
 });
+
+test('market failover preserves the first unindexed block and does not burn retries on a throttle',async()=>{
+ let logCalls=0;
+ const denied={name:'limited',logCap:8192,rpc:async(method,params)=>{
+  if(method==='eth_getLogs'){logCalls++;throw Error('provider unavailable HTTP 429');}
+  return provider().rpc(method,params);
+ }};
+ const result=await a.collectChainBatch([denied,provider()],end-8,blockHash);
+ assert.equal(logCalls,1);
+ assert.equal(result.provider,'fixture');
+ assert.equal(result.from,end-7);
+ assert.equal(result.rows.length,1);
+});
+
+test('large sales windows seal only complete blocks before the receipt budget boundary',async()=>{
+ const logs=Array.from({length:11},(_,i)=>({...fill,blockNumber:hex(end-10+Math.min(i,8)),transactionHash:'0x'+word(i+1)}));
+ const p=provider({eth_getLogs:[...logs].reverse()}),base=p.rpc;
+ const seen=[];
+ p.rpc=async(method,args)=>{
+  if(method!=='eth_getTransactionReceipt')return base(method,args);
+  const l=logs.find(v=>v.transactionHash===args[0]);
+  seen.push(l.blockNumber);
+  return {...receipt,blockNumber:l.blockNumber,transactionHash:l.transactionHash,logs:[l,transfer]};
+ };
+ const r=await a.verifyBatch(p,end-11);
+ assert.equal(r.to,end-3);
+ assert.equal(seen.length,8);
+ assert.ok(seen.every(h=>Number(h)<=r.to));
+});
