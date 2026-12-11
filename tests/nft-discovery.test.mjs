@@ -380,3 +380,22 @@ test('a 3600-mint block survives a later rate limit; every independently proven 
  assert.equal(all.filter(row=>row.block===n).length,3600);
  for(const [key,page] of box.objects)if(key.includes('/mints/'))assert.ok(Buffer.byteLength(page.body)<=2_000_000);
 });
+
+test('an oversized first mint block is requested once per pass and stays pending',async()=>{
+ const store=memory(),n=140001;
+ await u.advanceDiscovery(store,[fake()],now);
+ const prior=state(store).lanes.mints.point.number;
+ let attempts=0;
+ const p=fake({tip:n+5000,onLogs:()=>Array.from({length:1000},()=>({blockNumber:hex(n)}))}),base=p.rpc;
+ p.rpc=async(method,args)=>{
+  if(method==='eth_getBlockReceipts'){attempts++;throw Error('Source exceeds size limit');}
+  if(method==='eth_getBlockByNumber'&&Number(args[0])===n)return {number:hex(n),hash:id(n),timestamp:hex(timestamp),transactions:[id(61)]};
+  if(method==='eth_getLogs'&&args[0].topics.length!==4)return [];
+  return base(method,args);
+ };
+ for(let i=1;i<=2;i++){
+  await u.advanceDiscovery(store,[p],now);
+  assert.equal(attempts,i);
+  assert.equal(state(store).lanes.mints.point.number,prior);
+ }
+});

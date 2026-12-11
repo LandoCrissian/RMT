@@ -199,3 +199,11 @@ test('a surviving provider can use the remaining shared allowance without exceed
  for(let i=0;i<5;i++)await p.rpc('eth_chainId',[]);
  await assert.rejects(p.rpc('eth_chainId',[]),/budget/);assert.equal(sent,37);
 });
+
+test('single numeric block receipt requests have bounded headroom without relaxing generic responses',async()=>{
+ const answer=bytes=>a.rpcProvider('fixture','https://example.test',10,async()=>new Response(JSON.stringify({id:1,jsonrpc:'2.0',result:'x'.repeat(bytes)})));
+ assert.equal((await answer(4100000).rpc('eth_getBlockReceipts',['0x123'])).length,4100000);
+ await assert.rejects(answer(7500100).rpc('eth_getBlockReceipts',['0x123']),/size limit/);
+ await assert.rejects(answer(4100000).rpc('eth_getBlockReceipts',['latest']),/size limit/);
+ await assert.rejects(answer(4100000).rpc('eth_getTransactionReceipt',[hash]),/size limit/);
+});

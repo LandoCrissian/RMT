@@ -21,6 +21,7 @@ test('public sitemap advertises the actual canonical routes once and encodes pro
     'https://rmtlaunch.fun/','https://rmtlaunch.fun/calendar','https://rmtlaunch.fun/guide',
     'https://rmtlaunch.fun/es','https://rmtlaunch.fun/es/guia','https://rmtlaunch.fun/es/calendar','https://rmtlaunch.fun/apps','https://rmtlaunch.fun/es/apps','https://rmtlaunch.fun/mint-radar','https://rmtlaunch.fun/es/mint-radar','https://rmtlaunch.fun/vaults','https://rmtlaunch.fun/es/vaults',
     'https://rmtlaunch.fun/apps/multisea','https://rmtlaunch.fun/es/apps/multisea',
+    ...['blockscout','defillama','pons','hoodscan','growthepie','chainlist','noxa','geckoterminal','dexscreener'].flatMap(slug=>['https://rmtlaunch.fun/apps/'+slug,'https://rmtlaunch.fun/es/apps/'+slug]),
     'https://rmtlaunch.fun/projects/vamps','https://rmtlaunch.fun/es/projects/vamps',
     'https://rmtlaunch.fun/projects/lammbs','https://rmtlaunch.fun/es/projects/lammbs',
     'https://rmtlaunch.fun/projects/%3Cspace%20%26%20%2Ftest%3E','https://rmtlaunch.fun/es/projects/%3Cspace%20%26%20%2Ftest%3E',

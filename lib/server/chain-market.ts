@@ -83,7 +83,9 @@ export function rpcProvider(name:string,url:string,logCap:number,fetcher:typeof 
   }
   if(!response.ok){void response.body?.cancel().catch(()=>{});throw Error(response.status===413?'RPC response too large':response.status===403?'provider unavailable HTTP 403':response.status===429?'provider unavailable HTTP 429':'provider unavailable');}
   const nftLogQuery=method==='eth_getLogs'&&Array.isArray((params[0] as {topics?:unknown[]})?.topics)&&(params[0] as {topics:unknown[]}).topics.length===4;
-  const body=safeObject(JSON.parse(await boundedBody(response,nftLogQuery?7_500_000:4_000_000).catch(error=>{count(rpcFailure(error));throw error;})));
+  // One dense mint block can exceed 4 MB including receipt metadata.
+  const singleBlock=method==='eth_getBlockReceipts'&&params.length===1&&typeof params[0]==='string'&&/^0x[0-9a-f]+$/i.test(params[0]);
+  const body=safeObject(JSON.parse(await boundedBody(response,nftLogQuery||singleBlock?7_500_000:4_000_000).catch(error=>{count(rpcFailure(error));throw error;})));
   if(body.error){
    const error=safeObject(body.error),message=typeof error.message==='string'?error.message:'';
    count(error.code===-32601?'rpc-method-unavailable':/limit|too many|too large/i.test(message)?'rpc-limit':'rpc-error');

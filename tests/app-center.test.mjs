@@ -8,11 +8,17 @@ const {outputFiles:[{text}]}=buildSync({stdin:{contents:`
  export {localizedPath,publicRouteLanguage,appPageAlternates} from './lib/public-locales';
  export {mobileBackRoute} from './lib/mobile-back';
  `,resolveDir:process.cwd()},bundle:true,write:false,format:'esm'});
-const {listApps,findApp,parseAppCategory,reviewedAppStopHref,reviewedExternalHref,appProjectAccess,localizedPath,publicRouteLanguage,appPageAlternates,mobileBackRoute}=await import('data:text/javascript;base64,'+Buffer.from(text).toString('base64'));
+const {listApps,findApp,reviewedLaunch,parseAppCategory,reviewedAppStopHref,reviewedExternalHref,appProjectAccess,localizedPath,publicRouteLanguage,appPageAlternates,mobileBackRoute}=await import('data:text/javascript;base64,'+Buffer.from(text).toString('base64'));
 
-test('catalog contains the editorial pilot only and does not invent entries for other categories',()=>{
+test('catalog contains reviewed guides and does not invent entries for other categories',()=>{
  const ms=findApp('multisea');
- assert.deepEqual(listApps().map(a=>a.slug),['multisea']);
+ assert.deepEqual(listApps().map(a=>a.slug),['multisea','blockscout','defillama','pons','hoodscan','growthepie','chainlist','noxa','geckoterminal','dexscreener']);
+ for(const a of listApps()){
+  assert.ok(a.about.en&&a.about.es&&a.subtitle.en&&a.subtitle.es);
+  assert.equal(reviewedLaunch(a),a.launchUrl);
+  for(const suffix of ['?track=x','#fragment','/wrong']) assert.equal(reviewedLaunch({...a,launchUrl:a.launchUrl+suffix}),null);
+  assert.equal(reviewedLaunch({...a,status:'disabled'}),null);
+ }
  assert.deepEqual(listApps('marketplaces'),[ms]);
  assert.deepEqual(listApps('games'),[]);
  assert.equal(findApp('not-registered'),undefined);
@@ -66,7 +72,7 @@ test('App Center uses native RMT controls and the original, local MultiSea asset
  assert.match(source,/alt=\{brand.alt\[lang\]\}/);
  assert.doesNotMatch(source,/<picture|<iframe|function Waves/);
  assert.match(source,/button button-lime ac-cta/);
- assert.match(source,/a\.slug!==featured\.slug/);
+ assert.match(readFileSync('components/AppShelf.tsx','utf8'),/a\.slug!==featured\.slug/);
  assert.match(css,/background:var\(--bg\)/);
  assert.match(css,/prefers-reduced-motion:reduce/);
 });

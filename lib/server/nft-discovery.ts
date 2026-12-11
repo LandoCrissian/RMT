@@ -220,7 +220,7 @@ function denseRanges(hint:unknown[],from:number,to:number){
 }
 // A saturated response supplies split points only. Every block is proven again
 // by an uncapped query or by the complete ordered receipts for that block.
-async function mintWindow(p:ChainProvider,cursor:Cursor,from:number,to:number,onFailure?:(e:unknown,width:number)=>void){
+async function mintWindow(p:ChainProvider,cursor:Cursor,from:number,to:number,readReceipts:(block:number)=>ReturnType<typeof scanMintReceiptsBlock>,onFailure?:(e:unknown,width:number)=>void){
  const keys=['erc721','other'] as const;
  const raw=await Promise.all(keys.map(key=>logPage(p,key,from,to)));
  if(!raw.every(Array.isArray))throw Error('uncertain log coverage');
@@ -245,7 +245,7 @@ async function mintWindow(p:ChainProvider,cursor:Cursor,from:number,to:number,on
  try{
   for(const part of parts){
    if(part.lo>prior.number+1&&(rows.length+part.count>3850||part.receipt&&part.count>=4000))await seal(part.lo-1);
-   const verified=part.receipt?(await scanMintReceiptsBlock(p,part.lo)).filter(row=>row.kind==='mint'&&(key==='erc721')===(row.standard==='erc721')):
+   const verified=part.receipt?(await readReceipts(part.lo)).filter(row=>row.kind==='mint'&&(key==='erc721')===(row.standard==='erc721')):
     decodePage(await logPage(p,key,part.lo,part.hi),key,part.lo,part.hi);
    if(part.receipt&&verified.length>=4000&&part.lo>prior.number+1)await seal(part.lo-1);
    if(part.receipt)receiptBlocks++;
@@ -265,6 +265,17 @@ async function prepare(p:ChainProvider,lane:Lane,cursor:Cursor,tip:Point,preferr
  if(prior.hash!==cursor.point.hash)throw new Divergence();
  const from=prior.number+1,stop=tip.number;
  if(from>stop)return null;
+ // Narrower log windows cannot shrink a single block's receipts. Remember
+ // size failures only for this provider and this pass, never across runs.
+ const oversized=new Map<number,Error>();
+ async function readReceipts(block:number){
+  if(oversized.has(block))throw oversized.get(block);
+  try{return await scanMintReceiptsBlock(p,block);}
+  catch(e){
+   if(e instanceof Error&&rpcFailure(e)==='size-or-log-limit')oversized.set(block,e);
+   throw e;
+  }
+ }
  const widths=[...new Set([preferredSpan,4096,2048,1024,256,128,64,16,1].map(n=>Math.min(n,preferredSpan,p.logCap,stop-from+1)))];
  for(const width of widths){
   if(!Number.isSafeInteger(width)||width<1)throw Error('invalid provider range');
@@ -275,14 +286,14 @@ async function prepare(p:ChainProvider,lane:Lane,cursor:Cursor,tip:Point,preferr
    try{
     if(lane==='deployments'){const result=await scanDeploymentRange(p,from,to,witness);rows=result.rows;to=result.through;}
     else if(lane==='mints'){
-     const result=await mintWindow(p,cursor,from,to,onFailure);
+     const result=await mintWindow(p,cursor,from,to,readReceipts,onFailure);
      if(result.prepared)return result.prepared;
      rows=result.rows!;
     }else rows=await scanDiscovery(p,lane,from,to);
    }
    catch(e){
     if(lane!=='mints'||width!==1||!(e instanceof Error)||!['uncertain log coverage','invalid RPC response','Source exceeds size limit','RPC response too large'].includes(e.message))throw e;
-    rows=await scanMintReceiptsBlock(p,from);usedReceipts=true;
+    rows=await readReceipts(from);usedReceipts=true;
    }
    const [end,seam]=await Promise.all([blockAt(p,to),blockAt(p,prior.number)]);
    if(lane==='deployments'){
@@ -298,7 +309,7 @@ async function prepare(p:ChainProvider,lane:Lane,cursor:Cursor,tip:Point,preferr
    const size=segmentSize(segment);
    if(!fitsSegment(segment,size)||!allowDenseReceipts&&size>maxSegmentBytes)throw Error('segment too large');
    return segment;
-  }catch(e){onFailure?.(e,width);if(e instanceof Divergence||providerUnavailable(e))throw e;}
+  }catch(e){onFailure?.(e,width);if(e instanceof Divergence||providerUnavailable(e)||oversized.has(from))throw e;}
  }
  throw Error('provider range unavailable');
 }
