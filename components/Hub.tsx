@@ -8,7 +8,6 @@ import {
   UserRound, Cloud, LoaderCircle, RefreshCw, AlertCircle, List, ChevronLeft, ChevronDown, Megaphone, Radar, Radio, Landmark,
 } from 'lucide-react';
 import {directoryMode,directoryModeKey,profileKind,formatOfferRatio,offerFloorRatio,type DirectoryMode} from '@/lib/premium-experience';
-import Research from './Research';
 import ProjectMediaArchive from './ProjectMediaArchive';
 import './premium-experience.css';
 import ProjectIntelligence from './ProjectIntelligence';
@@ -894,7 +893,7 @@ function HubContent({ initialNow,publishedEvents,marketEnabled,initialProjectId,
         {section==='studio'&&!site.settings.submissionsOpen&&<p className='site-intake-notice'>{t('New project applications are temporarily paused. Your existing projects and saved work are still available.')}</p>}
         {section==='claim'&&!site.settings.claimsOpen&&<p className='site-intake-notice'>{t('New ownership claims are temporarily paused. Your existing claim remains saved.')}</p>}
         {standaloneShowcase ? <article className="standalone-showcase" aria-labelledby="project-title">{showcase}</article> : publicPaused?<section className='site-pause'><Wrench size={34}/><h1>A little work behind the scenes.</h1><p>{site.settings.maintenance.message}</p><div className='site-pause-actions'><button className='button button-lime' onClick={()=>{void site.refresh();void refreshCatalog(true);}}>{t("Check again")} <RefreshCw size={16}/></button><button className='button button-outline' onClick={()=>go('account')}>{t("My account")} <UserRound size={16}/></button></div></section>:isDirectory ? <>
-          {discoveryLanding ? <Research headingRef={guestHintFallback} browse={focusDirectory} count={page.total} radar={path('/mint-radar')}/> : section!=='library'&&!hasSearch && (
+          {section!=='library'&&!hasSearch && (
             <div className={'page-heading'+(discoveryLanding?' discovery-intro':'')}>
               <div><div className="eyebrow">{t(heading.eyebrow)}</div><h1 ref={guestHintFallback} tabIndex={-1}>{t(heading.title)}</h1><p>{t(heading.description)}</p></div>
               <div className="discovery-intro-actions">

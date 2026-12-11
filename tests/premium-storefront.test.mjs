@@ -6,7 +6,8 @@ test('Featured leads the compact shelves, all discovery rails get the gated cata
  const hub=read('components/Hub.tsx');
  assert.ok(hub.indexOf('<EcosystemSpotlight builder={ecosystemBuilder}')>=0 && hub.indexOf('<EcosystemSpotlight builder={ecosystemBuilder}')<hub.indexOf('kind="arrivals"'));
  assert.doesNotMatch(read('components/EcosystemSpotlight.tsx')+hub,/OutskirtsSpotlight|outskirtsPath|premium-game-link/);
- assert.match(hub,/<Research headingRef/);
+ assert.match(hub,/className="directory-jump" onClick=\{focusDirectory\}/);
+ assert.doesNotMatch(hub,/<Research headingRef|RMT Sentinel/);
  assert.doesNotMatch(hub,/<ProjectSpotlights/);
  assert.match(hub,/orderedSpotlights\(storefront\)/);
  assert.match(hub,/<DiscoveryMomentum projects=\{storefront\}/);

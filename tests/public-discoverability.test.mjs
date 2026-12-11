@@ -63,7 +63,7 @@ test('homepage metadata describes the catalog while preserving the selected shar
   assert.equal(meta.openGraph.images[0].url,'https://rmtlaunch.fun'+flagship);
   assert.equal(meta.twitter.card,'summary_large_image');
   assert.equal(meta.twitter.images[0].url,meta.openGraph.images[0].url);
-  assert.equal(meta.twitter.title,'RMT — Research & Robinhood Chain Projects');
+  assert.equal(meta.twitter.title,'RMT — Explore Robinhood Chain');
   assert.equal(homepageArtwork('/social/home-flagship-v1.jpg'),flagship);
   assert.equal(homepageMetadata(classic).twitter.images[0].url,'https://rmtlaunch.fun'+classic);
   const custom='/media/homepage-art/'+'a'.repeat(64)+'.png';

@@ -14,10 +14,10 @@ export function homepageArtwork(value:unknown):string {
 }
 export function homepageMetadata(path:string, language: PublicLanguage = 'en'):Metadata {
   const title=directoryTitle(language);
-  const description=language==='es'?'Prueba la demo de RMT Sentinel y explora Mint Radar. Explora el directorio independiente de RMT sin cuenta ni billetera.':'Try the RMT Sentinel research demo, explore Mint Radar and browse our independent Robinhood Chain directory. Browse without an account or wallet.';
+  const description=language==='es'?'Descubre juegos, aplicaciones y coleccionables de Robinhood Chain. Explora el directorio independiente de RMT sin cuenta ni billetera.':'Explore the independent directory of Robinhood Chain games, apps, NFT projects and community tools. Browse without an account or wallet.';
   const url=language==='es'?'https://rmtlaunch.fun/es':'https://rmtlaunch.fun/';
   const selected=homepageArtwork(path), spanish=language==='es';
-  const socialTitle=title;
+  const socialTitle=spanish?'RMT — Explora Robinhood Chain':'RMT — Explore Robinhood Chain';
   const imagePath=selected===flagship&&spanish?spanishFlagship:selected;
   const alt=selected===flagship
     ? spanish?'Arte de los proyectos de Robinhood Chain alrededor del lema de RMT. Una sola cadena. Posibilidades infinitas.'
