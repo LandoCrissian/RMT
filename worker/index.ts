@@ -12,6 +12,12 @@ const worker = {
   fetch(request: Request, env: Cloudflare.Env, ctx: ExecutionContext<{ CONNECTORS?: ConnectorBinding }>) {
     // Next treats underscore-prefixed directories as private. Handle Firebase's
     // exact reserved helper routes before the application router.
+    const route=normalizedRoutePath(new URL(request.url).pathname);
+    if (/^\/(?:es\/)?(?:api\/)?outskirts(?:[/.]|$)|^\/play\/outskirts-/i.test(route)) {
+      return new Response(route.startsWith('/es/')?'La prueba de The Outskirts ha terminado.':'The Outskirts playtest has ended.',{
+        status:410,headers:{'Content-Type':'text/plain; charset=utf-8','X-Robots-Tag':'noindex'}
+      });
+    }
     const blocked=hiddenSponsorshipResponse(request);
     if(blocked)return blocked;
     const authHelper = proxyFirebaseAuth(request);

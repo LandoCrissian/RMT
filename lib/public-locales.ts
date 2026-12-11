@@ -86,5 +86,5 @@ export function preferredPublicHome(request: Request): Response | null {
 }
 
 export function directoryTitle(language: PublicLanguage) {
-  return language === 'es' ? 'RMT — Proyectos, juegos y aplicaciones de Robinhood Chain' : 'RMT — Robinhood Chain Projects, Games & Apps';
+  return language === 'es' ? 'RMT — Investigación y proyectos de Robinhood Chain' : 'RMT — Research & Robinhood Chain Projects';
 }

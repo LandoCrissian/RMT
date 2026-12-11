@@ -19,7 +19,7 @@ test('public sitemap advertises the actual canonical routes once and encodes pro
   const body=await response.text();
   assert.deepEqual([...body.matchAll(/<loc>([^<]+)<\/loc>/g)].map(result=>result[1]), [
     'https://rmtlaunch.fun/','https://rmtlaunch.fun/calendar','https://rmtlaunch.fun/guide',
-    'https://rmtlaunch.fun/es','https://rmtlaunch.fun/es/guia','https://rmtlaunch.fun/es/calendar','https://rmtlaunch.fun/apps','https://rmtlaunch.fun/es/apps','https://rmtlaunch.fun/outskirts','https://rmtlaunch.fun/es/outskirts','https://rmtlaunch.fun/mint-radar','https://rmtlaunch.fun/es/mint-radar','https://rmtlaunch.fun/vaults','https://rmtlaunch.fun/es/vaults',
+    'https://rmtlaunch.fun/es','https://rmtlaunch.fun/es/guia','https://rmtlaunch.fun/es/calendar','https://rmtlaunch.fun/apps','https://rmtlaunch.fun/es/apps','https://rmtlaunch.fun/mint-radar','https://rmtlaunch.fun/es/mint-radar','https://rmtlaunch.fun/vaults','https://rmtlaunch.fun/es/vaults',
     'https://rmtlaunch.fun/apps/multisea','https://rmtlaunch.fun/es/apps/multisea',
     'https://rmtlaunch.fun/projects/vamps','https://rmtlaunch.fun/es/projects/vamps',
     'https://rmtlaunch.fun/projects/lammbs','https://rmtlaunch.fun/es/projects/lammbs',
@@ -63,7 +63,7 @@ test('homepage metadata describes the catalog while preserving the selected shar
   assert.equal(meta.openGraph.images[0].url,'https://rmtlaunch.fun'+flagship);
   assert.equal(meta.twitter.card,'summary_large_image');
   assert.equal(meta.twitter.images[0].url,meta.openGraph.images[0].url);
-  assert.equal(meta.twitter.title,'RMT — Explore Robinhood Chain');
+  assert.equal(meta.twitter.title,'RMT — Research & Robinhood Chain Projects');
   assert.equal(homepageArtwork('/social/home-flagship-v1.jpg'),flagship);
   assert.equal(homepageMetadata(classic).twitter.images[0].url,'https://rmtlaunch.fun'+classic);
   const custom='/media/homepage-art/'+'a'.repeat(64)+'.png';

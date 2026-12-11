@@ -52,8 +52,8 @@ test('share card and locale canonicals are route-specific, player runtime suppre
   assert.equal(meta.twitter.card,'summary_large_image');assert.equal(meta.twitter.images[0].width,1200);assert.equal(meta.twitter.images[0].height,600);
   assert.doesNotMatch(meta.description,/303|mint|holder|blockchain/i);
  }
- const html=readFileSync('public'+m.outskirtsRuntime,'utf8');const js=html.match(/src="\.\/(assets\/[^"]+\.js)"/)[1];
- const gameDir=dirname('public'+m.outskirtsRuntime);
+ const html=readFileSync('archive'+m.outskirtsRuntime,'utf8');const js=html.match(/src="\.\/(assets\/[^"]+\.js)"/)[1];
+ const gameDir=dirname('archive'+m.outskirtsRuntime);
  assert.ok(readFileSync(join(gameDir,js)).length);
  const bundles=readdirSync(join(gameDir,'assets')).filter(file=>file.endsWith('.js')).map(file=>readFileSync(join(gameDir,'assets',file),'utf8'));
  for(const bundle of bundles)assert.doesNotMatch(bundle,/window\.foundry|stopRecording|sourceRigNodes|lammbs\.outskirts\.wf001\.(save|pref)\.v1/);

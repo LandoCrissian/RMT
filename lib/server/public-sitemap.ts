@@ -16,7 +16,7 @@ export async function availableSitemap(loadPublicCatalog: () => Promise<{project
     const {projects} = await loadPublicCatalog();
     const alternateLinks = new Map<string, string>();
     const pairs = [
-      ...(Object.keys(localizedPublicPaths) as PublicSurface[]).filter(surface=>!['operations','signalRoom','nftPaper','mining','treasury'].includes(surface)).map(surface=>publicPageAlternates(surface,'en').languages as Record<string,string>),
+      ...(Object.keys(localizedPublicPaths) as PublicSurface[]).filter(surface=>!['outskirts','operations','signalRoom','nftPaper','mining','treasury'].includes(surface)).map(surface=>publicPageAlternates(surface,'en').languages as Record<string,string>),
       ...listApps().map(({slug})=>appPageAlternates('en',slug).languages),
       ...projects.map(({slug})=>projectAlternates(slug,'en').languages),
     ];

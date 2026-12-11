@@ -3,7 +3,7 @@ import {ArrowUpRight} from 'lucide-react';
 import type {Project} from '@/lib/catalog';
 import {projectCopy} from '@/lib/spanish-project-copy';
 import DiscoveryCarousel from './DiscoveryCarousel';
-import {OutskirtsSpotlight} from './OutskirtsSpotlight';
+import './outskirts.css';
 import {usePublicLocale} from './PublicLocaleContext';
 import {isSpotlight,spotlightFor,spotlightImage} from '@/lib/spotlight';
 import './ecosystem-design.css';
@@ -11,7 +11,7 @@ import './ecosystem-design.css';
 export default function EcosystemSpotlight({builder,href,onOpen}:{builder?:Project;href?:string;onOpen:React.MouseEventHandler<HTMLAnchorElement>}){
  const {language,t}=usePublicLocale();
  const settings=builder&&isSpotlight(builder)?spotlightFor(builder):undefined;
- const slides=[{id:'outskirts',content:<OutskirtsSpotlight lang={language}/>}];
+ const slides:{id:string;content:React.ReactElement}[]=[];
  if(builder&&settings&&href){
   const artwork=spotlightImage(builder,settings.artwork);
   slides.push({id:builder.id,content:<section className="outskirts-spotlight ecosystem-builder" aria-labelledby="spotlight-builder-title" style={{'--builder-accent':settings.accent} as React.CSSProperties}>
@@ -24,5 +24,6 @@ export default function EcosystemSpotlight({builder,href,onOpen}:{builder?:Proje
    </div>
   </section>});
  }
- return <DiscoveryCarousel kind="ecosystem" title={t('Game and builder spotlights')} slides={slides} action={null} empty={null}/>;
+ if(!slides.length)return null;
+ return <DiscoveryCarousel kind="ecosystem" title={t('Featured builder')} slides={slides} action={null} empty={null}/>;
 }

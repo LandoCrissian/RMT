@@ -8,7 +8,7 @@ import {
   UserRound, Cloud, LoaderCircle, RefreshCw, AlertCircle, List, ChevronLeft, ChevronDown, Megaphone, Radar, Radio, Landmark,
 } from 'lucide-react';
 import {directoryMode,directoryModeKey,profileKind,formatOfferRatio,offerFloorRatio,type DirectoryMode} from '@/lib/premium-experience';
-import {outskirtsPath,outskirtsTitle,outskirtsVersionLabel} from '@/lib/outskirts-playtest';
+import Research from './Research';
 import ProjectMediaArchive from './ProjectMediaArchive';
 import './premium-experience.css';
 import ProjectIntelligence from './ProjectIntelligence';
@@ -771,7 +771,6 @@ function HubContent({ initialNow,publishedEvents,marketEnabled,initialProjectId,
   const attribution=selected&&storefrontReady(selected)?reviewedProjectHandle(selected):'';
   const profileJumps=[
     {id:'project-about',label:'About'},
-    ...(selected?.id==='lammbs'?[{id:'lammbs-game-heading',label:'Game'}]:[]),
     ...(selectedExperiences.length?[{id:'experience-heading',label:'Experiences'}]:[]),
     ...(selectedCommunity.length?[{id:'destination-heading',label:'Project links'}]:[]),
     ...(selected?.collections?.length?[{id:'collection-heading',label:'Collections'}]:[]),
@@ -816,10 +815,6 @@ function HubContent({ initialNow,publishedEvents,marketEnabled,initialProjectId,
                  <span>{t('Reviewed X attribution')}</span><strong>@{attribution}</strong><ArrowUpRight size={14} aria-hidden="true"/>
                 </a>}
               </section>
-              {selected.id==='lammbs'&&<section className="premium-game-link" aria-labelledby="lammbs-game-heading">
-                <div><h3 id="lammbs-game-heading" tabIndex={-1}>{outskirtsTitle}</h3><small>{t('Community playtest')} · {outskirtsVersionLabel}</small></div>
-                <a className="button button-outline" href={outskirtsPath[language]}>{t('View game page')}</a>
-              </section>}
               {enhancedLayout ? <ShowcaseExperiences items={selectedExperiences} intro={enrichment.experienceIntro} onOptions={setDestination}/> : selectedExperiences.length > 0 && <section className="showcase-destinations" aria-labelledby="experience-heading"><div className="showcase-section-heading"><h3 id="experience-heading" tabIndex={-1}>{t("Things to try")}</h3><span>{selectedExperiences.length} {selectedExperiences.length === 1 ? t("experience") : t("experiences")}</span></div><div className="destination-list">{selectedExperiences.map(link => <div className="destination-entry experience-entry" key={link.url}><a href={link.url} target="_top" rel="noopener noreferrer" className="destination"><ExperienceSymbol link={link} /><span><strong>{link.label}</strong><small>{link.type || domain(link.url)}</small></span><ArrowUpRight size={18} /></a><LinkOptions href={link.url} label={link.label} onOpen={setDestination} /></div>)}</div></section>}
               {selectedCommunity.length > 0 && <section className="showcase-destinations" aria-labelledby="destination-heading"><div className="showcase-section-heading"><h3 id="destination-heading" tabIndex={-1}>{t("Project links")}</h3><span>{selectedCommunity.length} {selectedCommunity.length === 1 ? t("destination") : t("destinations")}</span></div>{enhancedLayout && language==='en' && enrichment.communityIntro && <p className="enriched-intro">{enrichment.communityIntro}</p>}<div className="destination-list">{selectedCommunity.map(link => <div className="destination-entry" key={link.url}><a href={link.url} target="_top" rel="noopener noreferrer" className="destination"><span className="destination-symbol">{link.image ? <img src={link.image} alt={link.alt || ''} loading="lazy" decoding="async"/> : /social/i.test(link.type || '') ? <span className="destination-x">𝕏</span> : /collection|explore/i.test(link.type || '') ? <Layers3 size={19} /> : <Compass size={19} />}</span><span><strong>{link.label}</strong><small>{domain(link.url)}{link.type && <span> · {t(link.type)}</span>}</small>{enhancedLayout&&link.copy&&<small lang={language==='es'?'en':undefined}>{link.copy}</small>}</span><ArrowUpRight size={18} /></a><LinkOptions href={link.url} label={link.label} onOpen={setDestination} /></div>)}</div></section>}
               {!!selected.collections?.length && <section className="collections-section" aria-labelledby="collection-heading"><div className="showcase-section-heading"><h3 id="collection-heading" tabIndex={-1}>{t("The collections")}</h3><span><Layers3 size={13} /> {selected.collections.length}</span></div><div className="collection-list">{selected.collections.map((collection, index) => <div className="collection-entry" key={collection.url}><a className="collection-link" href={collection.url} target="_top" rel="noopener noreferrer">{selected.presentation?.supporting?.[collection.url] ? <img className="enriched-collection-art" src={selected.presentation.supporting[collection.url]} alt="" loading="lazy" decoding="async"/> : <span className="collection-index">{String(index + 1).padStart(2, '0')}</span>}<span><strong>{selected.presentation?.labels?.[collection.url] || collection.name}</strong><small>{domain(collection.url)} · {collection.chain || t("Collection")} · {t(collection.relationship || (index === 0 ? 'Primary collection' : 'Related collection'))}</small></span><ArrowUpRight size={16} /></a><LinkOptions href={collection.url} label={selected.presentation?.labels?.[collection.url] || collection.name} onOpen={setDestination} /></div>)}</div><p className="collection-footnote">{t("Grouped using links published by the project or its creator.")}</p></section>}
@@ -899,7 +894,7 @@ function HubContent({ initialNow,publishedEvents,marketEnabled,initialProjectId,
         {section==='studio'&&!site.settings.submissionsOpen&&<p className='site-intake-notice'>{t('New project applications are temporarily paused. Your existing projects and saved work are still available.')}</p>}
         {section==='claim'&&!site.settings.claimsOpen&&<p className='site-intake-notice'>{t('New ownership claims are temporarily paused. Your existing claim remains saved.')}</p>}
         {standaloneShowcase ? <article className="standalone-showcase" aria-labelledby="project-title">{showcase}</article> : publicPaused?<section className='site-pause'><Wrench size={34}/><h1>A little work behind the scenes.</h1><p>{site.settings.maintenance.message}</p><div className='site-pause-actions'><button className='button button-lime' onClick={()=>{void site.refresh();void refreshCatalog(true);}}>{t("Check again")} <RefreshCw size={16}/></button><button className='button button-outline' onClick={()=>go('account')}>{t("My account")} <UserRound size={16}/></button></div></section>:isDirectory ? <>
-          {section!=='library'&&!hasSearch && (
+          {discoveryLanding ? <Research headingRef={guestHintFallback} browse={focusDirectory} count={page.total} radar={path('/mint-radar')}/> : section!=='library'&&!hasSearch && (
             <div className={'page-heading'+(discoveryLanding?' discovery-intro':'')}>
               <div><div className="eyebrow">{t(heading.eyebrow)}</div><h1 ref={guestHintFallback} tabIndex={-1}>{t(heading.title)}</h1><p>{t(heading.description)}</p></div>
               <div className="discovery-intro-actions">
