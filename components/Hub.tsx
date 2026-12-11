@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDownToLine, ArrowRight, ArrowUpRight, Bookmark, Check, ChevronRight,
-  Compass, Gamepad2, Grid2X2, LayoutGrid, Library, ListFilter, Menu,
+  ChartNoAxesCombined, Compass, Gamepad2, Grid2X2, LayoutGrid, Library, ListFilter, Menu,
   Music2, Plus, Search, ShieldCheck, Terminal, Wrench, X, Copy, Share2, Layers3,
   UserRound, Cloud, LoaderCircle, RefreshCw, AlertCircle, List, ChevronLeft, ChevronDown, Megaphone, Radar, Radio, Landmark,
 } from 'lucide-react';
@@ -903,6 +903,7 @@ function HubContent({ initialNow,publishedEvents,marketEnabled,initialProjectId,
               </div>
             </div>
           )}
+          {discoveryLanding&&<a className="rmt-app-entry" href={path('/ecosystem')}><ChartNoAxesCombined aria-hidden="true" size={21}/><strong>{language==='es'?'Datos del ecosistema':'Ecosystem Intelligence'}</strong><span>{language==='es'?'Mercados y red':'Markets & chain'}</span><ChevronRight aria-hidden="true" size={18}/></a>}
           {discoveryLanding&&<a className="rmt-app-entry" href={path('/apps')}><LayoutGrid aria-hidden="true" size={21}/><strong>{language==='es'?'Centro de apps':'App Center'}</strong><span>{language==='es'?'Guías sin cartera':'Wallet-free guides'}</span><ChevronRight aria-hidden="true" size={18}/></a>}
           {discoveryLanding&&<div className="mobile-refine-spotlight"><EcosystemSpotlight builder={ecosystemBuilder} href={ecosystemBuilder?projectUrl(ecosystemBuilder):undefined} onOpen={event=>{if(ecosystemBuilder)followPublicLink(event,()=>openProject(ecosystemBuilder));}}/></div>}
           {discoveryLanding&&<div className="fresh-discovery connected-fresh" aria-label={t('What’s new on RMT')}>

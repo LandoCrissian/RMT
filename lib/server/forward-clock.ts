@@ -1,6 +1,6 @@
 import {InputError} from '@/lib/submission-validation';
 
-const operations=new Set(['sales','chain-shadow','nft-radar-enrichment','nft-discovery-shadow','directory-floors','directory-offers']);
+const operations=new Set(['sales','chain-shadow','nft-radar-enrichment','nft-discovery-shadow','directory-floors','directory-offers','index-recovery']);
 const encoder=new TextEncoder();
 
 export async function admitForwardClock(request:Request,bucket:R2Bucket|undefined,secret:string|undefined,now:number){
@@ -8,7 +8,8 @@ export async function admitForwardClock(request:Request,bucket:R2Bucket|undefine
   const slotText=request.headers.get('x-rmt-clock-slot')??'';
   const signature=request.headers.get('x-rmt-clock-signature')??'';
   const slot=Number(slotText);
-  const interval=op==='nft-discovery-shadow'?300:900;
+  const interval=op==='index-recovery'?60:op==='nft-discovery-shadow'?300:900;
+  if(op==='index-recovery'&&(slot%300===120||now-slot*1000>55000))throw new InputError('Invalid recovery slot.',401);
   if(!secret||!/^[a-f0-9]{64}$/.test(secret)||!operations.has(op)||!/^\d{10}$/.test(slotText)||
     slot%interval!==0||slot*1000>now+5000||now-slot*1000>(interval+60)*1000||!/^[a-f0-9]{64}$/.test(signature)){
     throw new InputError('Invalid collector clock.',401);

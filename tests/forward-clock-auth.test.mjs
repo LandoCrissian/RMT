@@ -96,3 +96,11 @@ test('overlapping adjacent slots retry when the older claim wins the first CAS',
  assert.ok(results.every(result=>result.admitted));
  assert.equal((await (await read('intelligence/forward-clock-v1/sales.json')).json()).slot,slot+900);
 });
+test('recovery is signed, deduplicated, short lived and excluded from standard slots',async()=>{
+ const b=storage(),op='index-recovery';
+ assert.equal((await admitForwardClock(signed(op),b,secret,now)).admitted,true);
+ assert.equal((await admitForwardClock(signed(op),b,secret,now)).admitted,false);
+ await assert.rejects(admitForwardClock(signed(op),b,secret,now+56000),{status:401});
+ await assert.rejects(admitForwardClock(signed(op,slot+120),b,secret,now+120000),{status:401});
+ await assert.rejects(admitForwardClock(signed('sales',slot+60),b,secret,now+60000),{status:401});
+});

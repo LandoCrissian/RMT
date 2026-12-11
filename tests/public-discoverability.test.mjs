@@ -19,7 +19,7 @@ test('public sitemap advertises the actual canonical routes once and encodes pro
   const body=await response.text();
   assert.deepEqual([...body.matchAll(/<loc>([^<]+)<\/loc>/g)].map(result=>result[1]), [
     'https://rmtlaunch.fun/','https://rmtlaunch.fun/calendar','https://rmtlaunch.fun/guide',
-    'https://rmtlaunch.fun/es','https://rmtlaunch.fun/es/guia','https://rmtlaunch.fun/es/calendar','https://rmtlaunch.fun/apps','https://rmtlaunch.fun/es/apps','https://rmtlaunch.fun/mint-radar','https://rmtlaunch.fun/es/mint-radar','https://rmtlaunch.fun/vaults','https://rmtlaunch.fun/es/vaults',
+    'https://rmtlaunch.fun/es','https://rmtlaunch.fun/es/guia','https://rmtlaunch.fun/es/calendar','https://rmtlaunch.fun/ecosystem','https://rmtlaunch.fun/es/ecosystem','https://rmtlaunch.fun/apps','https://rmtlaunch.fun/es/apps','https://rmtlaunch.fun/mint-radar','https://rmtlaunch.fun/es/mint-radar','https://rmtlaunch.fun/vaults','https://rmtlaunch.fun/es/vaults',
     'https://rmtlaunch.fun/apps/multisea','https://rmtlaunch.fun/es/apps/multisea',
     ...['blockscout','defillama','pons','hoodscan','growthepie','chainlist','noxa','geckoterminal','dexscreener'].flatMap(slug=>['https://rmtlaunch.fun/apps/'+slug,'https://rmtlaunch.fun/es/apps/'+slug]),
     'https://rmtlaunch.fun/projects/vamps','https://rmtlaunch.fun/es/projects/vamps',

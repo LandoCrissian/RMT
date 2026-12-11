@@ -13,7 +13,7 @@ test('scheduler is cron-only and signs the exact operation and UTC slot using th
   assert.equal(worker.fetch,undefined);
   assert.equal(config.workers_dev,false);assert.equal(config.preview_urls,false);
   assert.equal(config.observability.traces.enabled,false);assert.equal(config.observability.logs.invocation_logs,true);
-  assert.equal(config.routes,undefined);assert.deepEqual(config.triggers.crons,['2-59/5 * * * *']);
+  assert.equal(config.routes,undefined);assert.deepEqual(config.triggers.crons,['* * * * *']);
   for(const minute of [7,22,37,52]){
     const seen=[];
     const slot=Math.floor(tick(minute)/900000)*900;
@@ -116,4 +116,15 @@ test('scheduled workerd dispatch signs its request and sends it exactly once to 
  const slot=String(Math.floor(tick(12)/300000)*300);
  assert.deepEqual(seen,[{url:endpoint,method:'POST',operation:'nft-discovery-shadow',slot,
    signature:createHmac('sha256',Buffer.from(env.RMT_FORWARD_CLOCK_KEY,'utf8')).update(['rmt-forward-clock-v1',slot,'nft-discovery-shadow'].join('\n')).digest('hex')}]);
+});
+test('interleaved ticks dispatch one recovery request with no marketplace operations',async t=>{
+ const {Miniflare}=await import('miniflare');
+ const script=await readFile(new URL('../infra/forward-clock.mjs',import.meta.url),'utf8'),seen=[];
+ const mf=new Miniflare({modules:true,script,compatibilityDate:'2026-05-15',bindings:env,outboundService:r=>{
+  seen.push([r.headers.get('x-rmt-market-operation'),r.headers.get('x-rmt-clock-slot')]);return Response.json({status:'not-needed'});
+ }});
+ t.after(()=>mf.dispose());
+ const w=await mf.getWorker();
+ for(const m of [5,6])await w.scheduled({scheduledTime:tick(m),cron:'* * * * *'});
+ assert.deepEqual(seen,[5,6].map(m=>['index-recovery',String(tick(m)/1000)]));
 });

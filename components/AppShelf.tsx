@@ -42,6 +42,7 @@ export default function AppShelf({lang,category}:{lang:PublicLanguage;category?:
  <label className="shelf-search"><Search size={19}/><input type="text" aria-label={search} placeholder={search} value={q} onChange={e=>setQ(e.target.value)}/>{q&&<button onClick={()=>setQ('')} aria-label={es?'Borrar':'Clear search'}><X size={17}/></button>}</label></div>
  <nav className="shelf-filters" aria-label={es?'Categorías':'Categories'}><a href={home} aria-current={!category?'page':undefined}>{es?'Todas':'All apps'}</a>
  {(Object.keys(appCategories) as AppCategory[]).filter(c=>listApps(c).length).map(c=><a key={c} href={home+'?category='+c} aria-current={c===category?'page':undefined}>{appCategories[c][lang]}</a>)}</nav>
+ {featured&&<a className="ac-intel-entry" href={(es?'/es':'')+'/ecosystem'}><ChartNoAxesCombined size={19}/>{es?'Datos del ecosistema':'Ecosystem Intelligence'} <span>→</span></a>}
  {featured&&<SavedApps lang={lang}/>}
  {featured&&<a href={appCenterPath(lang,featured.slug)} className="shelf-feature"><div><span><BookOpen size={16}/>{es?'Guía destacada':'Featured guide'}</span><h2>Blockscout</h2>
  <p>{es?'Sigue una transacción desde el envío hasta la confirmación.':'Follow a transaction from sender to confirmation.'}</p><strong>{es?'Ver guía':'View guide'}</strong></div><BlockArt/></a>}

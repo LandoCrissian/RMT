@@ -13,6 +13,7 @@ const outcomes = new Set([
 ]);
 const dispatchFailures=new Set(['transport-timeout','transport-error','redirect-rejected','http-error','non-json','malformed-json','body-timeout','body-read-error','unknown-response']);
 const timeouts = {
+  'index-recovery': 53_000,
   'nft-radar-enrichment': 45_000, 'nft-discovery-shadow': 105_000,
   'chain-shadow': 85_000, sales: 180_000, 'directory-floors': 45_000, 'directory-offers': 45_000,
 };
@@ -89,7 +90,17 @@ export default {
   async scheduled(controller, env) {
     // Admission is persisted by RMT per operation and slot. Never retry a partially dispatched tick.
     controller.noRetry();
-    const report = await runForwardClock(controller.scheduledTime,env);
+    const at=controller.scheduledTime;
+    if(new Date(at).getUTCMinutes()%5!==2){
+      if(!/^[a-f0-9]{64}$/.test(env.RMT_FORWARD_CLOCK_KEY??''))throw Error('Clock signing key unavailable.');
+      const key=await crypto.subtle.importKey('raw',encoder.encode(env.RMT_FORWARD_CLOCK_KEY),{name:'HMAC',hash:'SHA-256'},false,['sign']);
+      const slot=Math.floor(at/60000)*60;
+      const result=await dispatch('index-recovery',key,slot,fetch);
+      console.log(JSON.stringify({slot,lane:slot%120?'discovery':'market',result}));
+      if(!['observed','recent','concurrent','not-needed','cooldown','royalty-backlog'].includes(result.status))throw Error('Recovery tick unavailable');
+      return;
+    }
+    const report = await runForwardClock(at,env);
     console.log(JSON.stringify(report));
     const failures = new Set([...dispatchFailures,'unavailable','upstream-unavailable','upstream-error','marketplace-http','incomplete','credential-rejected','missing-credential','not-configured','disabled']);
     if (report.results.some(r=>r.unavailableLanes?.length || failures.has(r.status) || failures.has(r.enrichment))) {

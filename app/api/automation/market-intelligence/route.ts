@@ -12,6 +12,7 @@ import {refreshPublicMintIntake} from '@/lib/server/public-mint-intake';
 import {recordRadarObservation,readRadarObservations} from '@/lib/server/radar-observability';
 import {readOpenSeaRotationHealth} from '@/lib/server/opensea-rotation';
 import {openSeaCooldown} from '@/lib/server/opensea-cooldown';
+import {recoverIndex} from '@/lib/server/index-recovery';
 import {advanceDiscovery} from '@/lib/server/nft-discovery';
 import {refreshMarket} from '@/lib/server/market-intelligence';
 import {operationSample,observeOperationsDomains,recordOperation} from '@/lib/server/operations';
@@ -24,6 +25,12 @@ export function POST(request:Request){return handle(async()=>{
   const clock=request.headers.has('x-rmt-clock-signature')
     ?await admitForwardClock(request,env.BUCKET,env.RMT_FORWARD_CLOCK_KEY,at):null;
   if(clock&&!clock.admitted)return json({status:'recent',deduplicated:true});
+  if(operation==='index-recovery'){
+    if(!clock||!env.BUCKET)return json({status:'unavailable'},403);
+    const market=Number(clock.slot)%120===0;
+    if(!market&&env.RMT_NFT_DISCOVERY_SHADOW!=='1')return json({status:'disabled'});
+    return json(await recoverIndex(env.BUCKET,at,market));
+  }
   const run=clock?undefined:await requireMarketCollector(request);
   const source=clock?'clock':'github';
   if(operation==='directory-offers')return json(await refreshDirectoryOffers(env.BUCKET,env.RMT_OPENSEA_READ_TOKEN,env.RMT_OPENSEA_ROTATION_KEY,at));

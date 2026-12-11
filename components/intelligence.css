@@ -1,0 +1,70 @@
+.intel{width:min(100% - 40px,1056px);margin:auto;padding-bottom:72px;--green:#c6ff42;--edge:#2a3138;--gray:#abb6c1;color:#f4f6fa;font-variant-numeric:tabular-nums}
+.intel header,.i-heading,.i-controls,.intel h3,.i-source,.intel h2,.i-row>div,.i-plot p,.intel button,.i-controls label{display:flex;align-items:center;gap:12px}
+.intel header{border-bottom:1px solid var(--edge);gap:24px;padding:10px 0}
+.intel header a,.intel button,.intel select{min-height:44px;display:inline-flex;align-items:center;font-size:.94rem;font-weight:650}
+.intel a{color:inherit;text-decoration:none}
+.intel a:hover,.intel a:focus-visible,.intel .i-lime,.i-logo span,.intel h2 svg,.intel h3 span,.intel nav svg{color:var(--green)}
+.intel .i-logo{margin-right:auto;font-size:1.6rem;letter-spacing:-.06em;font-weight:850}
+.i-heading{justify-content:space-between;flex-wrap:wrap;padding:34px 0 22px}
+.i-heading small{font-weight:700;color:var(--green);letter-spacing:.15em;font-size:.76rem}
+.intel h1{font-size:clamp(2rem,5vw,3.6rem);line-height:1.06;letter-spacing:-.055em;margin:8px 0 0}
+.intel button,.intel select,.i-controls label{background:#181d22;color:#dfe5eb;border:1px solid #333c45;border-radius:12px;padding:0 14px;cursor:pointer}
+.intel button:hover,.intel select:hover{border-color:var(--green)}
+.intel button{justify-content:center;gap:9px}
+.intel section{margin:32px 0 0}
+.intel .i-hero{display:grid;grid-template-columns:4fr 5fr;gap:20px;align-items:center;border:1px solid #3c4b35;border-radius:22px;background:radial-gradient(ellipse at 84% 110%,#253917,transparent 70%),#121818;padding:clamp(18px,3vw,34px);margin:0}
+.intel .i-hero h2{font-size:1rem;font-weight:550;letter-spacing:0;color:#c9d5c7}
+.i-hero strong{display:block;font-size:clamp(2rem,5vw,3.4rem);letter-spacing:-.045em;margin:9px 0 0;line-height:1.14}
+.intel p,.intel small,.intel nav span{color:var(--gray);line-height:1.5}
+.intel p{font-size:.93rem;margin:7px 0 0}
+.i-plot svg{display:block;width:100%}
+.i-plot p,.intel h3{justify-content:space-between}
+.i-plot p span{font-size:.78rem}
+.intel nav,.i-lanes{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:12px}
+.intel nav a,.intel article{background:#151a20;border:1px solid var(--edge);border-radius:16px;padding:18px;position:relative}
+.intel nav a:hover{border-color:#8daa45}
+.intel nav b{display:block;font-size:1.85rem;line-height:1.25;letter-spacing:-.04em}
+.intel nav svg{position:absolute;right:14px;bottom:20px}
+.intel h2{font-size:1.55rem;letter-spacing:-.036em;font-weight:730;line-height:1.18}
+.i-controls{margin:18px 0 14px;flex-wrap:wrap}
+.i-controls label{flex:1;min-width:165px;cursor:text;color:var(--gray)}
+.i-controls input{background:none;border:0;width:100%;height:44px;min-width:0;color:#fff;font-size:1rem}
+.i-row{display:grid;grid-template-columns:minmax(0,2fr) repeat(2,minmax(0,1fr)) minmax(0,.8fr);align-items:center;text-align:right;gap:12px;border-bottom:1px solid var(--edge);padding:12px 8px;font-size:1rem;font-weight:620;overflow-wrap:anywhere}
+.i-row>:first-child{text-align:left}
+.i-row img{width:44px;height:44px;flex:none;object-fit:cover;border-radius:11px}
+.i-row small{display:block;font-size:.78rem;font-weight:480}
+.i-row i{display:block;height:4px;background:var(--green);margin:5px 0 0 auto;border-radius:3px}
+.i-head{color:var(--gray);background:#171b20;font-size:.86rem;border-radius:10px 10px 0 0}
+.i-more{width:100%;margin:12px 0}
+.i-sale{display:grid;grid-template-columns:1.4fr 1fr 1.3fr auto;align-items:center;gap:10px;padding:18px 0;border-bottom:1px solid var(--edge)}
+.i-sale span{font-size:.95rem}
+.i-lanes{grid-template-columns:repeat(2,1fr)}
+.intel h3{font-size:1.04rem;letter-spacing:-.02em}
+.intel progress{width:100%;height:7px;accent-color:var(--green);margin:15px 0 5px}
+.i-source{min-height:54px;border-bottom:1px solid var(--edge);font-weight:650}
+.i-source span{margin-left:auto;color:var(--gray);font-size:.9rem;font-weight:450}
+@media(max-width:740px){
+.intel{width:calc(100% - 28px)}
+.intel .i-hero,.i-lanes{grid-template-columns:1fr;gap:12px}
+.intel nav{grid-template-columns:repeat(2,1fr);gap:8px}
+.intel nav a{padding:12px 15px}
+.intel nav span{font-size:.9rem}
+.intel header{gap:14px;padding:4px 0}
+.intel header a{font-size:.84rem}
+.intel .i-logo{font-size:1.28rem}
+.i-heading{padding:20px 0 14px;gap:4px}
+.intel .i-heading button{background:none;border:0;padding:0;color:var(--gray);font-size:.84rem}
+.i-controls{gap:8px}
+.i-controls select{font-size:.89rem;flex-grow:1;max-width:100%}
+.i-row{grid-template-columns:1.65fr 1fr 1fr .72fr;gap:5px;padding:12px 2px;font-size:.85rem}
+.i-row>div{gap:6px}
+.i-row img{width:30px;height:30px;border-radius:7px}
+.i-row small{font-size:.72rem}
+.i-sale{grid-template-columns:1fr auto;gap:6px}
+.i-sale b{grid-column:1/-1}
+.i-sale svg{display:none}
+.i-sale span{font-size:.82rem}
+.i-source{gap:6px;font-size:.9rem}
+.i-source span{font-size:.82rem}
+}
+@media(max-width:400px){.i-row img{display:none}.intel header{gap:8px}.i-row{font-size:.8rem}.intel header a{font-size:.79rem}.intel article{padding:14px}.i-plot p span{font-size:.7rem}}

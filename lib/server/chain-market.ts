@@ -96,6 +96,12 @@ export function rpcProvider(name:string,url:string,logCap:number,fetcher:typeof 
   return body.result;
  }};
 }
+// Catch-up work uses the public archive with its existing request pacing.
+export function archiveProvider(fetcher:typeof fetch=fetch){
+ const end=Date.now()+36_000;
+ let calls=40;
+ return {...rpcProvider('pinax',archive,defaultLogCap,fetcher,()=>Date.now()<end&&calls-->0,()=>true),salesLogCap};
+}
 export function chainProviders(alchemy?:string,fetcher:typeof fetch=fetch){
  let budget=42;const deadline=Date.now()+65_000,permit=()=>--budget>=0&&Date.now()<deadline;
  const native=rpcProvider('robinhood',main,defaultLogCap,fetcher,permit);

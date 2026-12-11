@@ -4,6 +4,7 @@ export const localizedPublicPaths = {
   directory: {en:'/', es:'/es'},
   guide: {en:'/guide', es:'/es/guia'},
   calendar: {en:'/calendar', es:'/es/calendar'},
+  ecosystem: {en:'/ecosystem',es:'/es/ecosystem'},
   appCenter: {en:'/apps', es:'/es/apps'},
   outskirts: {en:'/outskirts', es:'/es/outskirts'},
   operations: {en:'/operations', es:'/es/operations'},
@@ -51,6 +52,7 @@ export function localizedPath(url: string, language: PublicLanguage): string {
   if (path === '/guide' || path === '/es/guia') return localizedPublicPaths.guide[language] + tail;
   if (path === '/calendar' || path === '/es/calendar') return localizedPublicPaths.calendar[language] + tail;
   if (path === '/outskirts' || path === '/es/outskirts') return localizedPublicPaths.outskirts[language] + tail;
+  if (path === '/ecosystem' || path === '/es/ecosystem') return localizedPublicPaths.ecosystem[language] + tail;
   if (path === '/apps' || path === '/es/apps') return localizedPublicPaths.appCenter[language] + tail;
   if (path === '/operations' || path === '/es/operations') return localizedPublicPaths.operations[language] + tail;
   if (path === '/operations/signal-room' || path === '/es/operations/signal-room') return localizedPublicPaths.signalRoom[language] + tail;
