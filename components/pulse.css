@@ -1,0 +1,93 @@
+#pulse-key{margin-right:auto}
+#pulse-key button,.px-loading button{color:#c5ff45;background:#1e2b15;border:1px solid #405234;border-radius:32px;min-height:42px;cursor:pointer;font-weight:750}
+#pulse-key b{color:#162009;border-radius:20px;background:#c5ff45;padding:3px 6px;font-size:.75rem}
+.px-loading{display:grid;justify-content:center;text-align:center;align-content:center;min-height:60svh}
+.ex .px{max-width:930px;margin:0 auto}
+.ex .px header,.ex .px-bar{display:flex;align-items:center;gap:7px;margin:6px 0 10px}
+.ex .px header h2{margin-right:auto;font-size:1.7rem;letter-spacing:-.045em}
+.ex .px header button,.ex .px-bar button,.ex .px-settings>div button{background:#161e22;border:1px solid #324046;border-radius:14px;min-width:44px;padding:0 12px;font-size:.92rem;justify-content:center}
+.ex .px header button{border-radius:50%;padding:0}
+.ex .px-bar button:first-child{margin-right:auto;color:var(--green)}
+.ex .px-bar button[aria-pressed=true],.ex .px header button[aria-pressed=true],.ex .px-settings>div button[aria-pressed=true]{color:#151f08;background:var(--green);border-color:var(--green)}
+.ex .px-settings,.px-empty,.ex .px-data{padding:clamp(12px,2.5vw,22px);background:linear-gradient(135deg,#1c252a,#101519);border:1px solid var(--edge);border-radius:20px}
+.ex .px-settings{max-width:550px;margin:0 auto}
+.ex .px-settings>div{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:16px 0}
+.ex .px-settings>button{margin:4px}
+.px-empty{text-align:center;margin:12px 0}
+.ex .px-empty svg{color:var(--green)}
+.ex .px-empty h3{margin:7px auto 15px}
+.ex .px-rows,.ex .px-health{display:grid;gap:7px;grid-template-columns:repeat(2,minmax(0,1fr));margin:4px 0 10px}
+.ex .px-rows>:is(button,a){display:grid;grid-template-columns:48px minmax(0,1fr) 18px;gap:10px;background:linear-gradient(115deg,#182125,#12181d);padding:9px 13px 9px 9px;border-radius:16px;box-shadow:inset 0 0 0 1px #ffffff0e;transition:background .2s}
+.ex .px-rows>:is(button,a):hover{background:#24302c}
+.ex .px-rows>:is(button,a)>svg,.ex .px :is(.px-rows,.px-health) small:first-child{color:#c4ed7a}
+.ex .px-rows b,.ex .px-rows span span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.26}
+.ex .px-rows span span{font-size:.89rem;color:#ced8df;font-weight:500}
+.ex .px-rows small{font-size:.76rem;line-height:1.34;font-weight:500;font-variant-numeric:tabular-nums;margin:0}
+.ex .px-thumb{display:grid;place-items:center;width:48px;height:48px;border-radius:14px;overflow:hidden;color:#c0f983;background:radial-gradient(ellipse at 20% 15%,#41603c,#132022);font:italic 800 23px/1 Arial}
+.ex .px-thumb img{width:100%;height:100%;object-fit:cover}
+.ex :is(.px,.px-health,.px-study) summary{color:#c0ccd1;font-size:.91rem;display:flex;justify-content:flex-start}
+.ex :is(.px,.px-health,.px-study) summary:before{content:'+';color:var(--green)}
+.ex :is(.px,.px-health,.px-study) details[open]>summary:before,.ex .px-study[open]>summary:before{content:'−'}
+.ex .px-warn{color:#f5ca84}
+.ex :is(.px-health,.px-map-wrap) select{display:block;width:100%;background:#1c262b;border:1px solid #3c494d;border-radius:13px;padding:0 12px;min-height:44px;font-size:1rem;color:white;text-overflow:ellipsis}
+.ex .px-map{isolation:isolate;position:relative;max-width:680px;height:clamp(292px,52svh,478px);margin:7px auto;border-radius:25px;background:radial-gradient(circle at 50% 50%,#33472b70,transparent 58%),radial-gradient(#8698ab28 .8px,transparent 1px) 0 0/16px 16px,#0e1417;overflow:hidden}
+.ex .px-map>svg{position:absolute;inset:0;width:100%;height:100%;z-index:-1}
+.ex .px-map button{position:absolute;flex-direction:column;gap:2px;width:36%;height:34%;text-align:center;border-radius:20px;line-height:1.14}
+.px-map .n0{top:0;left:0}.px-map .n1{top:0;right:0}.px-map .n2{bottom:0;left:0}.px-map .n3{bottom:0;right:0}
+.ex .px-map .px-center{top:33%;left:32%;color:var(--green)}
+.ex .px-map img{width:clamp(42px,7.4svh,74px);height:clamp(42px,7.4svh,74px);aspect-ratio:1;object-fit:cover;border-radius:50%;box-shadow:0 0 0 4px #18211d,0 0 0 5px #71806a;margin-bottom:5px}
+.ex .px-map :is(.px-center,:hover) img{box-shadow:0 0 0 4px #172112,0 0 0 6px var(--green),0 0 34px #b1f72e52}
+.ex .px-map b,.ex .px-map small{max-width:99%;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;background:#0e1516;border-radius:6px;padding:1px 5px;font-size:.9rem;margin:0}
+.ex .px-map small{font-size:.78rem}
+@media(prefers-reduced-motion:no-preference){
+.ex[data-still=false] .px-map button{animation:px-arrive .36s ease-out both}
+.ex[data-still=false] .px-map path{animation:px-trace 2s ease-out 1}
+@keyframes px-trace{from{stroke-dashoffset:64;opacity:0}to{stroke-dashoffset:0;opacity:1}}
+@keyframes px-arrive{from{opacity:.2;scale:.9}to{opacity:1;scale:1}}}
+.ex .px-data .px-bar{gap:4px;margin-top:0}
+.ex .px-data .px-bar button{flex:1;padding:0 3px}
+.ex .px-data small,.ex .px-health small,.ex .px-study small{display:block;line-height:1.38;margin:4px 0;overflow-wrap:anywhere}
+.ex .px-chart{width:100%;height:104px;color:var(--green);background:repeating-linear-gradient(#34453855 0 1px,transparent 1px 25%);margin:7px 0}
+.ex .px-data .px-order{display:flex;justify-content:space-between;font-size:.88rem;border-top:1px solid var(--edge);color:#ceefa1}
+.ex .px-health>div{padding:9px 12px;border-radius:13px;background:#182124}
+.ex .px-health details{grid-column:1/-1}
+.ex .px-health :is(a,button){margin:4px}
+@media(max-width:860px){.ex .px-rows{grid-template-columns:1fr}}
+@media(max-width:540px){
+.ex .ex-switch.ex-part{display:flex;gap:2px;padding:3px}
+.ex .ex-switch.ex-part button{padding:0 2px;font-size:clamp(.72rem,3.4vw,.85rem);flex:1 1 auto}
+.ex .px-rows>:is(button,a){grid-template-columns:41px minmax(0,1fr) 16px;padding:8px;gap:8px}
+.ex .px-thumb{width:41px;height:41px}
+.ex .px-bar button{font-size:.84rem;padding:0 9px}
+.ex .px-data .px-bar button{font-size:.8rem}
+.ex .px-rows small{font-size:.73rem}
+.ex .px .ex-switch button{padding-inline:2px}
+.ex .px-map b{font-size:.8rem}
+.ex .px-map small{font-size:.7rem}
+}
+@media(max-width:365px){#pulse-key button{gap:3px;padding:0 6px}.ex .px-rows small:last-child{font-size:.69rem}.ex .px-data{padding:7px}.ex .px-data .px-bar button{font-size:.74rem}.ex .px-map img{width:40px;height:40px}.ex .ex-switch.ex-part button{font-size:.69rem}}
+.ex .px-signal{max-width:590px}
+.ex .px-signal code{display:block;overflow-wrap:anywhere;padding:14px 0;color:#cbef9f}
+.ex .px-signal h2{overflow-wrap:anywhere}
+.ex .px-evidence{display:grid;gap:6px}
+.ex .px-evidence .ex-link{justify-content:space-between;padding:10px 15px;height:auto}
+.ex .px-evidence small{display:block}
+.ex .px-map button img{flex:none}
+.ex .px-health button.ex-link{width:max-content;max-width:100%;padding:4px 11px}
+@media(max-width:680px){
+main:has(.ex[data-view=pulse]),main:has(.ex[data-view=apps]){padding-bottom:0}
+main:has(.ex:is([data-view=pulse],[data-view=apps])) footer{display:none}
+.ex[data-view=pulse],.ex[data-view=pulse] .ex-body{padding-bottom:0;margin-bottom:0}
+.ex .ex-detail:has(.px-data) .ex-cover{height:clamp(55px,12svh,110px)}
+}
+@media(max-height:700px) and (max-width:680px){
+.ex .ex-detail:has(.px-data) .ex-cover{display:none}
+.ex .px-map{height:clamp(274px,45svh,310px)}
+.ex .px-map img{width:39px;height:39px}
+.ex .px-map button{gap:0}
+.ex .px .ex-switch,.ex .px header,.ex .px-bar{margin:4px 0}
+.ex .px header h2{font-size:1.3rem}
+}
+.ex .px-pref-actions{display:grid;grid-template-columns:minmax(0,1fr) 82px;gap:8px}
+.ex .px-pref-actions button{font-size:.84rem;justify-content:center;padding:0 7px;line-height:1.25}
+@media(max-width:365px){.ex .px-settings>div{margin:8px 0;gap:4px}.ex .px-settings>div button{padding-inline:4px}.ex .px-settings p{font-size:.85rem;margin:5px 0}.ex .px-settings{padding:9px}.ex .px-pref-actions button{font-size:.77rem}.ex .px .ex-switch button{font-size:.73rem;text-align:center}}

@@ -1,0 +1,9 @@
+[
+ {"id":"uniswap","name":"Uniswap v4","address":"0x8366a39cc670b4001a1121b8f6a443a643e40951","source":"https://developers.uniswap.org/docs/protocols/v4/deployments"},
+ {"id":"morpho","name":"Morpho Blue","address":"0x9d53d5e3bd5e8d4cbfa6db1ca238aea02e651010","source":"https://github.com/morpho-org/sdks/blob/main/packages/morpho-ts/src/addresses.ts"},
+ {"id":"noxa","name":"NOXA Fun","address":"0xd9ec2db5f3d1b236843925949fe5bd8a3836fccb","source":"https://docs.noxa.fi/contracts/noxa-fun/"},
+ {"id":"locker","name":"NOXA Locker","address":"0x7f03effbd7ceb22a3f80dd468f67ef27826acd85","source":"https://docs.noxa.fi/contracts/noxa-fun/"},
+ {"id":"pons","name":"Pons V2","address":"0x7ed598bcef8bd9edd8c97a195c6d13f40801ec7e","source":"https://docs.bitquery.io/docs/blockchain/robinhood/pons-api/"},
+ {"id":"weth","name":"Wrapped Ether","address":"0x0bd7d308f8e1639fab988df18a8011f41eacad73","source":"https://docs.robinhood.com/chain/contracts/"},
+ {"id":"usdg","name":"Global Dollar","address":"0x5fc5360d0400a0fd4f2af552add042d716f1d168","source":"https://docs.robinhood.com/chain/contracts/"}
+]

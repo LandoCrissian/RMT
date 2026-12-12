@@ -1,0 +1,1 @@
+export type History={sales:null|{rows:Record<string,NonNullable<Awaited<ReturnType<typeof import('./chain-market').readForwardChainMarket>>>['latest']>;through:number};launches:null|{through:number;checked:number;tip:number;recent:{address:string;name:string;quote:string;facts:import('../briefing').Fact[]}[]}};

@@ -1,0 +1,64 @@
+#alert-key button{position:relative;padding:0;color:#d0edab}
+#alert-key b{position:absolute;right:-3px;top:-4px;border-radius:16px;background:#c5ff45;color:#16200a;padding:2px 5px;font-size:12px;box-shadow:0 0 0 2px #090d0f}
+.ex .ex-heading .al-start{background:#202d21;color:#d2ff82;padding:4px 12px;border:1px solid #415339;border-radius:22px;margin-left:auto}
+.ex .ex-detail .ex-heading h2{min-width:0;overflow-wrap:anywhere}
+.ex .al{max-width:850px}
+.ex .al .ex-search{margin-bottom:7px}
+.ex .al :is(.al-list,.al-inbox){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:8px 0}
+.ex .al-list>button,.al-panel,.ex .al-notice{padding:10px 13px;background:linear-gradient(115deg,#1e272c,#12181c);border:1px solid #2d383e;border-radius:16px}
+.ex .al-list>button,.al-panel>div{display:grid;grid-template-columns:48px minmax(0,1fr) 22px;align-items:center;gap:12px}
+.ex .al-list>button:hover{border-color:#aadd604f;background:#212c28}
+.ex .al-list>button>svg{color:#b4df76}
+.ex .al-list b,.ex .al-list small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.28}
+.ex .al small{display:block;font-size:.82rem;font-weight:450;margin:2px 0;line-height:1.35}
+.ex .al-art{display:grid;place-items:center;width:48px;height:48px;background:#2a373a;border-radius:13px;overflow:hidden}
+.ex .al-art img{width:100%;height:100%;object-fit:cover}
+.ex .al .al-success,.ex .al-panel a,.ex .al-notice a{color:#c5ff75}
+.ex .al-panel{background:radial-gradient(ellipse at 100% 0%,#374a293f,transparent 76%),#151e21;margin:0 0 10px}
+.ex .al-panel>div{grid-template-columns:56px 1fr}
+.ex .al-panel b{font-size:1.23rem;letter-spacing:-.03em;overflow-wrap:anywhere}
+.ex .al-panel .al-art{width:56px;height:56px}
+.ex .al-panel>small{margin:9px 0 0}
+.ex .al-panel>a{font-size:.87rem}
+.ex .al-options{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin:12px 0}
+.ex .al-options button{display:flex;justify-content:space-between;font-size:.94rem;background:var(--tile);border:1px solid var(--edge);border-radius:13px;padding:8px 12px;line-height:1.2}
+.ex .al-options button i{border:1px solid #667079;border-radius:50%;display:grid;place-items:center;width:20px;height:20px;flex:none}
+.ex .al-options button[aria-pressed=true]{background:#253421;border-color:#567640;color:#deffac}
+.ex .al-options button[aria-pressed=true] i{color:#162400;background:var(--green);border-color:var(--green)}
+.ex .al-floor,.ex .al-actions,.ex .al-notice section{display:flex;gap:9px;align-items:center;margin:8px 0}
+.ex .al-floor select{background:#1d252a;padding:8px;border-radius:11px;color:#eef9eb;font-size:1rem;border:1px solid #475057;min-height:44px;flex:none}
+.ex .al-actions button{flex:1;text-align:center}
+.ex .al-notice[data-new=true]{border-color:#7aa34b}
+.ex .al-notice[data-new=true] b:before{content:'';display:inline-block;width:8px;height:8px;border-radius:50%;background:#bcff57;margin-right:8px}
+.ex .al-notice>strong{color:#cfefaa}
+.ex .al-notice p{overflow-wrap:anywhere;margin:3px 0}
+.ex .al-notice section{justify-content:space-between;margin:0}
+.ex .al-notice :is(a,button){font-size:.83rem}
+.ex .al-notice{padding:11px 14px 4px}
+@media(max-width:860px){.ex .al :is(.al-list,.al-inbox){grid-template-columns:1fr}}
+@media(max-width:680px){
+ main:has(.ex[data-view=alerts]){padding-bottom:0}
+ main:has(.ex[data-view=alerts]) footer{display:none}
+ .ex[data-view=alerts],.ex[data-view=alerts] .ex-body{margin-bottom:0;padding-bottom:0}
+ .ex .al-options button{font-size:.85rem;padding:6px 9px;gap:4px}
+ .ex .al-list>button{padding:8px 10px;gap:9px}
+ .ex .al-list small{font-size:.76rem}
+ .ex .al .ex-switch button{font-size:.83rem}
+ .ex .al .al-check{font-size:.77rem}
+}
+@media(max-width:470px){.masthead #alert-key button svg{display:block}.ex .ex-heading .al-start{padding-inline:9px;font-size:.81rem}}
+@media(max-width:370px){.ex .al-options button{font-size:.8rem;padding:5px}.ex .al .ex-switch button{font-size:.75rem}.masthead #pulse-key button{font-size:12px}.masthead #pulse-key b{font-size:10px;padding:2px}.masthead #pulse-key{min-width:0}.masthead #pulse-key button{gap:2px;padding:0 4px}.masthead{gap:3px!important}.masthead button,.masthead a{min-width:40px!important}.ex .al-panel .al-art{width:44px;height:44px}.ex .al-list>button{grid-template-columns:42px minmax(0,1fr) 18px}.ex .al-list .al-art{width:42px;height:42px}.ex .al-list small{font-size:.72rem}.ex .al-options{gap:5px;margin:7px 0}}
+.ex .al-filter{display:flex;gap:6px;margin:6px 0}
+.ex .al-filter button{flex:1;padding:0 5px;border:1px solid #354142;border-radius:13px;justify-content:center;text-align:center;font-size:.84rem}
+.ex .al-filter button[aria-pressed=true]{border-color:#486631;background:#25341c;color:#ccff78}
+.ex .al-contract{width:100%;justify-content:space-between;margin-top:6px;font-size:.8rem}
+.ex .al-contract code{display:block;overflow-wrap:anywhere;font-size:.75rem;font-weight:400;color:#b4bec4}
+@media(max-width:405px){.masthead #pulse-key button{font-size:12px;padding:0 6px;gap:4px}.masthead #pulse-key b{font-size:10px;padding:2px 3px}.masthead{gap:4px!important}}
+@media(max-width:365px){.masthead #pulse-key button{padding:0 4px;gap:2px}.masthead{gap:3px!important}.masthead strong{font-size:23px!important}.masthead button,.masthead a{min-width:39px!important}.ex .al-filter{margin:2px 0}.ex .al-list>button{padding-block:6px}.ex .al-filter button{font-size:.77rem}}
+@media(max-height:650px) and (max-width:680px){
+ .ex .al .ep-bar{margin:3px 0}
+ .ex .al-notice{padding:7px 10px 0}
+ .ex .al-notice small{font-size:.76rem}
+ .ex .al .al-inbox{margin:3px 0}
+ .ex .al header,.ex .al .px-bar{margin:3px 0}
+}

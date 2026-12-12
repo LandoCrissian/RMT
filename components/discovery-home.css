@@ -1,0 +1,9 @@
+.rmt-v6{grid-column:1/-1;min-width:0;width:100%;max-width:1136px;margin:0 auto}
+.v6-actions,.v6-actions button{display:flex;align-items:center;gap:7px}
+.v6-actions{margin-bottom:10px;justify-content:flex-end}
+.v6-actions button{background:#171d21;border:1px solid #343d42;border-radius:50px;min-width:44px;min-height:44px;color:#fff;padding:0 12px;justify-content:center;font-size:14px;font-weight:650;cursor:pointer}
+.v6-actions .v6-directory{margin-right:auto;background:none;border:none;color:#c5ff45;padding-inline:0}
+.rmt-v6 .ex .br :is(.br-address,.br-search button,.br-links a){display:flex}
+.rmt-v6 .extra-info{text-align:center;margin-top:6px}
+@media(max-width:680px){.rmt-v6 .ex nav{margin-bottom:8px}.rmt-v6 .ex .ex-switch{margin-bottom:7px}.v6-actions{gap:4px;margin-bottom:6px}.v6-actions button{font-size:13px;padding:0 8px}}
+@media(max-height:745px){.rmt-v6 .extra-info{display:none}}

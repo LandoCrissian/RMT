@@ -58,5 +58,5 @@ export function useDirectoryFloors(enabled:boolean){
   const usd=q.kind==='offer'?directoryCardUsd(q,rate,null,now):null;
   return {observation:q,usd};
  };
- return {floorFor,offerFor};
+ return {floorFor,offerFor,quotes:snapshot};
 }

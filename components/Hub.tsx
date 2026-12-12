@@ -88,6 +88,7 @@ function WorkspaceLoading() {
   return <div className="connected-loading" role="status"><span className="workspace-loading"><LoaderCircle size={18} className="rmt-spin" aria-hidden="true"/> {t("Opening workspace…")}</span><div className="connected-skeleton" aria-hidden="true"><i/><i/><i/></div></div>;
 }
 
+const DiscoveryHome = dynamic(()=>import('./DiscoveryHome'),{ssr:false,loading:WorkspaceLoading});
 const ControlCenter = dynamic(() => import('./ControlCenter'), {loading: WorkspaceLoading});
 const LibraryDashboard = dynamic(() => import('./LibraryDashboard'), {loading: WorkspaceLoading});
 const ActivityFeed = dynamic(() => import('./ActivityFeed'), {loading: WorkspaceLoading});
@@ -247,7 +248,12 @@ function HubContent({ initialNow,publishedEvents,marketEnabled,initialProjectId,
     try { window.localStorage.setItem('rmt-directory-view', view); window.localStorage.setItem(directoryModeKey,mode); if(columns)window.localStorage.setItem('rmt-directory-density-v1',String(columns)); else window.localStorage.removeItem('rmt-directory-density-v1'); } catch { /* This visit only. */ }
   }
 
+  const [directoryOpen,setDirectoryOpen]=useState(false);
   function focusDirectory() {
+    if(section==='discover'&&!hasSearch&&!activeCategories.length&&location.hash!=='#directory'){
+      window.history.pushState(null,'',path('/#directory'));
+    }
+    setDirectoryOpen(true);
     requestAnimationFrame(() => {
       const heading = directoryRef.current?.querySelector<HTMLElement>('#directory-heading');
       heading?.focus({ preventScroll: true });
@@ -319,6 +325,7 @@ function HubContent({ initialNow,publishedEvents,marketEnabled,initialProjectId,
     setSection(next); setMemberHandle(''); setQuery(''); setCategoryIds([]); setDirectoryPaging({ key: '', page: 1 }); setMobileMenu(false); setSelected(null); setClaimProject(null);
     const url=path('/#'+next);
     if(location.pathname+location.search+location.hash!==url)window.history.pushState(null,'',url);
+    if(next==='discover'){setDirectoryOpen(false);window.dispatchEvent(new Event('rmt-home'));}
     window.scrollTo({ top: 0, behavior: 'instant' });
     requestAnimationFrame(()=>document.getElementById('main-content')?.focus({preventScroll:true}));
   }
@@ -353,7 +360,7 @@ function HubContent({ initialNow,publishedEvents,marketEnabled,initialProjectId,
 
   async function refreshCatalog(replacePending=false){
     if(!replacePending&&(catalogRequest.current||Date.now()-catalogFetchedAt.current<30_000))return;
-    if(replacePending)setCatalogLoaded(false);
+    if(replacePending&&!projects.length)setCatalogLoaded(false);
     catalogRequest.current?.abort();const controller=new AbortController();catalogRequest.current=controller;
     try{const reference=radarReferenceFromLocation(location.pathname,location.hash,location.search);
     const response=await fetch(reference?'/api/catalog?reference='+encodeURIComponent(reference):'/api/catalog',{cache:'no-store',credentials:'same-origin',signal:controller.signal});if(!response.ok)throw new Error();const data=await response.json() as {projects?:Project[];categories?:TaxonomyCategory[]};if(!Array.isArray(data.projects))throw new Error();if(!controller.signal.aborted){setProjects(data.projects);setCatalogCategories(data.categories ?? legacyCategories);setCatalogError(false);catalogFetchedAt.current=Date.now();}}catch{if(!controller.signal.aborted){setCatalogError(true);}}finally{if(catalogRequest.current===controller){catalogRequest.current=null;if(!controller.signal.aborted)setCatalogLoaded(true);}}
@@ -409,6 +416,11 @@ function HubContent({ initialNow,publishedEvents,marketEnabled,initialProjectId,
         notify('This project is unavailable right now. Explore the directory or try its link again.');
       };
       const hash = window.location.hash.slice(1);
+      if(hash==='directory'||hash.startsWith('explore/')){
+        setDirectoryOpen(hash==='directory');
+        setSection('discover');setSelected(null);setClaimProject(null);return;
+      }
+      if(!hash||hash==='discover')setDirectoryOpen(false);
       const pathMatch = window.location.pathname.match(/^\/(?:es\/)?projects\/([^/]+)\/?$/);
       const profilePath = window.location.pathname.match(/^\/u\/([^/]+)\/?$/);
       if (profilePath) {
@@ -687,7 +699,9 @@ function HubContent({ initialNow,publishedEvents,marketEnabled,initialProjectId,
   const discoveryWidgets=useDiscoveryWidgetOrder();
   const publicPaused=maintenance&&!['account','control'].includes(section);
   useEffect(()=>{if(section==='control')setControlOpened(true);},[section]);
-  const {floorFor,offerFor}=useDirectoryFloors(section!=='library'&&(isDirectory||!!openProjectId)&&!maintenance);
+  const showDiscovery=discoveryLanding&&!selected&&!maintenance&&(catalogLoaded||catalogError)&&!directoryOpen;
+  const floors=useDirectoryFloors(section!=='library'&&(isDirectory||!!openProjectId)&&!maintenance);
+  const {floorFor,offerFor}=floors;
   const visibleCardIds=page.items.map(project=>project.id).join('|');
   useEffect(()=>{
     if(section!=='discover'||selected||sessionStatus!=='ready'||session.isAdmin||maintenance||!('IntersectionObserver' in window))return;
@@ -894,6 +908,7 @@ function HubContent({ initialNow,publishedEvents,marketEnabled,initialProjectId,
         {section==='studio'&&!site.settings.submissionsOpen&&<p className='site-intake-notice'>{t('New project applications are temporarily paused. Your existing projects and saved work are still available.')}</p>}
         {section==='claim'&&!site.settings.claimsOpen&&<p className='site-intake-notice'>{t('New ownership claims are temporarily paused. Your existing claim remains saved.')}</p>}
         {standaloneShowcase ? <article className="standalone-showcase" aria-labelledby="project-title">{showcase}</article> : publicPaused?<section className='site-pause'><Wrench size={34}/><h1>A little work behind the scenes.</h1><p>{site.settings.maintenance.message}</p><div className='site-pause-actions'><button className='button button-lime' onClick={()=>{void site.refresh();void refreshCatalog(true);}}>{t("Check again")} <RefreshCw size={16}/></button><button className='button button-outline' onClick={()=>go('account')}>{t("My account")} <UserRound size={16}/></button></div></section>:isDirectory ? <>
+          {showDiscovery?<DiscoveryHome projects={storefront} floors={floors} es={language==='es'} saved={saved} toggle={p=>void toggleSave(p)} canSave={library.canSave} admin={sessionStatus==='ready'&&session.authenticated&&session.isAdmin&&!session.suspended} browse={focusDirectory} failed={catalogError} retry={()=>void refreshCatalog(true)}/>:<>
           {section!=='library'&&!hasSearch && (
             <div className={'page-heading'+(discoveryLanding?' discovery-intro':'')}>
               <div><div className="eyebrow">{t(heading.eyebrow)}</div><h1 ref={guestHintFallback} tabIndex={-1}>{t(heading.title)}</h1><p>{t(heading.description)}</p></div>
@@ -986,6 +1001,7 @@ function HubContent({ initialNow,publishedEvents,marketEnabled,initialProjectId,
           {discoveryLanding&&<BuilderInvitation submissionsOpen={site.settings.submissionsOpen} claimsOpen={site.settings.claimsOpen}
             onSubmit={openStudioApplication} onFind={findBuilderProject}/>}
           <footer className="content-footer"><span>{t("RMT is an independent directory. Listings don’t imply a partnership.")}</span><button onClick={() => go('studio')}>{t("Built something? Let’s see it.")} <ArrowUpRight size={12} /></button></footer>
+          </>}
         </> : section === 'activity' ? <ActivityFeed deviceIds={followAccount?[]:saved} requestedView={activityView} onView={setActivityView} key={followAccount ?? 'visitor'} account={followAccount} signIn={signInHref(path('/#activity'))} onProject={openActivityProject} onBuilder={()=>openProjectManagement()} onProfile={() => go('profile')} />
         : section === 'member' && memberHandle ? <PublicProfilePage key={memberHandle} handle={memberHandle} initialProfile={profileSeed} onHome={() => go('discover')} onCopy={copyLink} />
         : section === 'account' ? <Account session={sessionStatus === 'ready' ? session : emptySession} sessionStatus={sessionStatus} library={library} onRetrySession={() => void refreshSession()} onToast={notify} onReview={() => go('review')} onProfile={() => go('profile')} onControl={()=>go('control')} /> : section==='control'?null:<>
