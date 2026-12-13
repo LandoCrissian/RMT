@@ -56,7 +56,7 @@ function provider(url:string,signal:AbortSignal) {
   return async(method:string,params:unknown[],allowInvalidRevert=false)=>{
     const id=++count;if(id>12)throw unavailable();
     try{
-      const response=await fetch(url,{method:'POST',headers:{'content-type':'application/json'},redirect:'error',
+      const response=await fetch(url,{method:'POST',headers:{'content-type':'application/json'},redirect:'manual',
         signal,body:JSON.stringify({id,jsonrpc:'2.0',method,params})});
       const data=await boundedJson(response);
       if(data?.id!==id||data.jsonrpc!=='2.0')throw unavailable();

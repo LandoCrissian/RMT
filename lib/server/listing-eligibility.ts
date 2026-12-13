@@ -11,7 +11,7 @@ type Answer={name?:unknown;type?:unknown;data?:unknown;TTL?:unknown};
 async function declaration(url:URL,name:string,expected:string):Promise<number>{
   // Fixed resolver destinations; never fetch any URL from a project or TXT record.
   url.searchParams.set('name',name);url.searchParams.set('type','TXT');
-  const response=await fetch(url,{headers:{Accept:'application/dns-json'},redirect:'error',signal:AbortSignal.timeout(4000)});
+  const response=await fetch(url,{headers:{Accept:'application/dns-json'},redirect:'manual',signal:AbortSignal.timeout(4000)});
   if(!response.ok||!response.body)throw Error('Resolver unavailable');
   const reader=response.body.getReader(),decoder=new TextDecoder();let text='',bytes=0;
   try{while(true){const {value,done}=await reader.read();if(done)break;

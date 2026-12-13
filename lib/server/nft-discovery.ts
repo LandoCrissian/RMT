@@ -396,7 +396,7 @@ export async function discoveryWatermarks(store:Store){
  return {phases:lanes.phases.point.number,mints:lanes.mints.point.number};
 }
 
-export async function advanceDiscovery(store:Store|undefined,providers:ChainProvider[]=chainProviders(),now=Date.now()){
+export async function advanceDiscovery(store:Store|undefined,providers:ChainProvider[]=chainProviders(),now=Date.now(),mode:'all'|'deployment-recovery'='all'){
  if(!store)return {status:'not-configured' as const};
  const key=prefix+'state.json',current=await store.get(key);
  const previous=current?readState(await current.text()):initialState();
@@ -433,13 +433,16 @@ export async function advanceDiscovery(store:Store|undefined,providers:ChainProv
   // cursor can move. Give an older mint checkpoint its first slice before
   // spending the same provider's allowance on newer deployment traces.
   const olderMint=previous.lanes.mints.point.number+4096<previous.lanes.deployments.point.number;
-  const first=olderMint?[await collect('mints'),...await Promise.all([collect('phases'),collect('deployments')])]:
+  // A recovery tick only reports lanes it actually checked. Unchanged lanes
+  // retain their stored cursors and never inherit the new observation time.
+  const first=mode==='deployment-recovery'?[await collect('deployments')]:olderMint?[await collect('mints'),...await Promise.all([collect('phases'),collect('deployments')])]:
    await Promise.all(lanes.map(collect));
   collected=await Promise.all(first.map(async result=>{
    const {lane,p,tip}=result,cursor=previous.lanes[lane];
    let {segment,learned}=result;
    if(segment&&p&&tip&&p.logCap>=4096){
-    for(let pass=1;pass<(lane==='mints'?4:2);pass++){
+    const passes=mode==='deployment-recovery'?6:lane==='mints'?4:2;
+    for(let pass=1;pass<passes;pass++){
      if(!segment||segment.to.number>=tip.number||segmentSize(segment)>maxSegmentBytes)break;
      try{
       const extra=await prepare(p,lane,{...cursor,point:segment.to},tip,learned??8192,segment.to,true,traceWitness,(e,w)=>note(lane,e,w));

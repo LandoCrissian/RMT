@@ -8,7 +8,7 @@ export async function GET(req:Request){
  const details=await readDetails(req);
  if(!details.ok)return details;
  const get=async(url:string)=>{
-   const r=await fetch(url,{headers:{accept:'application/json'},redirect:'error',signal:AbortSignal.timeout(8000)});
+   const r=await fetch(url,{headers:{accept:'application/json'},redirect:'manual',signal:AbortSignal.timeout(8000)});
    if(!r.ok||!r.headers.get('content-type')?.includes('application/json'))throw Error();
    return r.json();
   };

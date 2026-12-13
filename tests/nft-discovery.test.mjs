@@ -41,6 +41,23 @@ function memory() {
   }};
 }
 const state=box=>JSON.parse([...box.objects].find(([k])=>k.endsWith('/state.json'))[1].body);
+test('deployment-only recovery seals contiguous pages without refreshing other lanes',async()=>{
+ const store=memory(),start=140000;
+ await u.advanceDiscovery(store,[fake({tip:start})],now);
+ const prior=state(store).lanes;
+ const p=fake({tip:start+60000});
+ const result=await u.advanceDiscovery(store,[p],now+1,'deployment-recovery');
+ assert.deepEqual(Object.keys(result.lanes),['deployments']);
+ assert.equal(result.lanes.deployments.through,start+6*8192);
+ assert.equal(result.lanes.deployments.directSamples.length,6);
+ for(const lane of ['mints','phases'])assert.deepEqual(state(store).lanes[lane],prior[lane]);
+ const end=result.lanes.deployments.through;
+ const conflict=await u.advanceDiscovery(store,[fake({tip:start+60000,wrongFork:end})],now+2,'deployment-recovery');
+ assert.equal(conflict.status,'checkpoint-mismatch');
+ assert.equal(state(store).lanes.deployments.point.number,end);
+ const next=await u.advanceDiscovery(store,[fake({tip:start+60000})],now+3,'deployment-recovery');
+ assert.equal(next.lanes.deployments.remaining,0);
+});
 const log=(patch)=>({...mints[0],blockNumber:hex(140000),blockHash:id(140000),...patch});
 test('GOTH preannouncement replay detects all three revised phases and first mint without an address query',async()=>{
  const provider=fake({rows:[...schedules,...mints,...mints].reverse()});

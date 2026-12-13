@@ -1,6 +1,5 @@
-import {endpoints,rpc} from './nft-window';
+import {endpoints,activityClient} from './nft-window';
 import {forwardAnchor} from './forward-anchor';
-import type {History} from './briefing-index';
 const factory='0x7ed598bcef8bd9edd8c97a195c6d13f40801ec7e';
 const issuance='0x8d4aad4953d0ca700d468f3753aa14432d1b35b43ec6409f051fb6aa43a89607';
 const hex=(n:number)=>'0x'+n.toString(16);
@@ -19,9 +18,10 @@ function decode(rows:Log[],from:number,to:number){
  }).sort((a,b)=>b.n-a.n||b.index-a.index);
 }
 async function read(){
+ const rpc=activityClient();
  const heads=await Promise.all(endpoints.map(async u=>{
   const [chain,head,anchor]=await Promise.all([rpc<string>(u,'eth_chainId',[]),rpc<Head>(u,'eth_getBlockByNumber',['finalized',false]),rpc<Head>(u,'eth_getBlockByNumber',[hex(forwardAnchor.block),false])]);
-  check(chain===hex(4663)&&anchor.hash===forwardAnchor.hash&&Number.isSafeInteger(Number(head.number)));
+  check(chain===hex(4663)&&anchor.number===hex(forwardAnchor.block)&&anchor.hash===forwardAnchor.hash&&Number.isSafeInteger(Number(head.number)));
   return Number(head.number);
  }));
  const through=Math.min(...heads),from=through-8191;
@@ -52,11 +52,13 @@ async function read(){
  }));
  return {recent,through,tip:through,checked:Date.now(),from,at:a.at};
 }
-let pending:Promise<NonNullable<History['launches']>>|undefined,until=0;
-export function launches(){
- if(!pending||Date.now()>until){
-  until=Date.now()+300000;
-  pending=read().catch(e=>{until=Date.now()+60000;throw e});
- }
+let cached:Awaited<ReturnType<typeof read>>|undefined,pending:ReturnType<typeof read>|undefined,retry=0;
+export async function launches(){
+ const now=Date.now();
+ if(cached&&now-cached.checked<300000&&now-cached.at<3600000)return cached;
+ if(pending)return pending;
+ if(now<retry)throw Error('Backing off');
+ retry=now+60000;
+ pending=read().then(value=>cached=value).finally(()=>{pending=undefined});
  return pending;
 }

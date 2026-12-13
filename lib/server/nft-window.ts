@@ -1,3 +1,5 @@
+import {rpcProvider} from './chain-market';
+import {forwardAnchor} from './forward-anchor';
 // Read only. Compare both providers over the same finalized interval.
 export const endpoints=['https://rpc.mainnet.chain.robinhood.com','https://robinhood.rpc.pinax.network'];
 const sig='0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef';
@@ -49,21 +51,27 @@ export function verifiedActivity(a:string[],b:string[]){
  }
  return {chainId:4663 as const,rows,evidence:evidence.sort((x,y)=>y.block-x.block)};
 }
-export async function rpc<T>(url:string,method:string,params:unknown[]):Promise<T>{
- const r=await fetch(url,{method:'POST',headers:{'content-type':'application/json'},redirect:'error',body:JSON.stringify({jsonrpc:'2.0',id:1,method,params}),signal:AbortSignal.timeout(10000)});
- if(!r.ok)throw Error('RPC '+r.status);
- const j=await r.json() as {result:T;error?:unknown};
- if(j.error||j.result==null)throw Error('Unavailable '+method);
- return j.result;
+// A separate budget and Pinax pacing queue for each scan. The chain client
+// rejects redirects explicitly, including on Workers without redirect:error.
+export function activityClient(fetcher:typeof fetch=fetch){
+ const providers=new Map(endpoints.map((url,i)=>[url,rpcProvider(i?'pinax':'robinhood',url,8192,fetcher)]));
+ return async function rpc<T>(url:string,method:'eth_chainId'|'eth_getBlockByNumber'|'eth_getLogs'|'eth_call',params:unknown[]):Promise<T>{
+  const provider=providers.get(url);
+  if(!provider)throw Error('Unknown provider');
+  const result=await provider.rpc(method,params);
+  if(result==null)throw Error('Unavailable '+method);
+  return result as T;
+ };
 }
 export async function scan():Promise<WindowData>{
+ const rpc=activityClient();
  const heads=await Promise.all(endpoints.map(async url=>{
   const [id,head]=await Promise.all([rpc<string>(url,'eth_chainId',[]),rpc<Block>(url,'eth_getBlockByNumber',['finalized',false])]);
   if(id!==hex(4663)||!Number.isSafeInteger(Number(head.number))||!hash(head.hash))throw Error('Invalid chain');
   return Number(head.number);
  }));
  const through=Math.min(...heads),from=through-4095;
- if(from<=130438240)throw Error('Invalid interval');
+ if(from<=forwardAnchor.block)throw Error('Invalid interval');
  const [a,b]=await Promise.all(endpoints.map(async url=>{
   const [first,last,logs]=await Promise.all([rpc<Block>(url,'eth_getBlockByNumber',[hex(from),false]),rpc<Block>(url,'eth_getBlockByNumber',[hex(through),false]),
     rpc<Log[]>(url,'eth_getLogs',[{fromBlock:hex(from),toBlock:hex(through),topics:[sig,null,null,null]}])]);

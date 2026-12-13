@@ -10,6 +10,21 @@ const sig='0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef';
 const log=(i,a,b)=>({blockNumber:'0x'+from.toString(16),blockHash:tx,transactionHash:tx,logIndex:'0x'+i,address:contract,topics:[sig,a,b,other],removed:false,data:'0x'});
 const row={contract,tx,transactions:1,mints:2,transfers:1,recipients:2,last:from};
 const w={from,through:from+4095,start:now-1100000,at:now-5000,checked:now,rows:[row]};
+test('activity reads work on Workers and reject redirects, malformed RPC and untrusted hosts',async()=>{
+ const {activityClient,endpoints}=await import('data:text/javascript;base64,'+Buffer.from(out.outputFiles[0].contents).toString('base64'));
+ let calls=0;
+ const read=activityClient(async(url,init)=>{
+  assert.equal(init.redirect,'manual');
+  assert.equal(url,endpoints[0]);
+  if(++calls===1)return Response.redirect('https://example.org');
+  return Response.json({jsonrpc:'2.0',id:calls===2?2:1,result:'0x1237'});
+ });
+ await assert.rejects(read('https://example.org','eth_chainId',[]));
+ await assert.rejects(read(endpoints[0],'eth_chainId',[]));
+ await assert.rejects(read(endpoints[0],'eth_chainId',[]));
+ assert.equal(await read(endpoints[0],'eth_chainId',[]),'0x1237');
+ assert.equal(calls,3);
+});
 test('batch mints are one transaction and self sends and burns are excluded',()=>{
  const logs=[log(0,zero,recipient),log(1,zero,recipient),log(2,recipient,other),log(3,other,other),log(4,recipient,zero)];
  const clean=items=>cleanLogs(items,from,w.through);

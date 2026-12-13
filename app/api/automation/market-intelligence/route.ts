@@ -29,7 +29,7 @@ export function POST(request:Request){return handle(async()=>{
     if(!clock||!env.BUCKET)return json({status:'unavailable'},403);
     const market=Number(clock.slot)%120===0;
     if(!market&&env.RMT_NFT_DISCOVERY_SHADOW!=='1')return json({status:'disabled'});
-    return json(await recoverIndex(env.BUCKET,at,market));
+    return json(await recoverIndex(env.BUCKET,at,market,env.RMT_NFT_DISCOVERY_SHADOW==='1'));
   }
   const run=clock?undefined:await requireMarketCollector(request);
   const source=clock?'clock':'github';
