@@ -101,6 +101,16 @@ test('refresh locking preserves the read budget and reports coverage on recent f
  assert.equal((await refreshMarket(bucket,key,cut*1000+3000)).covered,0,'old data cannot make an attempted refresh healthy');
 });
 
+test('rejected marketplace credentials halt queued requests without claiming coverage',async()=>{
+ for(const status of [401,403]){
+  let calls=0;
+  const report=await collectMarket(key,cut*1000,async()=>{calls++;return Response.json({}, {status});},5);
+  assert.equal(calls,1);
+  assert.equal(report.failures['http-'+status],1);
+  assert.equal(report.covered,0);
+  assert.deepEqual(report.trends,[]);
+ }
+});
 test('market collection caps concurrency and stops starting requests after rate limiting',async()=>{
  let concurrent=0,peak=0,requests=0;
  const report=await collectMarket(key,cut*1000,async()=>{

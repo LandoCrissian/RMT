@@ -63,9 +63,9 @@ export function rpcFor(url:string,signal:AbortSignal) {
     }
   };
 }
-// Batch only server-created, concurrent public mint reads. Every logical call
+// Batch only server-created, concurrent public reads. Every logical call
 // must have an exact response ID and a bounded amount of returned data.
-export function publicMintBatchRpc(url:string,signal:AbortSignal,read:typeof fetch=fetch){
+export function publicMintBatchRpc(url:string,signal:AbortSignal,read:typeof fetch=fetch,profile:'mint'|'activity'='mint'){
  type Entry={id:number;method:string;params:unknown[];allowRevert:boolean;resolve:(x:unknown)=>void;reject:(e:unknown)=>void};
  let next=0, pending:Entry[]=[];
  async function flush(){
@@ -74,7 +74,7 @@ export function publicMintBatchRpc(url:string,signal:AbortSignal,read:typeof fet
   try{
    const response=await read(url,{method:'POST',headers:{'content-type':'application/json'},redirect:'manual',signal,
     body:JSON.stringify(batch.map(({id,method,params})=>({jsonrpc:'2.0',id,method,params})))});
-   const data=await boundedJson(response,524_288);
+   const data=await boundedJson(response,profile==='activity'?7_500_000:524_288);
    const expected=new Set(batch.map(x=>x.id));
    if(!Array.isArray(data)||data.length!==expected.size)throw new ProviderError('batch-length');
    const indexed=new Map<number,{result?:unknown;error?:{message?:string}}>();

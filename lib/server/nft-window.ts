@@ -1,4 +1,5 @@
-import {rpcProvider} from './chain-market';
+import {rpcProvider,rpcFailure} from './chain-market';
+import {publicMintBatchRpc} from './lammb-rpc';
 import {forwardAnchor} from './forward-anchor';
 // Read only. Compare both providers over the same finalized interval.
 export const endpoints=['https://rpc.mainnet.chain.robinhood.com','https://robinhood.rpc.pinax.network'];
@@ -53,14 +54,35 @@ export function verifiedActivity(a:string[],b:string[]){
 }
 // A separate budget and Pinax pacing queue for each scan. The chain client
 // rejects redirects explicitly, including on Workers without redirect:error.
+class ActivityFailure extends Error {}
+export function activityUnavailable(error:unknown){
+ const reason=error instanceof ActivityFailure?error.message:error instanceof Error&&error.message==='Backing off'?'cooldown':'unverified';
+ return Response.json({status:'unavailable',reason},{status:503,headers:{'Cache-Control':'no-store'}});
+}
 export function activityClient(fetcher:typeof fetch=fetch){
- const providers=new Map(endpoints.map((url,i)=>[url,rpcProvider(i?'pinax':'robinhood',url,8192,fetcher)]));
+ const pinax=rpcProvider('pinax',endpoints[1],8192,fetcher);
+ const deadline=AbortSignal.timeout(18000);
+ let next=0;
+ // The public node limits bursts. Send one request per dependent stage.
+ const paced:typeof fetch=async(input,init)=>{
+  const delay=next-Date.now();
+  if(delay>0)await new Promise(resolve=>setTimeout(resolve,delay));
+  deadline.throwIfAborted();
+  next=Date.now()+1250;
+  return fetcher(input,init);
+ };
+ const native=publicMintBatchRpc(endpoints[0],deadline,paced,'activity');
  return async function rpc<T>(url:string,method:'eth_chainId'|'eth_getBlockByNumber'|'eth_getLogs'|'eth_call',params:unknown[]):Promise<T>{
-  const provider=providers.get(url);
-  if(!provider)throw Error('Unknown provider');
-  const result=await provider.rpc(method,params);
-  if(result==null)throw Error('Unavailable '+method);
-  return result as T;
+  if(!endpoints.includes(url))throw Error('Unknown provider');
+  const official=url===endpoints[0];
+  try{
+   const result=await (official?native(method,params):pinax.rpc(method,params));
+   if(result==null)throw Error('invalid RPC response');
+   return result as T;
+  }catch(error){
+   const reason=error instanceof Error&&/^http-(403|429|5\d\d)$/.test(error.message)?error.message:rpcFailure(error);
+   throw new ActivityFailure((official?'robinhood-':'pinax-')+reason);
+  }
  };
 }
 export async function scan():Promise<WindowData>{

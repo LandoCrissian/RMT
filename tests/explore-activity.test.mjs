@@ -17,12 +17,14 @@ test('activity reads work on Workers and reject redirects, malformed RPC and unt
   assert.equal(init.redirect,'manual');
   assert.equal(url,endpoints[0]);
   if(++calls===1)return Response.redirect('https://example.org');
-  return Response.json({jsonrpc:'2.0',id:calls===2?2:1,result:'0x1237'});
+  const batch=JSON.parse(init.body);
+  return Response.json(batch.map(({id})=>({jsonrpc:'2.0',id:calls===2?id+1:id,result:'0x1237'})).reverse());
  });
  await assert.rejects(read('https://example.org','eth_chainId',[]));
  await assert.rejects(read(endpoints[0],'eth_chainId',[]));
  await assert.rejects(read(endpoints[0],'eth_chainId',[]));
- assert.equal(await read(endpoints[0],'eth_chainId',[]),'0x1237');
+ const values=await Promise.all([read(endpoints[0],'eth_chainId',[]),read(endpoints[0],'eth_getBlockByNumber',['finalized',false])]);
+ assert.deepEqual(values,['0x1237','0x1237']);
  assert.equal(calls,3);
 });
 test('batch mints are one transaction and self sends and burns are excluded',()=>{

@@ -36,21 +36,23 @@ export async function collectionEvents(pin:MarketPin,cut:number,key:string,read:
 
 export async function collectMarket(key:string,now:number,read:typeof fetch=fetch,spacingMs=600):Promise<MarketSnapshot>{
   const cut=Math.floor(now/1000), successful:(MarketTrend|null)[]=[],failures:Record<string,number>={};
-  let index=0,nextStart=0,limited=false,requests=0,retryAt=0;
+  let index=0,nextStart=0,limited=false,denied=false,requests=0,retryAt=0;
   const paced:typeof fetch=async(input,init)=>{
     const at=Math.max(Date.now(),nextStart);
     nextStart=at+spacingMs;
     if(at>Date.now())await new Promise(resolve=>setTimeout(resolve,at-Date.now()));
     if(limited)throw new MarketSourceError('rate-limit-hold');
+    if(denied)throw new MarketSourceError('credential-hold');
     requests++;
     const response=await read(input,init);
+    if(response.status===401||response.status===403)denied=true;
     if(response.status===429){limited=true;retryAt=Math.max(retryAt,openSeaRetryAfter(response.headers,Date.now()));}
     return response;
   };
   // Limit concurrent connections and stagger every request, including pagination.
   // A rate-limit response stops new calls for this refresh without switching keys.
   await Promise.all(Array.from({length:4},async()=>{
-    for(;;){
+    while(!denied&&!limited){
       const pin=approvedMarkets[index++];
       if(!pin)return;
       try{successful.push(evaluateMarket(pin,await collectionEvents(pin,cut,key,paced),cut));}
