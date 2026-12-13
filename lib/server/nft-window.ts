@@ -87,16 +87,18 @@ export function activityClient(fetcher:typeof fetch=fetch){
 }
 export async function scan():Promise<WindowData>{
  const rpc=activityClient();
- const heads=await Promise.all(endpoints.map(async url=>{
-  const [id,head]=await Promise.all([rpc<string>(url,'eth_chainId',[]),rpc<Block>(url,'eth_getBlockByNumber',['finalized',false])]);
-  if(id!==hex(4663)||!Number.isSafeInteger(Number(head.number))||!hash(head.hash))throw Error('Invalid chain');
-  return Number(head.number);
- }));
- const through=Math.min(...heads),from=through-4095;
- if(from<=forwardAnchor.block)throw Error('Invalid interval');
+ const tip=await rpc<Block>(endpoints[1],'eth_getBlockByNumber',['finalized',false]);
+ const through=Number(tip.number),from=through-4095;
+ if(!Number.isSafeInteger(through)||from<=forwardAnchor.block||!hash(tip.hash))throw Error('Invalid interval');
  const [a,b]=await Promise.all(endpoints.map(async url=>{
-  const [first,last,logs]=await Promise.all([rpc<Block>(url,'eth_getBlockByNumber',[hex(from),false]),rpc<Block>(url,'eth_getBlockByNumber',[hex(through),false]),
+  const [id,head,anchor,first,last,logs]=await Promise.all([rpc<string>(url,'eth_chainId',[]),
+    url===endpoints[1]?tip:rpc<Block>(url,'eth_getBlockByNumber',['finalized',false]),
+    rpc<Block>(url,'eth_getBlockByNumber',[hex(forwardAnchor.block),false]),
+    rpc<Block>(url,'eth_getBlockByNumber',[hex(from),false]),rpc<Block>(url,'eth_getBlockByNumber',[hex(through),false]),
     rpc<Log[]>(url,'eth_getLogs',[{fromBlock:hex(from),toBlock:hex(through),topics:[sig,null,null,null]}])]);
+  if(id!==hex(4663)||!Number.isSafeInteger(Number(head.number))||Number(head.number)<through||!hash(head.hash)||
+    anchor.number!==hex(forwardAnchor.block)||anchor.hash!==forwardAnchor.hash||last.hash!==tip.hash||
+    (Number(head.number)===through&&head.hash!==tip.hash))throw Error('Invalid chain');
   if(first.number!==hex(from)||last.number!==hex(through)||!hash(first.hash)||!hash(last.hash))throw Error('Unverified range');
   return {first,last,logs:cleanLogs(logs,from,through)};
  }));

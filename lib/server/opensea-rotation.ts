@@ -50,7 +50,7 @@ async function open(key:CryptoKey,state:Cipher){
 }
 // Issuance metadata is supplied with the bootstrap by the operator. Binding it to
 // the exact token prevents a secret replacement from inheriting a predecessor's expiry.
-async function bootstrapExpiry(metadata:string|undefined,token:string,now:number){
+export async function bootstrapExpiry(metadata:string|undefined,token:string,now:number){
   if(!metadata||metadata.length>512)return undefined;
   try{
     const record=JSON.parse(metadata);

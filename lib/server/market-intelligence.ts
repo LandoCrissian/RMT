@@ -1,7 +1,7 @@
 import {forwardAnchor} from './forward-anchor';
 import {holdOpenSea,openSeaCooldown,openSeaRetryAfter} from './opensea-cooldown';
 import {boundedBody} from './bounded-market-body';
-import {collectWithOpenSeaRotation} from './opensea-rotation';
+import {bootstrapExpiry,collectWithOpenSeaRotation} from './opensea-rotation';
 import {approvedMarkets,evaluateMarket,marketSource,safeObject,windowSeconds,type MarketPin,type MarketSnapshot,type MarketTrend} from '../market-intelligence';
 
 const snapshotKey='intelligence/nft-market-v1.json';
@@ -63,7 +63,7 @@ export async function collectMarket(key:string,now:number,read:typeof fetch=fetc
     trends:successful.length===approvedMarkets.length?successful.flatMap(x=>x?[x]:[]).sort((a,b)=>b.sales-a.sales||b.volumeEth-a.volumeEth||a.projectId.localeCompare(b.projectId)):[],failures,requests,...(retryAt?{retryAt}:{})};
 }
 const coverageKey='manual-v2:'+approvedMarkets.map(p=>p.slug+':'+p.contract).join(',');
-type Cache={attempt:number;coverageKey?:string;snapshot?:MarketSnapshot;lastVerified?:MarketSnapshot};
+type Cache={attempt:number;coverageKey?:string;snapshot?:MarketSnapshot;lastVerified?:MarketSnapshot;bootstrapUntil?:number};
 const complete=(s:MarketSnapshot|undefined,now:number):s is MarketSnapshot=>!!s&&
   s.asOf<=now&&now-s.asOf<=maxMarketSnapshotAge&&s.tracked===approvedMarkets.length&&s.tracked===s.covered;
 export async function refreshMarket(bucket:R2Bucket|undefined,key:string|undefined,now=Date.now(),rotationKey?:string,bootstrapMetadata?:string){
@@ -71,16 +71,21 @@ export async function refreshMarket(bucket:R2Bucket|undefined,key:string|undefin
   const cooldown=await openSeaCooldown(bucket,now);
   if(cooldown)return {status:'cooldown' as const,covered:0,tracked:approvedMarkets.length,eligible:0,retryAt:cooldown};
   const current=await bucket.get(snapshotKey),previous=current?await current.json<Cache>():{attempt:0};
-  if(previous.coverageKey===coverageKey&&now-previous.attempt<refreshInterval){
+  // Permit a single recovery read for a newly installed, fingerprint-bound
+  // bootstrap after a 401. The normal lease and provider cooldown still apply.
+  const bootstrapUntil=await bootstrapExpiry(bootstrapMetadata,key,now);
+  const replaced=bootstrapUntil&&bootstrapUntil!==previous.bootstrapUntil&&previous.snapshot?.covered===0&&
+    previous.snapshot.failures?.['http-401']&&!previous.snapshot.failures?.['http-429'];
+  if(!replaced&&previous.coverageKey===coverageKey&&now-previous.attempt<refreshInterval){
     const s=previous.snapshot,fresh=s&&s.asOf<=now&&now-s.asOf<=maxMarketSnapshotAge;
     return {status:'recent' as const,covered:fresh?s.covered:0,tracked:approvedMarkets.length,eligible:fresh?s.trends.length:0};
   }
   const lastVerified=previous.coverageKey===coverageKey?(complete(previous.snapshot,now)?previous.snapshot:previous.lastVerified):undefined;
-  const lock=await bucket.put(snapshotKey,JSON.stringify({attempt:now,coverageKey,snapshot:previous.snapshot,lastVerified}),{onlyIf:current?{etagMatches:current.etag}:{etagDoesNotMatch:'*'}});
+  const lock=await bucket.put(snapshotKey,JSON.stringify({attempt:now,coverageKey,bootstrapUntil,snapshot:previous.snapshot,lastVerified}),{onlyIf:current?{etagMatches:current.etag}:{etagDoesNotMatch:'*'}});
   if(!lock)return {status:'recent' as const};
   const {snapshot,rotation}=await collectWithOpenSeaRotation(bucket,key,rotationKey,now,token=>collectMarket(token,now),fetch,bootstrapMetadata);
   if(snapshot.retryAt)await holdOpenSea(bucket,snapshot.retryAt).catch(()=>{});
-  const saved=await bucket.put(snapshotKey,JSON.stringify({attempt:now,coverageKey,snapshot,lastVerified:snapshot.covered===snapshot.tracked?undefined:lastVerified}),{onlyIf:{etagMatches:lock.etag}});
+  const saved=await bucket.put(snapshotKey,JSON.stringify({attempt:now,coverageKey,bootstrapUntil,snapshot,lastVerified:snapshot.covered===snapshot.tracked?undefined:lastVerified}),{onlyIf:{etagMatches:lock.etag}});
   if(saved&&rotation?.status==='rotated'){
     console.info('RMT OpenSea credential replacement verified',{expiresAt:rotation.expiresAt,covered:snapshot.covered,tracked:snapshot.tracked});
   }

@@ -19,22 +19,29 @@ function decode(rows:Log[],from:number,to:number){
 }
 async function read(){
  const rpc=activityClient();
- const heads=await Promise.all(endpoints.map(async u=>{
-  const [chain,head,anchor]=await Promise.all([rpc<string>(u,'eth_chainId',[]),rpc<Head>(u,'eth_getBlockByNumber',['finalized',false]),rpc<Head>(u,'eth_getBlockByNumber',[hex(forwardAnchor.block),false])]);
-  check(chain===hex(4663)&&anchor.number===hex(forwardAnchor.block)&&anchor.hash===forwardAnchor.hash&&Number.isSafeInteger(Number(head.number)));
-  return Number(head.number);
- }));
- const through=Math.min(...heads),from=through-8191;
- check(from>forwardAnchor.block);
- const [a,b]=await Promise.all(endpoints.map(async u=>{
-  const [head,first,logs]=await Promise.all([rpc<Head>(u,'eth_getBlockByNumber',[hex(through),false]),rpc<Head>(u,'eth_getBlockByNumber',[hex(from),false]),rpc<Log[]>(u,'eth_getLogs',[{address:factory,topics:[issuance],fromBlock:hex(from),toBlock:hex(through)}])]);
+ const tip=await rpc<Head>(endpoints[1],'eth_getBlockByNumber',['finalized',false]);
+ const through=Number(tip.number),from=through-8191;
+ check(Number.isSafeInteger(through)&&from>forwardAnchor.block&&hash(tip.hash));
+ async function range(u:string){
+  const [chain,final,anchor,head,first,logs]=await Promise.all([rpc<string>(u,'eth_chainId',[]),
+   u===endpoints[1]?tip:rpc<Head>(u,'eth_getBlockByNumber',['finalized',false]),
+   rpc<Head>(u,'eth_getBlockByNumber',[hex(forwardAnchor.block),false]),
+   rpc<Head>(u,'eth_getBlockByNumber',[hex(through),false]),rpc<Head>(u,'eth_getBlockByNumber',[hex(from),false]),rpc<Log[]>(u,'eth_getLogs',[{address:factory,topics:[issuance],fromBlock:hex(from),toBlock:hex(through)}])]);
+  check(chain===hex(4663)&&anchor.number===hex(forwardAnchor.block)&&anchor.hash===forwardAnchor.hash&&Number.isSafeInteger(Number(final.number))&&
+   Number(final.number)>=through&&hash(final.hash)&&head.hash===tip.hash&&(Number(final.number)!==through||final.hash===tip.hash));
   const at=Number(head.timestamp)*1000;
   check(head.number===hex(through)&&first.number===hex(from)&&hash(head.hash)&&hash(first.hash)&&Number.isSafeInteger(at)&&at<=Date.now()&&at>Date.now()-3600000);
   return {head:head.hash,start:first.hash,at,rows:decode(logs,from,through)};
- }));
+ }
+ // Build the candidate list first so the independent witness can check the
+ // entire range and every displayed timestamp in a single batch.
+ const a=await range(endpoints[1]);
+ const candidates=a.rows.slice(0,8);
+ const [b,blocks]=await Promise.all([range(endpoints[0]),Promise.all(candidates.map(r=>
+  Promise.all(endpoints.map(u=>rpc<Head>(u,'eth_getBlockByNumber',[hex(r.n),false])))))]);
  check(JSON.stringify(a)===JSON.stringify(b)&&new Set(a.rows.map(r=>r.address)).size===a.rows.length);
- const recent=await Promise.all(a.rows.slice(0,8).map(async r=>{
-  const [x,y]=await Promise.all(endpoints.map(u=>rpc<Head>(u,'eth_getBlockByNumber',[hex(r.n),false])));
+ const recent=await Promise.all(candidates.map(async(r,i)=>{
+  const [x,y]=blocks[i];
   const at=Number(x.timestamp)*1000;
   check(x.hash===r.blockHash&&y.hash===x.hash&&x.number===hex(r.n)&&y.number===x.number&&x.timestamp===y.timestamp&&Number.isSafeInteger(at)&&at<=a.at&&at>forwardAnchor.timestamp*1000);
   let name:string|undefined;

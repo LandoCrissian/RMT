@@ -9,6 +9,7 @@ import {communitySlug} from '../project-permalinks';
 import {publicUpdateContentGuard,publicUpdateOwnershipGuard,publicUpdateProjectGuard} from './project-updates';
 import {publishedRadarCalendar} from './calendar';
 import {readOpenSeaCredential} from './opensea-rotation';
+import {readMarket} from './market-intelligence';
 import {openSeaCooldown,openSeaRetryAfter,holdOpenSea} from './opensea-cooldown';
 import {boundedBody} from './bounded-market-body';
 
@@ -43,7 +44,15 @@ async function request(path:string,token:string,bucket:R2Bucket,now:number,fetch
 
 export async function advanceRadarEnrichment(bucket:R2Bucket,db:D1Database,now:number,bootstrap?:string,rotation?:string,fetcher:typeof fetch=fetch){
  const prior=await bucket.get(key),state=await prior?.json<State>()??fresh();
- if(state.version!==1||state.next>now)return 'deferred';
+ if(state.version!==1)return 'deferred';
+ if(state.next>now){
+  // An authentication pause can end only after a newer complete sales read.
+  // Never shorten a quota pause, an in-flight lease or provider Retry-After.
+  if(state.last?.outcome!=='credential-rejected'||state.last.http!==401||now-state.last.at<10*minute||
+    state.next!==state.last.at+hour)return 'deferred';
+  const restored=await readMarket(bucket,now);
+  if(!restored||restored.asOf<=state.last.at)return 'deferred';
+ }
  if(await openSeaCooldown(bucket,now))return 'cooldown-hold';
  const [projects,market]=await Promise.all([exactProjects(db),(async()=>{
   const snap=await (await bucket.get('intelligence/autonomous-mint-radar-v1.json'))?.json<{at:number;rows:{projectId:string;drop:{marketplaceSlug?:string}}[];contractReceipts?:RadarContractReceipt[]}>();

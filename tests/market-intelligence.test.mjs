@@ -111,6 +111,20 @@ test('rejected marketplace credentials halt queued requests without claiming cov
   assert.deepEqual(report.trends,[]);
  }
 });
+test('a new fingerprint-bound bootstrap gets one retry after authentication failure',async t=>{
+ const {createHash}=await import('node:crypto');
+ let stored,reads=0;
+ const bucket={get:async k=>k.includes('nft-market')&&stored?{etag:'e',json:async()=>stored}:null,
+  put:async(k,v)=>{stored=JSON.parse(v);return {etag:'e'}}};
+ t.mock.method(globalThis,'fetch',async()=>{reads++;return Response.json({}, {status:401});});
+ const now=cut*1000;
+ const metadata=JSON.stringify({expires_at:new Date(now+7*86400000).toISOString(),sha256:createHash('sha256').update(key).digest('hex')});
+ assert.equal((await refreshMarket(bucket,key,now)).status,'incomplete');
+ assert.equal((await refreshMarket(bucket,key+'x',now+1,undefined,metadata)).status,'recent');
+ assert.equal((await refreshMarket(bucket,key,now+2,undefined,metadata)).status,'incomplete');
+ assert.equal((await refreshMarket(bucket,key,now+3,undefined,metadata)).status,'recent');
+ assert.equal(reads,2);
+});
 test('market collection caps concurrency and stops starting requests after rate limiting',async()=>{
  let concurrent=0,peak=0,requests=0;
  const report=await collectMarket(key,cut*1000,async()=>{
