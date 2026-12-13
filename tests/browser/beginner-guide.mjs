@@ -8,7 +8,10 @@ for(const [engine,width,height] of [[webkit,320,568],[webkit,375,812],[webkit,39
  const browser=await engine.launch(engine===chromium&&process.env.CHROME_CHANNEL?{channel:process.env.CHROME_CHANNEL}:{});
  try{
   const page=await browser.newPage({viewport:{width,height},extraHTTPHeaders:{DNT:'1'}});
-  await page.goto(origin);const trigger=page.locator('.guide-entry-button'),directory=page.locator('.directory-heading').first();
+  await page.goto(origin,{waitUntil:'domcontentloaded'});
+  await getButton(page,'All projects').click();
+  await page.waitForURL('**/#directory');
+  const trigger=page.locator('.guide-entry-button'),directory=page.locator('.directory-heading').first();
   // The fresh guest's save hint is inserted above the directory after session and library hydration.
   await page.getByRole('complementary',{name:'Getting started',exact:true}).waitFor();
   await page.evaluate(()=>document.fonts.ready.then(()=>true));

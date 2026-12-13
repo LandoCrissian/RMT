@@ -13,6 +13,8 @@ for (const [engine,width,height] of [[webkit,320,568],[webkit,375,812],[webkit,3
       page.waitForResponse(response=>new URL(response.url()).pathname==='/api/session' && response.ok()),
       page.goto(origin,{waitUntil:'domcontentloaded'}),
     ]);
+    await page.getByRole('button',{name:'All projects',exact:true}).click();
+    await page.waitForURL('**/#directory');
     const {categories,projects} = await catalogResponse.json();
     const trigger = page.getByRole('button',{name:'Filters',exact:true});
     const dialog = page.getByRole('dialog',{name:'Categories'});
