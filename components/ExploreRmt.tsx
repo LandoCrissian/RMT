@@ -13,6 +13,7 @@ import {projectCopy} from '@/lib/spanish-project-copy';
 import {ArrowLeftRight,ChartNoAxesCombined} from 'lucide-react';
 import DiscoveryQuote from './DiscoveryQuote';
 import CompareCollections from './CompareCollections';
+import Scout from './Scout';
 import Highlights from './Highlights';
 import {comparePair,recommendations,tileArt,type AgendaItem} from '@/lib/discovery-highlights';
 import {grouped} from '@/lib/discovery-pulse';
@@ -32,7 +33,7 @@ import {fresh as timely,type Role} from '../lib/discovery-pulse';
 const roleShelf=(r:Role)=>r==='player'?'games':['defi','builder','tokens'].includes(r)?'apps':'nft';
 export type Props={events?:AgendaItem[];recent?:Project[];onViewed?:(id?:string)=>void;floors:ReturnType<typeof useDirectoryFloors>;live:Live;es:boolean;projects:Project[];saved:string[];toggle:(p:Project)=>void;canSave:boolean;admin?:boolean;tools?:ReactNode;checks?:Record<string,number>;initial?:{radar:RadarData;window:WindowData}};
 import {Alerts,AlertKey,useTracking} from './Alerts';
-type Screen='compare'|'alerts'|'pulse'|'home'|'nft'|'games'|'apps'|'saved'|'build'|'radar'|'control';
+type Screen='scout'|'compare'|'alerts'|'pulse'|'home'|'nft'|'games'|'apps'|'saved'|'build'|'radar'|'control';
 const stamp=(n:number)=>new Date(n).toISOString().slice(0,16).replace('T',' ')+' UTC';
 const clip=(s:string)=>s.slice(0,8)+'…'+s.slice(-6);
 const scan='https://robinhoodchain.blockscout.com/';
@@ -148,7 +149,7 @@ export default function ExploreRmt({events=[],recent=[],onViewed,floors,live,es,
   const restore=()=>{const [route,params]=location.hash.replace(/^#explore\//,'').split('?');
    const [to,project]=route.split('/');
    if(to==='compare'&&!project){pair(new URLSearchParams(params).getAll('id').slice(0,2));}
-   if((to!=='control'||admin)&&['home','compare','nft','games','apps','saved','build','radar','control','pulse','alerts'].includes(to)){go(to as Screen);select(project??'');}else if(/^0x[a-f0-9]{40}$/i.test(to)||to==='briefing'){go('apps');select('');}else{go('home');select(''); }const link=history.state?.link||'';showDestination(link);focus(history.state?.section||'about');report('');};
+   if((to!=='control'||admin)&&['home','scout','compare','nft','games','apps','saved','build','radar','control','pulse','alerts'].includes(to)){go(to as Screen);select(project??'');}else if(/^0x[a-f0-9]{40}$/i.test(to)||to==='briefing'){go('apps');select('');}else{go('home');select(''); }const link=history.state?.link||'';showDestination(link);focus(history.state?.section||'about');report('');};
   const showAdmin=()=>jump('control');
   window.addEventListener('rmt-open-desk',showAdmin);
   restore();window.addEventListener('popstate',restore);window.addEventListener('rmt-home',restore);return()=>{window.removeEventListener('rmt-home',restore);window.removeEventListener('popstate',restore);window.removeEventListener('rmt-open-desk',showAdmin)};
@@ -229,7 +230,9 @@ export default function ExploreRmt({events=[],recent=[],onViewed,floors,live,es,
  {admin&&lab.variant&&page!=='control'&&<div className="ex-trial">{lab.variant==='plain'?t('Testing free browse','Prueba libre'):t('Testing tour','Prueba con guía')}<button onClick={()=>jump('control')}>{t('View test','Ver prueba')}</button></div>}
  {storageError&&<p role="alert">{t('Check browser storage to follow collections.','Revisa el almacenamiento del navegador para seguir colecciones.')}</p>}
  {old&&!busy&&(['nft','radar','saved'].includes(page)||page==='compare'&&!fresh||!!id&&part==='proof')&&<div role="status" className="ex-status">{limited?limitNote:t('Some feeds are delayed. Check observation times.','Hay datos con retraso. Revisa las horas.')}<button onClick={()=>refresh(reload+1)}><RefreshCw size={15}/>{t('Retry','Reintentar')}</button></div>}
- {page==='alerts'?<Alerts key={part} tracker={tracker} picks={picks} es={es} saved={[...saved,...watch]} initial={part.startsWith('track-')?part.slice(6):''} open={target=>jump('saved',target)} back={()=>history.state?.rmt?history.back():jump('home')} refresh={()=>{live.refresh();refresh(v=>v+1)}} busy={busy||live.busy}/>:page==='pulse'&&!id?<Pulse picks={picks} live={live} state={pulse} es={es} pick={r=>{pulse.personalize(r);setFeed(roleShelf(r))}} open={id=>jump('pulse',id)} matches={[...saved,...watch]} refresh={()=>{live.refresh();refresh(v=>v+1)}} back={()=>history.state?.rmt?history.back():jump('home')} shortcut={()=>{
+ {((page==='home'&&!id)||page==='scout')&&<Scout full={page==='scout'} selected={id} projects={all} intel={intel} live={live} es={es} now={live.now}
+  show={key=>jump('scout',key)} home={()=>jump('home')} loading={busy} refresh={reload} retry={()=>{live.refresh();refresh(v=>v+1)}}/>}
+ {page==='scout'?null:page==='alerts'?<Alerts key={part} tracker={tracker} picks={picks} es={es} saved={[...saved,...watch]} initial={part.startsWith('track-')?part.slice(6):''} open={target=>jump('saved',target)} back={()=>history.state?.rmt?history.back():jump('home')} refresh={()=>{live.refresh();refresh(v=>v+1)}} busy={busy||live.busy}/>:page==='pulse'&&!id?<Pulse picks={picks} live={live} state={pulse} es={es} pick={r=>{pulse.personalize(r);setFeed(roleShelf(r))}} open={id=>jump('pulse',id)} matches={[...saved,...watch]} refresh={()=>{live.refresh();refresh(v=>v+1)}} back={()=>history.state?.rmt?history.back():jump('home')} shortcut={()=>{
    const r=pulse.role;
    jump(r==='player'?'games':r==='collector'?'nft':r==='builder'?'build':'apps');
    if(r==='defi'||r==='tokens')history.replaceState({...history.state,chainView:{query:'',category:r==='defi'?'defi':'launch',details:'',tab:false,page:0}},'');

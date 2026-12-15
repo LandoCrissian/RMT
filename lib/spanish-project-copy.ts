@@ -1,6 +1,8 @@
+import {scoutCopy} from './scout-projects';
 import type {PublicLanguage} from './public-locales';
 type Field = 'tagline' | 'description';
 const copy: Record<string, Record<Field, [string,string]>> = {
+  ...scoutCopy,
   'hood-survivors': {
     tagline:['Streetwear characters and head-to-head games on Robinhood Chain.','Personajes de estilo urbano y partidas uno contra uno en Robinhood Chain.'],
     description:['Hood Survivors is a character collection on Robinhood Chain. Its official site links to Mr.BRC’s profile and describes head-to-head games including rock paper scissors, high card and Hood Dice. Browse the collection on OpenSea or visit the project site to see how the games work.','Hood Survivors es una colección de personajes en Robinhood Chain. Su sitio oficial enlaza al perfil de Mr.BRC y describe juegos uno contra uno como piedra, papel o tijera, carta alta y Hood Dice. Explora la colección en OpenSea o visita el sitio del proyecto para conocer los juegos.'],

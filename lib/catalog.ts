@@ -1,3 +1,4 @@
+import {scoutProjects} from './scout-projects';
 import { additionalProjects } from './curated-projects';
 import {recentCollections} from './recent-collections';
 import {release003Projects} from './release003-projects';
@@ -97,6 +98,7 @@ const curatedCatalog: Project[] = [
   ...recentCollections,
   ...novemberCollections,
   ...release003Projects,
+  ...scoutProjects,
 ];
 
 export const seedProjects: Project[] = curatedCatalog.map(project => ({

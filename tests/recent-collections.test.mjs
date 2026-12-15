@@ -64,6 +64,6 @@ test('all requested November listings point to unique Robinhood Chain OpenSea pa
 test('New to RMT shows the latest batch first without removing older listings',()=>{
   const newest=api.recentProjects(api.seedProjects);
   assert.equal(newest.length,6);
-  assert.deepEqual(newest.slice(0,2).map(project=>project.id),['fomo4nft','hood-survivors']);
-  assert.deepEqual(new Set(api.recentProjects(api.seedProjects,8).map(project=>project.id)),new Set([...api.novemberCollections.map(project=>project.id),'fomo4nft','hood-survivors']));
+  assert.ok(newest.every(p=>p.listedAt==='2026-12-15'));
+  assert.deepEqual(new Set(api.recentProjects(api.seedProjects,15).map(project=>project.id)),new Set(['mintropolis','yorozu','pingwallet','truehold','sounder','dexproof','madeonsol',...api.novemberCollections.map(project=>project.id),'fomo4nft','hood-survivors']));
 });

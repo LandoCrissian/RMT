@@ -1,0 +1,142 @@
+import type {Project} from './catalog';
+import type {RadarData} from './nft-discovery';
+import {discoveries,visible,pinned} from './nft-discovery';
+import {updates,type Sources} from './discovery-pulse';
+import {radarCount, type RadarMetrics} from './radar-intelligence';
+
+export const day=86_400_000;
+const scan='https://robinhoodchain.blockscout.com/';
+export const scoutAddress=(v:unknown)=>typeof v==='string'&&/^0x[0-9a-f]{40}$/i.test(v)&&!/^0x0{40}$/i.test(v)?v.toLowerCase():undefined;
+export function scoutName(v:unknown){
+ if(typeof v!=='string'||v.length>85||!v.trim()||!/\p{L}/u.test(v)||
+  /[\p{C}<>\\/@]|(?:www\.|https?:|\.com\b|\.xyz\b|\.io\b|sentinel|outskirts)|\b(?:test|spam|airdrop|connect wallet|claim now|free mint|seed phrase)\b/iu.test(v))return;
+ return v.trim();
+}
+export type SourceName='crius'|'hood';
+type Sample={at:number;liquidity:number;holders?:number;traders?:number};
+export type SourceItem={key:string;kind:'external'|'revised'|'token';at:number;name:string;href:string;contract?:string;category?:string;sample?:Sample;first?:Sample};
+export type SourceReport={checked:number;items:SourceItem[];status:'ok'|'unavailable'|'delayed'};
+export type ScoutReport=Record<SourceName,SourceReport>;
+export type Milestone={at:number;kind:SourceItem['kind']|'directory'|'post'|'discovered'|'schedule'|'mint-observed'|'configuration'|'marketplace'|'launch';href:string;detail?:string};
+export type Metric={kind:'holders'|'minted'|'traders'|'liquidity';at:number;value:number;href:string};
+export type RecordItem={key:string;name:string;group:'apps'|'nfts'|'tokens'|'directory';steps:Milestone[];at:number;
+ project?:Project;art?:string;contract?:string;category?:string;metrics:Metric[];first?:Sample};
+export type Watch={key:string;since:number;baseline:Metric[]};
+export type WatchState={watches:Watch[];seen:number};
+export function localScout(raw:string|null,now:number):WatchState{
+ const blank={watches:[],seen:0};
+ if(!raw||raw.length>80000)return blank;
+ try{
+  const v=JSON.parse(raw) as WatchState;
+  const seen=Number.isSafeInteger(v?.seen)&&v.seen>0&&v.seen<=now?v.seen:0;
+  const watches=Array.isArray(v?.watches)?v.watches.filter(w=>typeof w?.key==='string'&&/^[a-z0-9-]{1,140}$/.test(w.key)&&
+    Number.isSafeInteger(w.since)&&w.since>0&&w.since<=now&&Array.isArray(w.baseline)&&w.baseline.length<=4&&
+    w.baseline.every(m=>m&&Number.isSafeInteger(m.value)&&m.value>=0&&Number.isSafeInteger(m.at)&&m.at<=w.since)).slice(0,60):[];
+  return {seen,watches};
+ }catch{return blank}
+}
+export function delta(item:RecordItem,w:Watch|undefined,metric:Metric){
+ if(w&&w.key!==item.key)return;
+ const start=w?.baseline.find(m=>m.kind===metric.kind&&m.href===metric.href);
+ if(start&&start.at<metric.at)return metric.value-start.value;
+ const first=item.first;
+ if(!w&&first&&first.at<metric.at&&metric.kind!=='minted'){
+  const value=first[metric.kind];
+  if(value!==undefined)return metric.value-value;
+ }
+}
+export function changedSince(item:RecordItem,w:Watch){
+ return item.key===w.key&&(item.at>w.since||item.metrics.some(m=>!!delta(item,w,m)));
+}
+export function scoutFeed(projects:Project[],intel:RadarData|null,live:Sources,report:ScoutReport|null,now:number){
+ const map=new Map<string,RecordItem>();
+ const directory=visible(projects);
+ function add(input:Omit<RecordItem,'steps'|'at'|'metrics'>&{metrics?:Metric[]},step:Milestone){
+  if(!Number.isSafeInteger(step.at)||step.at>now||step.at<=now-30*day)return;
+  const item=map.get(input.key)??{...input,metrics:input.metrics??[],steps:[] as Milestone[],at:0};
+  if(!item.steps.some(s=>s.kind===step.kind&&s.href===step.href&&s.at===step.at)){
+   item.steps.push(step);item.at=Math.max(item.at,step.at);
+  }
+  map.set(item.key,item);
+ }
+ const projectKey=(p:Project)=>'rmt-'+p.id;
+ for(const p of directory){
+  const at=Date.parse(p.listedAt||'');
+  add({key:projectKey(p),name:p.name,group:'directory',project:p},{at,kind:'directory',href:'/projects/'+p.slug});
+ }
+ for(const post of updates({...live,catalog:directory},[],now)){
+  if(post.kind==='post'){
+   const p=directory.find(p=>p.id===post.pid);
+   if(p)add({key:projectKey(p),name:p.name,group:'directory',project:p},{at:post.at,kind:'post',href:'/projects/'+p.slug+'#updates',detail:post.detail});
+  }else if(post.kind==='launch'&&scoutAddress(post.contract)&&post.url&&scoutName(post.name)){
+   add({key:'token-'+post.contract,name:post.name,group:'tokens',contract:post.contract,category:'Pons'},{at:post.at,kind:'launch',href:post.url});
+  }
+ }
+ const timeline=intel?.status==='ok'&&Array.isArray(intel.timeline)?intel.timeline:[];
+ const matches=discoveries(intel,now);
+ const metrics=(intel as (RadarData&{monitoring?:{projectId:string;metrics:RadarMetrics}[]})|null)?.monitoring;
+ const ids=new Set<string>();
+ for(const event of timeline){
+  const name=scoutName(event?.name),id=event?.projectId;
+  if(!name||typeof id!=='string'||!/^chain-4663-[a-f0-9]{40}$/.test(id))continue;
+  const contract=scoutAddress('0x'+id.slice(11));
+  if(!contract)continue;
+  const kind=event.kind;
+  const match=matches.find(d=>d.contract===contract);
+  if(kind==='discovered'){if(event.href!==scan+'address/'+contract)continue;}
+  else if(kind==='marketplace'){if(!match||event.href!==match.marketplace)continue;}
+  else if(kind==='schedule'||kind==='mint-observed'||kind==='configuration'){
+   if(!/^https:\/\/robinhoodchain\.blockscout\.com\/block\/[1-9]\d{0,14}$/.test(event.href))continue;
+  }else continue;
+  const pid=[...pinned.values()].find(v=>v.contract===contract)?.projectId??id;
+  const project=directory.find(p=>p.id===pid);
+  const key=project?projectKey(project):id;
+  const changes=(event as {changes?:unknown}).changes;
+  const detail=kind==='configuration'&&Array.isArray(changes)?changes.filter(v=>['cap','price','time','fee'].includes(v)).join(','):undefined;
+  add({key,group:'nfts',name:project?.name||name,contract,project,art:match?.image},{at:event.at,kind,href:event.href,detail});
+  const item=map.get(key);
+  if(!item||ids.has(key))continue;
+  ids.add(key);item.contract=contract;item.group='nfts';
+  const row=Array.isArray(metrics)?metrics.find(r=>r?.projectId===id)?.metrics:undefined;
+  for(const k of ['holders','minted'] as const){
+   const m=row?.[k],value=radarCount(m?.value);
+   if(!m||value===undefined||!Number.isSafeInteger(m.at)||m.at>now||now-m.at>2*day||
+      !(m.source===scan+'token/'+contract||(match&&(m.source===match.marketplace||m.source===match.marketplace+'/activity'))))continue;
+   item.metrics.push({kind:k,value,at:m.at,href:m.source});
+  }
+ }
+ for(const source of ['hood','crius'] as const){
+  const r=report?.[source];
+  if(!r||!Array.isArray(r.items)||!Number.isSafeInteger(r.checked)||r.checked>now||now-r.checked>day||r.status==='unavailable')continue;
+  for(const row of r.items){
+   if(!scoutName(row?.name)||typeof row.key!=='string'||typeof row.href!=='string')continue;
+   if(source==='hood'){
+    if(!['revised','external'].includes(row.kind)||!/^hood-[a-z0-9][a-z0-9-]{0,95}$/.test(row.key)||row.href!=='https://hoodl2.com/entity/'+row.key.slice(5))continue;
+    const p=directory.find(p=>p.slug===row.key.slice(5)&&p.name.toLowerCase()===row.name.toLowerCase());
+    add({key:p?projectKey(p):row.key,name:row.name,group:p?'directory':'apps',project:p,category:row.category},
+      {kind:row.kind,at:row.at,href:row.href});
+   }else{
+    const contract=scoutAddress(row.contract),m=row.sample;
+    if(!contract||row.key!=='token-'+contract||row.kind!=='token'||row.href!==scan+'address/'+contract||
+     !m||!Number.isSafeInteger(m.at)||m.at>now||m.at<row.at||now-m.at>7*day)continue;
+    add({key:row.key,name:row.name,group:'tokens',contract,category:row.category},{at:row.at,kind:'token',href:row.href});
+    const item=map.get(row.key);
+    if(!item)continue;
+    item.first=row.first;
+    for(const k of ['liquidity','holders','traders'] as const){
+     const value=radarCount(m[k]);
+     if(value!==undefined)item.metrics.push({kind:k,at:m.at,value,href:'https://docs.crius.sh/reference/discovery/token-lists/'});
+    }
+   }
+  }
+ }
+ const rows=[...map.values()];
+ for(const item of rows)item.steps.sort((a,b)=>b.at-a.at);
+ return rows.sort((a,b)=>b.at-a.at||a.key.localeCompare(b.key));
+}
+// Avoid letting a burst of tokens bury all other discoveries on the home page.
+export function sampleFeed(items:RecordItem[]){
+ const groups=new Set<string>();
+ const chosen=items.filter(row=>!groups.has(row.group)&&!!groups.add(row.group));
+ return [...chosen,...items.filter(row=>!chosen.includes(row))].slice(0,4);
+}
