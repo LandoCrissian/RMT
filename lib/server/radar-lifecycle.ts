@@ -20,7 +20,7 @@ export function observedConfiguration(rows:PublicRow[],previous:Record<string,Co
   if(before&&block<=before.block)continue;
   configs[key]=next;
   const changes=before?configurationChanges(before,next):[];
-  if(changes.length)events.push({id:key+':config:'+block,projectId,name:drop.name,at,kind:'configuration',href:blockLink(block),previousHref:blockLink(before.block),changes});
+  if(changes.length)events.push({id:key+':config:'+block,projectId,name:drop.name,at,kind:'configuration',href:blockLink(block),previousHref:blockLink(before.block),before,after:next,changes});
  }
  return {config:Object.fromEntries(Object.entries(configs).sort((a,b)=>b[1].block-a[1].block).slice(0,350)),events};
 }
@@ -70,5 +70,12 @@ export async function recordRadarLifecycle(bucket:R2Bucket,rows:PublicRow[],at:n
 }
 export async function readRadarLifecycle(bucket:R2Bucket|undefined){
  const state=await (await bucket?.get(key))?.json<State>();
- return state?.all??[];
+ // Older records store change flags only. A value is attributable to an
+ // event only when its contract and exact observation block match.
+ const configs=state?.config;
+ return (state?.all??[]).map(e=>{
+  if(e.after||!configs||!['configuration','schedule'].includes(e.kind)||!/^chain-4663-[a-f0-9]{40}$/.test(e.projectId))return e;
+  const contract='0x'+e.projectId.slice(11),value=configs[e.projectId+':'+contract];
+  return value?.contract===contract&&validBlock(value.block)&&e.href===blockLink(value.block)?{...e,after:value}:e;
+ });
 }

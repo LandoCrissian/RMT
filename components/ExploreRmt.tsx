@@ -1,7 +1,7 @@
 'use client';
 import {Connections,QuickFind,illuminate} from './QuickFind';
 import {flushSync} from 'react-dom';
-import {useEffect,useState,useRef,type ReactNode} from 'react';
+import {useEffect,useState,useRef,useMemo,type ReactNode} from 'react';
 import {Bell,BellRing,Bookmark,Check,Gamepad2,Layers,Search,Compass,Palette,ChevronLeft,ChevronRight,ScanLine,Globe,Copy,RefreshCw,Activity,Plus,ExternalLink,Image as ImageIcon} from 'lucide-react';
 import type {Project} from '@/lib/catalog';
 import type {WindowData} from '@/lib/server/nft-window';
@@ -103,7 +103,7 @@ export default function ExploreRmt({events=[],recent=[],onViewed,floors,live,es,
   const minute=setInterval(()=>tick(Date.now()),30000),timer=setInterval(run,300000);
   return()=>{document.removeEventListener('visibilitychange',run);controller?.abort();controller=undefined;clearInterval(timer);clearInterval(minute);};
  },[reload]);
- const all=visible(projects);
+ const all=useMemo(()=>visible(projects),[projects]);
  const fresh=validWindow(w,now);
  const list=rankNfts(all,w,now);
  const radarOk=intel?.collector?.state==='observed'&&timely(intel.collector.at,Math.max(now,Date.now()));

@@ -2,7 +2,7 @@ import type {Project} from './catalog';
 import type {RadarData} from './nft-discovery';
 import {discoveries,visible,pinned} from './nft-discovery';
 import {updates,type Sources} from './discovery-pulse';
-import {radarCount, type RadarMetrics} from './radar-intelligence';
+import {radarCount, type RadarMetrics,type MintTerms,type RadarIntelEvent} from './radar-intelligence';
 
 export const day=86_400_000;
 const scan='https://robinhoodchain.blockscout.com/';
@@ -15,9 +15,9 @@ export function scoutName(v:unknown){
 export type SourceName='crius'|'hood';
 type Sample={at:number;liquidity:number;holders?:number;traders?:number};
 export type SourceItem={key:string;kind:'external'|'revised'|'token';at:number;name:string;href:string;contract?:string;category?:string;sample?:Sample;first?:Sample};
-export type SourceReport={checked:number;items:SourceItem[];status:'ok'|'unavailable'|'delayed'};
-export type ScoutReport=Record<SourceName,SourceReport>;
-export type Milestone={at:number;kind:SourceItem['kind']|'directory'|'post'|'discovered'|'schedule'|'mint-observed'|'configuration'|'marketplace'|'launch';href:string;detail?:string};
+export type SourceReport={reason?:string;checked:number;items:SourceItem[];status:'ok'|'unavailable'|'delayed'};
+export type ScoutReport=Record<SourceName,SourceReport>&{sightings?:{id:string;name:string;at:number}[]};
+export type Milestone={previousHref?:string;before?:MintTerms;after?:MintTerms;at:number;kind:SourceItem['kind']|'directory'|'post'|'discovered'|'schedule'|'mint-observed'|'configuration'|'marketplace'|'launch';href:string;detail?:string};
 export type Metric={kind:'holders'|'minted'|'traders'|'liquidity';at:number;value:number;href:string};
 export type RecordItem={key:string;name:string;group:'apps'|'nfts'|'tokens'|'directory';steps:Milestone[];at:number;
  project?:Project;art?:string;contract?:string;category?:string;metrics:Metric[];first?:Sample};
@@ -72,8 +72,14 @@ export function scoutFeed(projects:Project[],intel:RadarData|null,live:Sources,r
    add({key:'token-'+post.contract,name:post.name,group:'tokens',contract:post.contract,category:'Pons'},{at:post.at,kind:'launch',href:post.url});
   }
  }
- const timeline=intel?.status==='ok'&&Array.isArray(intel.timeline)?intel.timeline:[];
+ const sightings=Array.isArray(report?.sightings)?report.sightings.slice(0,3100).flatMap(r=>
+  typeof r?.id==='string'&&/^chain-4663-[a-f0-9]{40}$/.test(r.id)&&scoutName(r.name)?
+  [{name:r.name,at:r.at,projectId:r.id,kind:'discovered',href:scan+'address/0x'+r.id.slice(11)}]:[]):[];
+ const recent=intel?.status==='ok'&&Array.isArray(intel.timeline)?intel.timeline:[];
+ const timeline=[...recent,...sightings];
  const matches=discoveries(intel,now);
+ const byAddress=new Map([...pinned.values()].map(p=>[p.contract,p.projectId]));
+ const byId=new Map(directory.map(p=>[p.id,p]));
  const metrics=(intel as (RadarData&{monitoring?:{projectId:string;metrics:RadarMetrics}[]})|null)?.monitoring;
  const ids=new Set<string>();
  for(const event of timeline){
@@ -88,12 +94,17 @@ export function scoutFeed(projects:Project[],intel:RadarData|null,live:Sources,r
   else if(kind==='schedule'||kind==='mint-observed'||kind==='configuration'){
    if(!/^https:\/\/robinhoodchain\.blockscout\.com\/block\/[1-9]\d{0,14}$/.test(event.href))continue;
   }else continue;
-  const pid=[...pinned.values()].find(v=>v.contract===contract)?.projectId??id;
-  const project=directory.find(p=>p.id===pid);
+  const pid=byAddress.get(contract)??id;
+  const project=byId.get(pid);
   const key=project?projectKey(project):id;
   const changes=(event as {changes?:unknown}).changes;
   const detail=kind==='configuration'&&Array.isArray(changes)?changes.filter(v=>['cap','price','time','fee'].includes(v)).join(','):undefined;
-  add({key,group:'nfts',name:project?.name||name,contract,project,art:match?.image},{at:event.at,kind,href:event.href,detail});
+  const config=event as RadarIntelEvent;
+  const prev=config.previousHref;
+  const previousHref=kind==='configuration'&&typeof prev==='string'&&/^https:\/\/robinhoodchain\.blockscout\.com\/block\/[1-9]\d{0,14}$/.test(prev)&&Number(prev.split('/').pop())<Number(event.href.split('/').pop())?prev:undefined;
+  const before=previousHref?checkTerms(config.before,contract,previousHref):undefined;
+  const after=['schedule','configuration'].includes(kind)?checkTerms(config.after,contract,event.href):undefined;
+  add({key,group:'nfts',name:project?.name||name,contract,project,art:match?.image},{at:event.at,kind,href:event.href,detail,previousHref,before,after});
   const item=map.get(key);
   if(!item||ids.has(key))continue;
   ids.add(key);item.contract=contract;item.group='nfts';
@@ -139,4 +150,25 @@ export function sampleFeed(items:RecordItem[]){
  const groups=new Set<string>();
  const chosen=items.filter(row=>!groups.has(row.group)&&!!groups.add(row.group));
  return [...chosen,...items.filter(row=>!chosen.includes(row))].slice(0,4);
+}
+
+function checkTerms(v:MintTerms|undefined,address:string,url:string){
+ if(!v||v.contract!==address||!Number.isSafeInteger(v.block)||v.block<=0||url!==scan+'block/'+v.block||
+  typeof v.time!=='string'||!/^\d{12,14}\/\d{12,14}$/.test(v.time)||typeof v.price!=='string'||!/^\d{1,78}\/0x0{40}$/.test(v.price)||
+  !Number.isSafeInteger(v.cap)||v.cap<0||v.fee!==undefined&&(!Number.isSafeInteger(v.fee)||v.fee<0||v.fee>10000))return;
+ const [start,end]=v.time.split('/').map(Number);
+ if(end>start&&end<8640000000000000)return v;
+}
+export function exactEth(terms:MintTerms){
+ const raw=terms.price.split('/')[0].padStart(19,'0');
+ const digits=raw.slice(-18).replace(/0+$/,'');
+ return raw.slice(0,-18)+(digits?'.'+digits:'')+' ETH';
+}
+export function scoutFocus(rows:RecordItem[],group:string){
+ if(group==='all')return rows;
+ if(['apps','directory','nfts','tokens'].includes(group))return rows.filter(r=>r.group===group);
+ return rows.flatMap(row=>{
+  const step=row.steps.find(s=>s.kind===group||s.kind==='configuration'&&s.detail?.split(',').includes(group));
+  return step?[{...row,at:step.at,steps:[step,...row.steps.filter(s=>s!==step)]}]:[];
+ }).sort((a,b)=>b.at-a.at);
 }

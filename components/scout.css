@@ -120,3 +120,20 @@
  .ex .scout .sc-readings>div{padding:8px 12px}
  .ex .scout .sc-readings strong{font-size:1.32rem}
 }
+
+.ex .sc-topics{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0 0 10px}
+.ex .sc-topics button{background:#171e22;border-radius:10px;gap:8px;font-size:.9rem;padding:0 12px;flex:1 0 auto}
+.ex .sc-topics b{color:var(--green);font-variant-numeric:tabular-nums}
+.ex .sc-topics [aria-pressed=true]{background:#33442e;box-shadow:inset 0 0 0 1px #99d856}
+.ex .sc-diff,.ex .sc-diff strong,.ex .sc-steps .sc-proof{display:block}
+.ex .sc-diff{margin:7px 0 9px}
+.ex .sc-diff strong{font-size:.93rem;color:#f1f8d7}
+.ex .sc-proof{flex:0 0 auto;text-align:right}
+.ex .scout .sc-proof a{display:flex;justify-content:flex-end}
+.ex .scout .sc-facts{margin-top:14px}
+@media(max-width:690px){
+ .ex .sc-topics{gap:5px}
+ .ex .sc-topics button{padding:0 8px;font-size:.86rem}
+ .ex .sc-steps li:has(.sc-proof a+a){display:block}
+ .ex .scout .sc-steps li .sc-proof:has(a+a){display:flex;flex-wrap:wrap;gap:14px}
+}

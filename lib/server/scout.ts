@@ -47,7 +47,7 @@ export function readCrius(raw:unknown,now:number):SourceItem[]{
    sample:{at,holders:count(row.holders),traders:count(object(row.traders)['1h']),liquidity:Math.round(liquidity)}}];
  }));
 }
-type Cache={retry:number;report?:SourceReport};
+type Cache={retry:number;report?:SourceReport;reason?:string};
 const absent:SourceReport={checked:0,items:[],status:'unavailable'};
 function prior(report:SourceReport|undefined,now:number,interval:number):SourceReport{
  if(!report||!Array.isArray(report.items)||!report.checked||report.checked>now||now-report.checked>day)return absent;
@@ -60,20 +60,26 @@ export async function scoutSource(bucket:R2Bucket|undefined,name:SourceName,now=
  const key='intelligence/scout-v1/'+name+'.json',interval=(name==='hood'?30:10)*minute;
  const old=await bucket.get(key),cache=await old?.json<Cache>();
  const fallback=prior(cache?.report,now,interval);
- if(cache&&cache.retry>now)return fallback;
+ if(cache&&cache.retry>now)return {...fallback,reason:cache.reason};
  const lease=await bucket.put(key,JSON.stringify({report:cache?.report,retry:now+interval}),{onlyIf:old?{etagMatches:old.etag}:{etagDoesNotMatch:'*'}});
  if(!lease)return fallback;
  const onlyIf={etagMatches:lease.etag};
+ async function failure(reason:string,retry=now+interval){
+  await bucket!.put(key,JSON.stringify({report:cache?.report,retry,reason}),{onlyIf}).catch(()=>null);
+  return {...fallback,reason};
+ }
+ let stage='network';
  try{
-  const response=await request(feeds[name],{headers:{Accept:'application/json'},redirect:'error',signal:AbortSignal.timeout(6500)});
+  const response=await request(feeds[name],{headers:{Accept:'application/json'},redirect:'manual',signal:AbortSignal.timeout(6500)});
   if(!response.ok){
    const wait=response.headers.get('retry-after')||'';
    const retry=/^\d+$/.test(wait)?now+Number(wait)*1000:Date.parse(wait);
-   if(Number.isFinite(retry)&&retry>now+interval)await bucket.put(key,JSON.stringify({report:cache?.report,retry}),{onlyIf});
-   return fallback;
+   return failure('http-'+response.status,Number.isFinite(retry)&&retry>now+interval?retry:now+interval);
   }
+  stage="format";
   const raw=JSON.parse(new TextDecoder().decode(await limitedBody(response.body,1_500_000)));
   const checked=Math.max(now,Date.now());
+  stage="validation";
   const fresh=name==='hood'?readHood(raw,checked):readCrius(raw,checked);
   // Keep the actual first and latest measurements of the same contract. A
   // disappearance from a top-N list says nothing about current liquidity.
@@ -85,7 +91,22 @@ export async function scoutSource(bucket:R2Bucket|undefined,name:SourceName,now=
    records.set(item.key,item);
   }
   const items=name==='hood'?fresh:unique([...records.values()].filter(v=>v.at>checked-7*day)).slice(0,180);
+  stage="storage";
   const report:SourceReport={checked,items,status:'ok'};
   return await bucket.put(key,JSON.stringify({retry:checked+interval,report}),{onlyIf})?report:fallback;
- }catch{return fallback}
+ }catch{return failure(stage)}
+}
+
+// The enrichment queue covers only a small number of contracts. Query the
+// dated, already-public system listings independently of that queue.
+export async function publicSightings(db:D1Database|undefined,now=Date.now()){
+ if(!db)return [];
+ const found=await db.prepare(`SELECT project_id AS id,created_at AS at,
+   coalesce(nullif(name_override,''),json_extract(definition_json,'$.name')) AS name
+   FROM project_controls WHERE source='admin' AND visibility='public'
+   AND project_id LIKE 'chain-4663-%' AND created_at>? AND created_at<=?
+   AND json_extract(definition_json,'$.launchUrl')='https://robinhoodchain.blockscout.com/address/0x'||substr(project_id,12)
+   ORDER BY created_at DESC,project_id LIMIT 3100`)
+  .bind(now-30*day,now).all<{id:string;at:number;name:string}>();
+ return found.results.flatMap(({id,name,at})=>/^chain-4663-[0-9a-f]{40}$/.test(id)&&scoutName(name)&&count(at)&&at<=now&&at>now-30*day?[{id,name,at}]:[]);
 }

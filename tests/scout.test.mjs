@@ -72,3 +72,34 @@ test('R2 lease prevents repeat polls and preserves first measurements and histor
  await scoutSource(bucket,'crius',base+2000000,read);assert.equal(calls,1);
  assert.equal((await scoutSource(undefined,'crius',now,read)).status,'unavailable');
 });
+
+test('archive includes public Radar controls only and omits all submission fields',async()=>{
+ const {DatabaseSync}=await import('node:sqlite');
+ const db=new DatabaseSync(':memory:');
+ db.exec('CREATE TABLE project_controls(project_id TEXT,source TEXT,visibility TEXT,created_at INTEGER,name_override TEXT,definition_json TEXT)');
+ for(const [visibility,source,char] of [['public','admin','a'],['archived','admin','b'],['hidden','admin','c'],['public','existing','e']]){
+  const digits=char.repeat(40);
+  db.prepare('INSERT INTO project_controls VALUES(?,?,?,?,?,?)').run('chain-4663-'+digits,source,visibility,now-10*day,'',JSON.stringify({
+    name:'Reef',privateNote:'restricted',launchUrl:'https://robinhoodchain.blockscout.com/address/0x'+digits}));
+ }
+ const sightings=await module.exports.publicSightings({prepare:sql=>({bind:(...args)=>({all:()=>({results:db.prepare(sql).all(...args)})})})},now);
+ assert.deepEqual(sightings,[{name:'Reef',at:now-10*day,id:projectId}]);
+ const rs=scoutFeed([],null,{},{sightings},now);
+ assert.equal(rs.length,1);assert.equal(rs[0].steps[0].kind,'discovered');
+ assert.equal(scoutFeed([],null,{},{sightings},now+21*day).length,0);db.close();
+});
+test('price and cap filters locate changes even if a different event arrived later',()=>{
+ const {scoutFocus,exactEth}=module.exports;
+ const block='https://robinhoodchain.blockscout.com/block/';
+ const terms=(height,wei)=>({block:height,price:wei+'/0x'+'0'.repeat(40),time:(now-10000)+'/'+(now+day),cap:10,contract});
+ const config={...found,at:now-120000,kind:'configuration',changes:['cap','price'],previousHref:block+12,href:block+15,before:terms(12,'123456789123456789'),after:terms(15,'1000000000000000')};
+ const rows=scoutFeed([],radar([config,found,mint]),{},null,now);
+ assert.equal(rows[0].steps[0].kind,'mint-observed');
+ const price=scoutFocus(rows,'price');
+ assert.equal(price.length,1);assert.equal(price[0].at,config.at);
+ const step=price[0].steps[0];assert.equal(exactEth(step.before),'0.123456789123456789 ETH');assert.equal(exactEth(step.after),'0.001 ETH');
+ assert.equal(scoutFocus(rows,'cap').length,1);assert.equal(scoutFocus(rows,'time').length,0);
+ assert.equal(scoutFocus(rows,'discovered')[0].at,found.at);
+ const bad=scoutFeed([],radar([{...config,previousHref:'https://wrong.test/',after:terms(11,'1')}]),{},null,now)[0].steps[0];
+ assert.equal(bad.before,undefined);assert.equal(bad.after,undefined);assert.equal(bad.previousHref,undefined);
+});
