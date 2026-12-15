@@ -23,7 +23,10 @@ test('history only displays current published project objects in visit order',()
 test('the storefront projection drives history and recommendations and descriptions precede intelligence',()=>{
  const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
  const h=read('components/Hub.tsx'),l=read('components/LibraryDashboard.tsx');
- assert.match(h,/useRecentProjects\(recentScope,openProjectId,section==='library',storefront\)/);
+ assert.match(h,/viewedId=openProjectId\?\?\(showDiscovery\?viewed:undefined\)/);
+ assert.match(h,/useRecentProjects\(recentScope,viewedId,section==='library'\|\|showDiscovery,storefront\)/);
+ assert.match(h,/onViewed=\{setViewed\}/);
+ assert.match(read('components/ExploreRmt.tsx'),/onViewed\?\.\(selected\?\.id\)/);
  assert.match(h,/personalCategories.size\?storefront.filter/);
  assert.ok(h.indexOf('className="showcase-about"')<h.indexOf('<ProjectIntelligence'));
  assert.match(l,/!query.trim\(\)&&<section className="ld-panel ld-briefing"/);

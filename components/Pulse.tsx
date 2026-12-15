@@ -63,14 +63,14 @@ export function Pulse({picks,es,live,state,pick,open,matches,refresh,shortcut,ba
  const [tab,select]=useState(state.unread.length?'new':'now');
  const [filter,show]=useState(false);
  const {role,unread,recent,baseline,temporary,mark}=state;
- const projects=live.catalog!;
+ const projects=live.catalog??[];
  const data=tab==='new'?unread:recent;
  const visible=filter?data.filter(e=>matches.includes(e.pid)||matches.includes(e.contract||'')):data;
  const shown=grouped(visible);
  const [chosen,inspect]=useState('');
  const signal=shown.find(e=>e.id===chosen);
  const presets={all:t('Chain search','Buscar en la red'),tokens:t('Launch hub','Lanzamientos'),defi:'DeFi',collector:t('NFT collections','Colecciones NFT'),player:t('Games','Juegos'),builder:t('Creator Studio','Estudio')};
- const partial=!state.radar||!live.activity||!live.launches;
+ const partial=!projects.length||!state.radar||!live.activity||!live.launches;
  function event(e:PulseEvent){
   const p=projects.find(p=>p.id===e.pid);
   const radar=picks.find(v=>v.contract===e.contract);
@@ -102,10 +102,10 @@ export function Pulse({picks,es,live,state,pick,open,matches,refresh,shortcut,ba
  <p>{t('Choose your shortcut and home shelf. Pulse puts saved projects first.','Elige tu portada y acceso directo. Pulse prioriza tus guardados.')}</p>
  <div>{roles.map(r=><button key={r} aria-pressed={r===role} onClick={()=>pick(r)}>{labels[r][Number(es)]}{r===role&&<Check size={16}/>}</button>)}</div>
  <section className="px-pref-actions"><button className="ex-link" aria-pressed={state.sound} onClick={state.toggleSound}>{state.sound?<Volume2 size={17}/>:<VolumeX size={17}/>}{t('Save sound · this tab','Sonido · esta pestaña')}</button>
- <button className="ex-lime" onClick={()=>select('now')}>{t('Done','Listo')}</button></section></div>:tab==='map'?<MapView es={es} projects={projects} open={open} saved={matches}/>:<>
+ <button className="ex-lime" onClick={()=>select('now')}>{t('Done','Listo')}</button></section></div>:tab==='map'&&!projects.length?<div className="px-empty" role="status">{live.busy?t('Loading the map…','Cargando mapa…'):<><p>{t('The directory is unavailable.','El directorio no está disponible.')}</p><button className="ex-link" onClick={refresh}>{t('Retry','Reintentar')}</button></>}</div>:tab==='map'?<MapView es={es} projects={projects} open={open} saved={matches}/>:<>
  <div className="px-bar"><button onClick={shortcut}>{presets[role]}<ChevronRight size={16}/></button><button aria-pressed={filter} onClick={()=>show(!filter)}>{t('Saved only','Solo guardados')}</button></div>
  {tab==='new'&&baseline&&<small>{t('Comparing with','Desde')} {stamp(baseline.at)}</small>}
- {partial&&<small className="px-warn" role="status">{live.busy?t('Checking sources…','Consultando…'):t('Unavailable · ','Sin datos · ')+[!state.radar&&'Radar',!live.activity&&'RMT',!live.launches&&'Pons'].filter(Boolean).join(' / ')}</small>}
+ {partial&&<small className="px-warn" role="status">{live.busy?t('Checking sources…','Consultando…'):t('Unavailable · ','Sin datos · ')+[!projects.length&&t('Directory','Directorio'),!state.radar&&'Radar',!live.activity&&'RMT',!live.launches&&'Pons'].filter(Boolean).join(' / ')}</small>}
  {shown.length?<Pages key={tab+role+filter} es={es} kind="list" className="px-rows">{shown.map(event)}</Pages>:
  <div className="px-empty"><AudioLines/><h3>{filter?t('No matching saved items','Sin coincidencias guardadas'):tab==='new'?t('No changes detected since your last read','Sin cambios detectados desde la última lectura'):t('No recent records available','Sin registros recientes disponibles')}</h3>
  <button className="ex-link" onClick={()=>filter?show(false):select(tab==='new'?'now':'map')}>{filter?t('Show all','Mostrar todo'):tab==='new'?t('View recent activity','Ver actividad reciente'):t('Explore map','Explorar mapa')}</button></div>}

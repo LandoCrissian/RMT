@@ -1,14 +1,21 @@
 'use client';
 import {Connections,QuickFind,illuminate} from './QuickFind';
 import {flushSync} from 'react-dom';
-import {useEffect,useState,type ReactNode} from 'react';
+import {useEffect,useState,useRef,type ReactNode} from 'react';
 import {Bell,BellRing,Bookmark,Check,Gamepad2,Layers,Search,Compass,Palette,ChevronLeft,ChevronRight,ScanLine,Globe,Copy,RefreshCw,Activity,Plus,ExternalLink,Image as ImageIcon} from 'lucide-react';
 import type {Project} from '@/lib/catalog';
 import type {WindowData} from '@/lib/server/nft-window';
 import {newCollections,destinations,imageFor,pinned,rankNfts,game,target,visible,validWindow,type RadarData} from '@/lib/nft-discovery';
 import {signInHref} from '@/lib/account-navigation';
 import {listApps} from '@/lib/app-center';
-import {formatFloorEth,formatFloorUsd,validFloorQuote} from '@/lib/directory-floor-label';
+import {MarketCurrencyControl} from './MarketCurrency';
+import {projectCopy} from '@/lib/spanish-project-copy';
+import {ArrowLeftRight,ChartNoAxesCombined} from 'lucide-react';
+import DiscoveryQuote from './DiscoveryQuote';
+import CompareCollections from './CompareCollections';
+import Highlights from './Highlights';
+import {comparePair,recommendations,tileArt,type AgendaItem} from '@/lib/discovery-highlights';
+import {grouped} from '@/lib/discovery-pulse';
 import {discoveryIcon} from '@/lib/discovery-icons';
 import {useDirectoryFloors} from './use-directory-floors';
 import './explore-rmt.css';
@@ -23,9 +30,9 @@ import {Pulse,PulseKey,usePulse,initialRole} from './Pulse';
 import {Collection} from './Collection';
 import {fresh as timely,type Role} from '../lib/discovery-pulse';
 const roleShelf=(r:Role)=>r==='player'?'games':['defi','builder','tokens'].includes(r)?'apps':'nft';
-export type Props={floors:ReturnType<typeof useDirectoryFloors>;live:Live;es:boolean;projects:Project[];saved:string[];toggle:(p:Project)=>void;canSave:boolean;admin?:boolean;tools?:ReactNode;checks?:Record<string,number>;initial?:{radar:RadarData;window:WindowData}};
+export type Props={events?:AgendaItem[];recent?:Project[];onViewed?:(id?:string)=>void;floors:ReturnType<typeof useDirectoryFloors>;live:Live;es:boolean;projects:Project[];saved:string[];toggle:(p:Project)=>void;canSave:boolean;admin?:boolean;tools?:ReactNode;checks?:Record<string,number>;initial?:{radar:RadarData;window:WindowData}};
 import {Alerts,AlertKey,useTracking} from './Alerts';
-type Screen='alerts'|'pulse'|'home'|'nft'|'games'|'apps'|'saved'|'build'|'radar'|'control';
+type Screen='compare'|'alerts'|'pulse'|'home'|'nft'|'games'|'apps'|'saved'|'build'|'radar'|'control';
 const stamp=(n:number)=>new Date(n).toISOString().slice(0,16).replace('T',' ')+' UTC';
 const clip=(s:string)=>s.slice(0,8)+'…'+s.slice(-6);
 const scan='https://robinhoodchain.blockscout.com/';
@@ -38,7 +45,7 @@ async function read<T,>(path:string,signal:AbortSignal):Promise<T>{
  if(!r.ok)throw Error();
  return await r.json() as T;
 }
-export default function ExploreRmt({floors,live,es,projects,saved,toggle,canSave,admin=false,initial,checks={},tools}:Props){
+export default function ExploreRmt({events=[],recent=[],onViewed,floors,live,es,projects,saved,toggle,canSave,admin=false,initial,checks={},tools}:Props){
  const t=(a:string,b:string)=>es?b:a;
  const base=es?'/es':'';
  const [page,go]=useState<Screen>('home'),[id,select]=useState(''),[query,search]=useState('');
@@ -46,6 +53,9 @@ export default function ExploreRmt({floors,live,es,projects,saved,toggle,canSave
  const [shelf,showShelf]=useState('projects');
  const [part,focus]=useState('about');
  const motion=useMotion(),lab=useLab(admin,saved);
+ const [personal,choosePersonal]=useState(false);
+ const [comparison,pair]=useState<string[]>([]);
+ const rail=useRef<HTMLDivElement>(null);
  const [hero,setHero]=useState(0),[feed,setFeed]=useState(()=>roleShelf(initialRole()) as string);
  const [destination,showDestination]=useState('');
  const [guide,resume]=useState(false);
@@ -62,12 +72,22 @@ export default function ExploreRmt({floors,live,es,projects,saved,toggle,canSave
    controller?.abort();const c=new AbortController();controller=c;
    loading(true);
    const timeout=setTimeout(()=>c.abort(),22000);
-   const [a,b]=await Promise.allSettled([read<WindowData>('discovery/nft-window',c.signal),read<RadarData>('mint-radar/intelligence',c.signal)]);
+   // A slow Radar response must not hold back the activity ranking or vice versa.
+   const [a,b]=await Promise.all([
+    read<WindowData>('discovery/nft-window',c.signal).catch(()=>null).then(value=>{
+     const valid=validWindow(value,Date.now());
+     if(controller===c){windowData(valid?value:null);tick(Date.now())}
+     return valid;
+    }),
+    read<RadarData>('mint-radar/intelligence',c.signal).catch(()=>null).then(value=>{
+     const valid=value?.status==='ok'&&Array.isArray(value.timeline)&&Array.isArray(value.data);
+     if(controller===c){radar(valid?value:null);tick(Date.now())}
+     return valid&&value.collector?.state==='observed'&&timely(value.collector.at,Date.now());
+    }),
+   ]);
    clearTimeout(timeout);
    if(controller!==c)return;
-   if(a.status==='fulfilled'&&validWindow(a.value,Date.now()))windowData(a.value);else windowData(null);
-   if(b.status==='fulfilled'&&b.value?.status==='ok'&&Array.isArray(b.value.timeline)&&Array.isArray(b.value.data))radar(b.value);else radar(null);
-   delayed(a.status!=='fulfilled'||!validWindow(a.value,Date.now())||b.status!=='fulfilled'||b.value?.status!=='ok'||b.value.collector?.state!=='observed'||!timely(b.value.collector?.at,Date.now()));
+   delayed(!a||!b);
    tick(Date.now());loading(false);
   };
   tick(Date.now());void run();
@@ -100,6 +120,11 @@ export default function ExploreRmt({floors,live,es,projects,saved,toggle,canSave
  const playable=all.flatMap(p=>destinations(p).filter(l=>game(l.type)).map(l=>({p,l})));
  const entries=all.flatMap(p=>destinations(p).filter(l=>!game(l.type)&&/tool|wallet|gallery|studio|software|experience|application|app directory|guide/i.test(l.type??'')).map(l=>({p,l})));
  const selected=all.find(p=>p.id===id);
+ useEffect(()=>{
+  onViewed?.(selected?.id);
+  return ()=>onViewed?.(undefined);
+ },[selected?.id,onViewed]);
+ const recentIds=recent.map(p=>p.id);
  const current=picks.find(p=>p.projectId===id);
  const tabs=[['home',Compass,t('Discover','Inicio')],['nft',Layers,'NFTs'],['games',Gamepad2,t('Games','Juegos')],['apps',ScanLine,t('Explore','Explorar')],['saved',Bookmark,t('Saved','Guardado')],['build',Palette,t('Create','Crear')]] as const;
  function top(){requestAnimationFrame(()=>{const el=document.getElementById(root);if(el&&el.getBoundingClientRect().top<0)el.scrollIntoView({block:'start'});});}
@@ -113,7 +138,10 @@ export default function ExploreRmt({floors,live,es,projects,saved,toggle,canSave
  }
  useEffect(()=>{
 
-  const restore=()=>{const [to,project]=location.hash.replace(/^#explore\//,'').split('/');if((to!=='control'||admin)&&['home','nft','games','apps','saved','build','radar','control','pulse','alerts'].includes(to)){go(to as Screen);select(project??'');}else if(/^0x[a-f0-9]{40}$/i.test(to)||to==='briefing'){go('apps');select('');}else{go('home');select(''); }const link=history.state?.link||'';showDestination(link);focus(history.state?.section||'about');report('');};
+  const restore=()=>{const [route,params]=location.hash.replace(/^#explore\//,'').split('?');
+   const [to,project]=route.split('/');
+   if(to==='compare'&&!project){pair(new URLSearchParams(params).getAll('id').slice(0,2));}
+   if((to!=='control'||admin)&&['home','compare','nft','games','apps','saved','build','radar','control','pulse','alerts'].includes(to)){go(to as Screen);select(project??'');}else if(/^0x[a-f0-9]{40}$/i.test(to)||to==='briefing'){go('apps');select('');}else{go('home');select(''); }const link=history.state?.link||'';showDestination(link);focus(history.state?.section||'about');report('');};
   const showAdmin=()=>jump('control');
   window.addEventListener('rmt-open-desk',showAdmin);
   restore();window.addEventListener('popstate',restore);window.addEventListener('rmt-home',restore);return()=>{window.removeEventListener('rmt-home',restore);window.removeEventListener('popstate',restore);window.removeEventListener('rmt-open-desk',showAdmin)};
@@ -129,24 +157,34 @@ export default function ExploreRmt({floors,live,es,projects,saved,toggle,canSave
   });
   tx.finished.finally(()=>{art.style.viewTransitionName='';document.querySelector<HTMLElement>('.ex-cover')?.style.removeProperty('view-transition-name')});
  }
- const back=()=>history.state?.rmt?history.back():jump(!id&&page==='radar'?'nft':page);
+ const back=()=>history.state?.rmt?history.back():jump(!id&&(page==='radar'||page==='compare')?'nft':page);
  const path=(s:string)=>base+s;
  const heading=(title:string,to?:Screen)=><div className="ex-heading"><h2>{title}</h2>{to&&<button onClick={()=>{if(to==='apps'){choose('chain');turn(0);search('')}jump(to)}}>{t('See all','Ver todo')}<ChevronRight size={16}/></button>}</div>;
  const save=(p:Project)=>{const on=saved.includes(p.id);return <button className="ex-save" aria-label={(on?t('Unsave ','Quitar '):t('Save ','Guardar '))+p.name} aria-pressed={on} disabled={!canSave} onClick={()=>{toggle(p);if(!on)pulse.chime();}}>{on?<Check size={19}/>:<Bookmark size={18}/>}</button>};
  const q=query.trim().toLowerCase();
  const matches=(p:Project)=>[p.name,p.tagline,p.slug,...destinations(p).map(l=>l.label)].some(v=>v.toLowerCase().includes(q))||pinned.get(p.id)?.contract===q;
  const box=(label:string)=><label className="ex-search"><Search size={18}/><input type="search" value={query} placeholder={label} aria-label={label} onChange={e=>{search(e.target.value);turn(0)}} autoCapitalize="none"/></label>;
- function price(p:Project){
-  const f=floorFor(p.id),o=offerFor(p.id).observation;
-  if(!f||f.stale||!validFloorQuote(f,now))return null;
-  const locale=es?'es-US':'en-US';
-  return <small title={stamp(f.observedAt)}>{t('Floor','Mínimo')} {f.cents?formatFloorUsd(f.wei,f.cents,locale):formatFloorEth(f.wei,locale)+' ETH'}{o?.kind==='offer'&&validFloorQuote(o,now)?' · '+t('Bid','Oferta')+' '+formatFloorEth(o.wei,locale)+' WETH':''} · OpenSea</small>;
+ function price(p:Project,fallback?:ReactNode){
+  return <DiscoveryQuote es={es} id={p.id} now={Math.max(now,Date.now())} floors={floors} fallback={fallback}/>;
+ }
+ const suggestions=page==='saved'&&shelf==='more'?recommendations(all,saved,recentIds):[];
+ const canCompare=list.filter(({p})=>pinned.has(p.id)).length>=2;
+ function choosePair(ids:string[]){
+  const params=new URLSearchParams();
+  ids.forEach(id=>params.append('id',id));
+  history.replaceState(history.state,'',location.pathname+'#explore/compare?'+params);
+  pair(ids);
+ }
+ function compare(id?:string){
+  const ids=list.filter(({p})=>pinned.has(p.id)).map(({p})=>p.id);
+  jump('compare');
+  choosePair(comparePair(ids,id?[id,...comparison]:comparison,saved));
  }
  function card(p:Project){
   const row=active.find(v=>v.p.id===p.id)?.r,gameCount=playable.filter(v=>v.p.id===p.id).length;
   return <article className="ex-card" key={p.id}>
-   <button onClick={e=>expand(p,e.currentTarget)}><span className="ex-art"><Art src={imageFor(p)}/>{row&&<span className="ex-count"><Activity size={14}/>{row.transactions} tx</span>}</span>
-   <strong>{p.name}</strong>{price(p)??<small>{gameCount?gameCount===1?t('1 game link','1 enlace de juego'):gameCount+t(' game links',' enlaces de juegos'):p.listedAt&&newest?t('Listed ','En RMT ')+p.listedAt.slice(0,10):p.tagline}</small>}</button>{save(p)}</article>;
+   <button onClick={e=>expand(p,e.currentTarget)}><span className="ex-art"><Art src={tileArt(p)}/>{row&&<span className="ex-count"><Activity size={14}/>{row.transactions} tx</span>}</span>
+   <strong>{p.name}</strong>{price(p,<small>{gameCount?gameCount===1?t('1 game link','1 enlace de juego'):gameCount+t(' game links',' enlaces de juegos'):p.listedAt&&newest?t('Listed ','En RMT ')+p.listedAt.slice(0,10):projectCopy(p,'tagline',es?'es':'en')}</small>)}</button>{save(p)}</article>;
  }
  function action({p,l}:typeof playable[number]){
   const checked=checks[l.url];
@@ -182,12 +220,12 @@ export default function ExploreRmt({floors,live,es,projects,saved,toggle,canSave
  <div className="ex-body">
  {admin&&lab.variant&&page!=='control'&&<div className="ex-trial">{lab.variant==='plain'?t('Testing free browse','Prueba libre'):t('Testing tour','Prueba con guía')}<button onClick={()=>jump('control')}>{t('View test','Ver prueba')}</button></div>}
  {storageError&&<p role="alert">{t('Check browser storage to follow collections.','Revisa el almacenamiento del navegador para seguir colecciones.')}</p>}
- {old&&!busy&&(['nft','radar','saved'].includes(page)||!!id&&part==='proof')&&<div role="status" className="ex-status">{t('Some feeds are delayed. Check observation times.','Hay datos con retraso. Revisa las horas.')}<button onClick={()=>refresh(reload+1)}><RefreshCw size={15}/>{t('Retry','Reintentar')}</button></div>}
+ {old&&!busy&&(['nft','radar','saved'].includes(page)||page==='compare'&&!fresh||!!id&&part==='proof')&&<div role="status" className="ex-status">{t('Some feeds are delayed. Check observation times.','Hay datos con retraso. Revisa las horas.')}<button onClick={()=>refresh(reload+1)}><RefreshCw size={15}/>{t('Retry','Reintentar')}</button></div>}
  {page==='alerts'?<Alerts key={part} tracker={tracker} picks={picks} es={es} saved={[...saved,...watch]} initial={part.startsWith('track-')?part.slice(6):''} open={target=>jump('saved',target)} back={()=>history.state?.rmt?history.back():jump('home')} refresh={()=>{live.refresh();refresh(v=>v+1)}} busy={busy||live.busy}/>:page==='pulse'&&!id?<Pulse picks={picks} live={live} state={pulse} es={es} pick={r=>{pulse.personalize(r);setFeed(roleShelf(r))}} open={id=>jump('pulse',id)} matches={[...saved,...watch]} refresh={()=>{live.refresh();refresh(v=>v+1)}} back={()=>history.state?.rmt?history.back():jump('home')} shortcut={()=>{
    const r=pulse.role;
    jump(r==='player'?'games':r==='collector'?'nft':r==='builder'?'build':'apps');
    if(r==='defi'||r==='tokens')history.replaceState({...history.state,chainView:{query:'',category:r==='defi'?'defi':'launch',details:'',tab:false,page:0}},'');
- }}/>:admin&&page==='control'?<DiscoveryDesk live={live} radarAt={radarOk?intel?.collector?.at:undefined} review={()=>jump('radar')} es={es} projects={all} lab={lab} saved={saved} reload={()=>{live.refresh();refresh(reload+1)}} busy={busy||live.busy} metrics={{ranked:fresh?active.length:null,through:fresh?w.through:null,at:fresh?w.at:null,candidates:radarOk?picks.length:null,prices:all.filter(p=>!!price(p)).length||null}} open={(p)=>jump('home',p.id)} exit={()=>jump('home')}/>:id?<>{backBtn}{selected||current?<div className="ex-detail" key={id}>
+ }}/>:admin&&page==='control'?<DiscoveryDesk live={live} radarAt={radarOk?intel?.collector?.at:undefined} review={()=>jump('radar')} es={es} projects={all} lab={lab} saved={saved} reload={()=>{live.refresh();refresh(reload+1)}} busy={busy||live.busy} metrics={{ranked:fresh?active.length:null,through:fresh?w.through:null,at:fresh?w.at:null,candidates:radarOk?picks.length:null,prices:all.filter(p=>floorFor(p.id)?.stale===false||offerFor(p.id).observation?.kind==='offer').length||null}} open={(p)=>jump('home',p.id)} exit={()=>jump('home')}/>:id?<>{backBtn}{selected||current?<div className="ex-detail" key={id}>
  <div className="ex-cover"><Art src={selected?imageFor(selected,destination):current?.image}/></div>
  <div className="ex-heading"><h2>{selected?.name??current?.name}</h2><button className="al-start" aria-label={t('Track project','Seguir proyecto')} onClick={()=>jump('alerts','','','track-'+id)}>{tracker.rules.some(r=>r.id===id)?<><BellRing size={16}/>{t('Tracking','Siguiendo')}</>:<><Bell size={16}/>{t('Track','Seguir')}</>}</button>{selected&&save(selected)}{current&&follow(current.contract,current.name)}</div>
  {selected&&<div className="ex-switch ex-part">{[['about',t('Overview','Resumen')],...(pin?[['stats',t('Stats','Datos')]]:[]),['use',t('Links','Enlaces')],...(address?[['proof',t('Contract','Contrato')]]:[]),['more',t('Related','Afines')]].map(([k,n])=><button key={k} aria-pressed={part===k} onClick={()=>{focus(k);history.replaceState({...history.state,section:k},'')}}>{n}</button>)}</div>}
@@ -195,7 +233,8 @@ export default function ExploreRmt({floors,live,es,projects,saved,toggle,canSave
  {part==='about'&&selected&&features.some(l=>game(l.type))&&<div className="ex-quick">{features.filter(l=>game(l.type)).map(l=><a key={l.url} href={l.url} target="_blank" rel="noopener noreferrer"><Gamepad2 size={21}/><span><b>{l.label}</b><small>{l.type} · {target(l.url)?.hostname}</small></span><ExternalLink size={16}/></a>)}</div>}
  {current&&<p>{t('Unreviewed discovery','Detección sin revisar')} · {stamp(current.at)}<br/>OpenSea · {stamp(current.checkedAt)}</p>}
  {current&&<small>{t('Follow on this browser to find it in Saved.','Síguelo en este navegador para verlo en Guardado.')}</small>}
- {part==='about'&&selected&&<><p>{selected.description}</p>{price(selected)??(pin&&<small>{t('No current floor quote. Check listings on OpenSea.','Sin precio mínimo vigente. Consulta OpenSea.')}</small>)}
+ {part==='about'&&selected&&<><p>{projectCopy(selected,'description',es?'es':'en')}</p>{price(selected,pin&&<small>{t('No current OpenSea quote.','Sin cotización vigente de OpenSea.')}</small>)}
+ {pin&&canCompare&&<div className="compare-heading"><button className="compare-start" onClick={()=>compare(selected.id)}><ArrowLeftRight size={16}/>{t('Compare NFTs','Comparar NFT')}</button><MarketCurrencyControl/></div>}
  <div className="ex-links">{external(path('/projects/'+selected.slug),t('Full project profile','Perfil completo'))}{!selected.claimed&&external(path('/#claim/'+selected.slug),t('Claim project','Reclamar proyecto'))}</div></>}
  {(!selected||part==='proof')&&row&&<><div className="ex-metrics">{[[row.transactions,'Tx'],[row.mints,t('Mints','Acuñaciones')],[row.transfers,t('Transfers','Envíos')],[row.recipients,t('Recipients','Destinatarios')]].map(([n,label])=><div key={label}><b>{n}</b><small>{label}</small></div>)}</div>{note}
  {external(scan+'tx/'+row.tx,t('Inspect transaction','Ver transacción')+' · '+row.last)}</>}
@@ -209,21 +248,37 @@ export default function ExploreRmt({floors,live,es,projects,saved,toggle,canSave
  {page==='home'&&<>
  <div className="xf-layout">
  <Stage key={heroes.map(p=>p.id).join()} i={hero} set={setHero} items={heroes} es={es} motion={motion} open={p=>jump('home',p.id)}/>
- <QuickFind projects={all} es={es} open={r=>jump('home',r.p.id,r.link.url)}/>
+ <Highlights personal={personal} choose={choosePersonal} projects={all} events={events} unread={pulse.unread} count={grouped(pulse.unread).length}
+   hero={heroes[hero%heroes.length]?.id} window={w} now={live.now} es={es} saved={saved} recent={recentIds}
+   open={p=>jump('home',p.id)} pulse={()=>jump('pulse')}/>
+ </div>
+ <div className="rmt-actions">
+   {canCompare&&<button onClick={()=>compare()}><ArrowLeftRight size={18}/>{t('Compare NFTs','Comparar NFT')}</button>}
+   <a href={path('/mint-radar')}><ScanLine size={18}/>Mint Radar</a>
+   <a href={path('/ecosystem')}><ChartNoAxesCombined size={18}/>{t('Markets','Mercados')}</a>
+   <a href={path('/apps')}><Layers size={18}/>{t('App Center','Centro de apps')}</a>
  </div>
  <div className="xf-shelf">
  <div className="xf-tabs">{[['nft','NFTs'],['radar','Radar'],['games',t('Games','Juegos')],['apps',t('Tools','Útiles')]].map(([k,v])=><button key={k} aria-pressed={feed===k} onClick={()=>setFeed(k)}>{v}</button>)}
- <button onClick={()=>{if(feed==='apps'){jump('apps');choose('tools')}else jump(feed as Screen)}}>{t('See all','Ver todo')}</button></div>
- {feed==='nft'&&note}
- {feed==='radar'&&<small>{t('Detected within 7 days · Awaiting review','Últimos 7 días · Sin revisar')}</small>}
- {feed==='apps'||feed==='games'?<div key={feed} className="ex-rail ex-wide">{(feed==='apps'?entries:playable).map(action)}</div>:
- feed==='nft'?<div key={feed} className="ex-rail">{list.slice(0,10).map(({p})=>card(p))}</div>:
- picks.length?<div key={feed} className="ex-rail">{picks.slice(0,10).map(findCard)}</div>:<p>{busy?t('Checking Radar…','Consultando Radar…'):t('No current results available.','Sin resultados disponibles.')}</p>}
+ <div className="rmt-scroll">
+ {[ -1,1 ].map(n=><button key={n} aria-label={n<0?t('Previous cards','Fichas anteriores'):t('Next cards','Fichas siguientes')} onClick={()=>{const el=rail.current;if(el)el.scrollBy({left:n*el.clientWidth*.88,behavior:motion.off?'instant':'smooth'})}}>{n<0?<ChevronLeft size={20}/>:<ChevronRight size={20}/>}</button>)}
  </div>
- {(!admin||lab.variant!=='plain')&&<Tour projects={all} es={es} initialOpen={guide} open={id=>{resume(true);jump('home',id,'',id==='lammbs'&&pinned.has(id)?'proof':'use')}} finish={()=>jump('saved')} full={()=>jump('build')}/>}
+ <button onClick={()=>{if(feed==='apps'){jump('apps');choose('tools')}else jump(feed as Screen)}}>{t('See all','Ver todo')}</button></div>
+ {feed==='nft'&&<div className="compare-heading">{note}<MarketCurrencyControl/></div>}
+ {feed==='radar'&&<small>{t('Detected within 7 days · Awaiting review','Últimos 7 días · Sin revisar')}</small>}
+ {feed==='apps'||feed==='games'?<div ref={rail} key={feed} className="ex-rail ex-wide">{(feed==='apps'?entries:playable).map(action)}</div>:
+ feed==='nft'?<div ref={rail} key={feed} className="ex-rail">{list.slice(0,10).map(({p})=>card(p))}</div>:
+ picks.length?<div ref={rail} key={feed} className="ex-rail">{picks.slice(0,10).map(findCard)}</div>:<p>{busy?t('Checking Radar…','Consultando Radar…'):t('No current results available.','Sin resultados disponibles.')}</p>}
+ </div>
+ <div className="rmt-more">
+ <QuickFind projects={all} es={es} open={r=>jump('home',r.p.id,r.link.url)}/>
+ {(!admin||lab.variant!=='plain')&&<Tour projects={all} es={es} initialOpen={guide} open={id=>{resume(true);jump('home',id,'',id==='lammbs'&&pinned.has(id)?'proof':'use')}} finish={()=>jump('saved')} full={()=>jump('build')}/>}</div>
  {old&&!busy&&<div role="status" className="ex-status">{t('NFT activity or Radar is delayed.','Retraso en la actividad NFT o Radar.')}<button onClick={()=>refresh(reload+1)}><RefreshCw size={15}/>{t('Retry','Reintentar')}</button></div>}
  </>}
- {page==='nft'&&<>{heading(t('NFT collections','Colecciones NFT'))}{box(t('Find a collection or paste a contract','Busca una colección o contrato'))}
+ {page==='compare'&&<>{backBtn}<CompareCollections es={es} now={Math.max(now,Date.now())} saved={saved} ranked={list.map(v=>v.p)}
+   window={w} choices={comparison} change={choosePair} open={p=>jump('compare',p.id)} save={save} floors={floors} note={note}/></>}
+ {page==='nft'&&<><div className="compare-heading">{heading(t('NFT collections','Colecciones NFT'))}<MarketCurrencyControl/></div>
+ {canCompare&&<button className="compare-start" onClick={()=>compare()}><ArrowLeftRight size={17}/>{t('Compare NFTs','Comparar NFT')}</button>}{box(t('Find a collection or paste a contract','Busca una colección o contrato'))}
  <div className="ex-tabs"><button aria-pressed={!newest} onClick={()=>{sort(false);turn(0)}}>{t('Most active','Actividad')}</button><button aria-pressed={newest} onClick={()=>{sort(true);turn(0)}}>{t('Added to RMT','En RMT')}</button><button onClick={()=>jump('radar')}>Mint Radar</button></div>
  {newest?<p>{t('First listing date on RMT. Only dated listings appear.','Fecha de alta en RMT. Solo se muestran fichas con fecha.')}</p>:<>{note}<p>{t('Ranked cards show a transaction count. Other collections follow in directory order.','Las fichas clasificadas muestran transacciones. Luego se muestra el directorio.')}</p></>}
  {!!showNft.length&&slice(showNft.map(({p})=>card(p)))}{!showNft.length&&<p>{t('No reviewed match. Try Mint Radar.','Sin coincidencias revisadas. Prueba Mint Radar.')}</p>}</>}
@@ -255,7 +310,11 @@ export default function ExploreRmt({floors,live,es,projects,saved,toggle,canSave
   const match=all.find(p=>pinned.get(p.id)?.contract===c);
   return <div key={c} className="ex-links">{match?<button className="ex-link" onClick={()=>jump(page,match.id)}>{match.name}</button>:external(scan+'address/'+c,clip(c)+' · Blockscout')}{follow(c,clip(c))}</div>
  })}</>}
- {shelf==='more'&&<>{heading(t('Try something new','Prueba algo nuevo'))}{slice([...playable,...entries].sort((a,b)=>Number(saved.includes(b.p.id))-Number(saved.includes(a.p.id))).map(action),'wide')}</>}
+ {shelf==='more'&&<>{heading(t('More like your picks','Más como tus favoritos'))}
+ {suggestions.length?<><p>{t('Based on your saved and recently viewed projects.','Según tus proyectos guardados y vistos recientemente.')}</p>
+ {slice(suggestions.map(({p})=>card(p)))}</>:<>
+ <p>{t('Save or explore a project for suggestions.','Guarda o explora un proyecto para ver sugerencias.')}</p>
+ <button className="ex-lime" onClick={()=>jump('home')}>{t('Discover','Descubrir')}</button></>}</>}
  <button className="ex-banner" onClick={()=>jump('apps')}>{t('Open contract search and Following','Buscar contratos y ver Siguiendo')}</button></>}
  {page==='build'&&<StudioStart es={es} base={base} projects={all}/>}
  </>}

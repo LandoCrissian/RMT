@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import DiscoveryOpening from './DiscoveryOpening';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDownToLine, ArrowRight, ArrowUpRight, Bookmark, Check, ChevronRight,
   ChartNoAxesCombined, Compass, Gamepad2, Grid2X2, LayoutGrid, Library, ListFilter, Menu,
@@ -88,7 +89,7 @@ function WorkspaceLoading() {
   return <div className="connected-loading" role="status"><span className="workspace-loading"><LoaderCircle size={18} className="rmt-spin" aria-hidden="true"/> {t("Opening workspace…")}</span><div className="connected-skeleton" aria-hidden="true"><i/><i/><i/></div></div>;
 }
 
-const DiscoveryHome = dynamic(()=>import('./DiscoveryHome'),{ssr:false,loading:WorkspaceLoading});
+const DiscoveryHome = lazy(()=>import('./DiscoveryHome'));
 const ControlCenter = dynamic(() => import('./ControlCenter'), {loading: WorkspaceLoading});
 const LibraryDashboard = dynamic(() => import('./LibraryDashboard'), {loading: WorkspaceLoading});
 const ActivityFeed = dynamic(() => import('./ActivityFeed'), {loading: WorkspaceLoading});
@@ -189,6 +190,7 @@ function HubContent({ initialNow,publishedEvents,marketEnabled,initialProjectId,
   const [controlOpened,setControlOpened]=useState(false);
   const catalogRequest=useRef<AbortController|null>(null);
   const catalogFetchedAt=useRef(0);
+  const [catalogStamp,stampCatalog]=useState(0);
   const [catalogLoaded, setCatalogLoaded] = useState(false);
   const [copyFallback, setCopyFallback] = useState<string | null>(null);
   const [framedOrigin, setFramedOrigin] = useState('');
@@ -363,15 +365,15 @@ function HubContent({ initialNow,publishedEvents,marketEnabled,initialProjectId,
     if(replacePending&&!projects.length)setCatalogLoaded(false);
     catalogRequest.current?.abort();const controller=new AbortController();catalogRequest.current=controller;
     try{const reference=radarReferenceFromLocation(location.pathname,location.hash,location.search);
-    const response=await fetch(reference?'/api/catalog?reference='+encodeURIComponent(reference):'/api/catalog',{cache:'no-store',credentials:'same-origin',signal:controller.signal});if(!response.ok)throw new Error();const data=await response.json() as {projects?:Project[];categories?:TaxonomyCategory[]};if(!Array.isArray(data.projects))throw new Error();if(!controller.signal.aborted){setProjects(data.projects);setCatalogCategories(data.categories ?? legacyCategories);setCatalogError(false);catalogFetchedAt.current=Date.now();}}catch{if(!controller.signal.aborted){setCatalogError(true);}}finally{if(catalogRequest.current===controller){catalogRequest.current=null;if(!controller.signal.aborted)setCatalogLoaded(true);}}
+    const response=await fetch(reference?'/api/catalog?reference='+encodeURIComponent(reference):'/api/catalog',{cache:'no-store',credentials:'same-origin',signal:controller.signal});if(!response.ok)throw new Error();const data=await response.json() as {projects?:Project[];categories?:TaxonomyCategory[]};if(!Array.isArray(data.projects))throw new Error();if(!controller.signal.aborted){setProjects(data.projects);setCatalogCategories(data.categories ?? legacyCategories);setCatalogError(false);catalogFetchedAt.current=Date.now();stampCatalog(catalogFetchedAt.current);}}catch{if(!controller.signal.aborted){setCatalogError(true);}}finally{if(catalogRequest.current===controller){catalogRequest.current=null;if(!controller.signal.aborted)setCatalogLoaded(true);}}
   }
 
   useEffect(() => {
-    if (window.self !== window.top) setFramedOrigin(window.location.origin);
+    if (window.self !== window.top && !document.referrer.startsWith(window.location.origin+'/')) setFramedOrigin(window.location.origin);
     void refreshSession();
     // Hydrate the uncached route snapshot. Deep links, failures, invalidation
     // and the existing visible-directory polling schedule still revalidate.
-    if(catalogSeeded&&!radarReferenceFromLocation(location.pathname,location.hash,location.search)){catalogFetchedAt.current=Date.now();setCatalogLoaded(true);}
+    if(catalogSeeded&&!radarReferenceFromLocation(location.pathname,location.hash,location.search)){catalogFetchedAt.current=Date.now();stampCatalog(initialNow??catalogFetchedAt.current);setCatalogLoaded(true);}
     else void refreshCatalog();
     const changed=()=>{void refreshCatalog(true);void refreshSession();};
     const stopCatalogListener=listenForCatalogChanges(()=>{if(document.visibilityState==='visible')void refreshCatalog(true);});
@@ -700,6 +702,9 @@ function HubContent({ initialNow,publishedEvents,marketEnabled,initialProjectId,
   const publicPaused=maintenance&&!['account','control'].includes(section);
   useEffect(()=>{if(section==='control')setControlOpened(true);},[section]);
   const showDiscovery=discoveryLanding&&!selected&&!maintenance&&(catalogLoaded||catalogError)&&!directoryOpen;
+  const opening=discoveryLanding&&!selected&&!maintenance&&!directoryOpen&&!catalogLoaded&&!catalogError&&catalogSeeded;
+  const [viewed,setViewed]=useState<string>();
+  const viewedId=openProjectId??(showDiscovery?viewed:undefined);
   const floors=useDirectoryFloors(section!=='library'&&(isDirectory||!!openProjectId)&&!maintenance);
   const {floorFor,offerFor}=floors;
   const visibleCardIds=page.items.map(project=>project.id).join('|');
@@ -717,11 +722,11 @@ function HubContent({ initialNow,publishedEvents,marketEnabled,initialProjectId,
     return ()=>{observer.disconnect();document.removeEventListener('visibilitychange',observe);};
   },[section,selected,visibleCardIds,sessionStatus,session.isAdmin,maintenance]);
   useEffect(()=>{if(sessionStatus==='ready'&&!session.isAdmin&&!maintenance)recordSiteMetric('visit');},[sessionStatus,session.isAdmin,maintenance]);
-  useEffect(()=>{if(selected&&sessionStatus==='ready'&&!session.isAdmin&&!maintenance)recordSiteMetric('project_view',selected.id);},[selected?.id,sessionStatus,session.isAdmin,maintenance]);
+  useEffect(()=>{if(viewedId&&sessionStatus==='ready'&&!session.isAdmin&&!maintenance)recordSiteMetric('project_view',viewedId);},[viewedId,sessionStatus,session.isAdmin,maintenance]);
   useEffect(()=>{if(maintenance){setSelected(null);setClaimProject(null);}},[maintenance,selected,claimProject]);
   const followAccount=sessionStatus==='ready'&&session.authenticated&&session.emailVerified!==false&&!session.suspended?session.userId:null;
   const recentScope=!maintenance&&sessionStatus==='ready'?(session.authenticated?(followAccount?'account:'+followAccount:null):'guest'):null;
-  const recent=useRecentProjects(recentScope,openProjectId,section==='library',storefront);
+  const recent=useRecentProjects(recentScope,viewedId,section==='library'||showDiscovery,storefront);
   const libraryVisits=useRef(new Map<string,LibraryVisit>());
   useEffect(()=>{if(section!=='library')libraryVisits.current.clear();},[section]);
   function libraryVisit(){
@@ -908,7 +913,7 @@ function HubContent({ initialNow,publishedEvents,marketEnabled,initialProjectId,
         {section==='studio'&&!site.settings.submissionsOpen&&<p className='site-intake-notice'>{t('New project applications are temporarily paused. Your existing projects and saved work are still available.')}</p>}
         {section==='claim'&&!site.settings.claimsOpen&&<p className='site-intake-notice'>{t('New ownership claims are temporarily paused. Your existing claim remains saved.')}</p>}
         {standaloneShowcase ? <article className="standalone-showcase" aria-labelledby="project-title">{showcase}</article> : publicPaused?<section className='site-pause'><Wrench size={34}/><h1>A little work behind the scenes.</h1><p>{site.settings.maintenance.message}</p><div className='site-pause-actions'><button className='button button-lime' onClick={()=>{void site.refresh();void refreshCatalog(true);}}>{t("Check again")} <RefreshCw size={16}/></button><button className='button button-outline' onClick={()=>go('account')}>{t("My account")} <UserRound size={16}/></button></div></section>:isDirectory ? <>
-          {showDiscovery?<DiscoveryHome projects={storefront} floors={floors} es={language==='es'} saved={saved} toggle={p=>void toggleSave(p)} canSave={library.canSave} admin={sessionStatus==='ready'&&session.authenticated&&session.isAdmin&&!session.suspended} browse={focusDirectory} failed={catalogError} retry={()=>void refreshCatalog(true)}/>:<>
+          {opening?<DiscoveryOpening projects={storefront} es={language==='es'}/>:showDiscovery?<Suspense fallback={<DiscoveryOpening projects={storefront} es={language==='es'}/>}><DiscoveryHome events={publishedEvents} recent={recent.projects} onViewed={setViewed} catalogStamp={catalogStamp} projects={storefront} floors={floors} es={language==='es'} saved={saved} toggle={p=>void toggleSave(p)} canSave={library.canSave} admin={sessionStatus==='ready'&&session.authenticated&&session.isAdmin&&!session.suspended} browse={focusDirectory} failed={catalogError} retry={()=>void refreshCatalog(true)}/></Suspense>:<>
           {section!=='library'&&!hasSearch && (
             <div className={'page-heading'+(discoveryLanding?' discovery-intro':'')}>
               <div><div className="eyebrow">{t(heading.eyebrow)}</div><h1 ref={guestHintFallback} tabIndex={-1}>{t(heading.title)}</h1><p>{t(heading.description)}</p></div>
