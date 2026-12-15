@@ -103,3 +103,26 @@ test('price and cap filters locate changes even if a different event arrived lat
  const bad=scoutFeed([],radar([{...config,previousHref:'https://wrong.test/',after:terms(11,'1')}]),{},null,now)[0].steps[0];
  assert.equal(bad.before,undefined);assert.equal(bad.after,undefined);assert.equal(bad.previousHref,undefined);
 });
+test('after-mint requires one contract and strict evidence in both block and observation order',()=>{
+ const {scoutFocus,afterMint}=module.exports;
+ const block='https://robinhoodchain.blockscout.com/block/';
+ const event={...found,kind:'configuration',changes:['price'],previousHref:block+895,href:block+920,at:now-10};
+ const result=(m,c=event)=>scoutFocus(scoutFeed([],radar([found,m,c]),{},null,now),'after-mint');
+ const match=result(mint);
+ assert.equal(match.length,1);
+ assert.equal(afterMint(match[0],match[0].steps[0]).href,mint.href);
+ for(const m of [{...mint,at:event.at},{...mint,at:event.at+1},{...mint,href:block+920},{...mint,href:block+940},{...mint,projectId:'chain-4663-'+'b'.repeat(40)}]){
+  assert.equal(result(m).length,0);
+ }
+ for(const c of [{...event,previousHref:''},{...event,previousHref:block+922},{...event,changes:[]}]){
+  assert.equal(result(mint,c).length,0);
+ }
+ const rows=scoutFeed([],radar([event,mint,found,{...event,at:now-5,href:block+940}]),{},null,now);
+ assert.deepEqual(scoutFocus(rows,'after-mint').map(r=>r.at),[now-5]);
+});
+test('new listings filter is dated by directory addition even with later posts',()=>{
+ const item={group:'directory',steps:[{kind:'post',at:now},{kind:'directory',at:now-day}]};
+ const rows=module.exports.scoutFocus([item,{group:'directory',steps:[{kind:'post',at:now}]}],'new');
+ assert.equal(rows.length,1);assert.equal(rows[0].at,now-day);
+ assert.equal(item.steps[0].kind,'post');
+});

@@ -17,7 +17,7 @@ type Sample={at:number;liquidity:number;holders?:number;traders?:number};
 export type SourceItem={key:string;kind:'external'|'revised'|'token';at:number;name:string;href:string;contract?:string;category?:string;sample?:Sample;first?:Sample};
 export type SourceReport={reason?:string;checked:number;items:SourceItem[];status:'ok'|'unavailable'|'delayed'};
 export type ScoutReport=Record<SourceName,SourceReport>&{sightings?:{id:string;name:string;at:number}[]};
-export type Milestone={previousHref?:string;before?:MintTerms;after?:MintTerms;at:number;kind:SourceItem['kind']|'directory'|'post'|'discovered'|'schedule'|'mint-observed'|'configuration'|'marketplace'|'launch';href:string;detail?:string};
+export type Milestone={address?:string;previousHref?:string;before?:MintTerms;after?:MintTerms;at:number;kind:SourceItem['kind']|'directory'|'post'|'discovered'|'schedule'|'mint-observed'|'configuration'|'marketplace'|'launch';href:string;detail?:string};
 export type Metric={kind:'holders'|'minted'|'traders'|'liquidity';at:number;value:number;href:string};
 export type RecordItem={key:string;name:string;group:'apps'|'nfts'|'tokens'|'directory';steps:Milestone[];at:number;
  project?:Project;art?:string;contract?:string;category?:string;metrics:Metric[];first?:Sample};
@@ -104,7 +104,7 @@ export function scoutFeed(projects:Project[],intel:RadarData|null,live:Sources,r
   const previousHref=kind==='configuration'&&typeof prev==='string'&&/^https:\/\/robinhoodchain\.blockscout\.com\/block\/[1-9]\d{0,14}$/.test(prev)&&Number(prev.split('/').pop())<Number(event.href.split('/').pop())?prev:undefined;
   const before=previousHref?checkTerms(config.before,contract,previousHref):undefined;
   const after=['schedule','configuration'].includes(kind)?checkTerms(config.after,contract,event.href):undefined;
-  add({key,group:'nfts',name:project?.name||name,contract,project,art:match?.image},{at:event.at,kind,href:event.href,detail,previousHref,before,after});
+  add({key,group:'nfts',name:project?.name||name,contract,project,art:match?.image},{address:contract,at:event.at,kind,href:event.href,detail,previousHref,before,after});
   const item=map.get(key);
   if(!item||ids.has(key))continue;
   ids.add(key);item.contract=contract;item.group='nfts';
@@ -164,11 +164,19 @@ export function exactEth(terms:MintTerms){
  const digits=raw.slice(-18).replace(/0+$/,'');
  return raw.slice(0,-18)+(digits?'.'+digits:'')+' ETH';
 }
+// Mint evidence is the end of the observed scan range. Require both orders
+// to agree. This cannot identify a paid sale or the first mint on the chain.
+export function afterMint(item:RecordItem,step:Milestone){
+ if(step.kind!=='configuration'||!step.detail||!step.previousHref||!item.contract||step.address!==item.contract)return;
+ const height=(url:string)=>Number(url.split('/').at(-1));
+ return item.steps.find(m=>m.kind==='mint-observed'&&m.address===step.address&&
+  m.at<step.at&&height(m.href)<height(step.href));
+}
 export function scoutFocus(rows:RecordItem[],group:string){
  if(group==='all')return rows;
  if(['apps','directory','nfts','tokens'].includes(group))return rows.filter(r=>r.group===group);
  return rows.flatMap(row=>{
-  const step=row.steps.find(s=>s.kind===group||s.kind==='configuration'&&s.detail?.split(',').includes(group));
+  const step=row.steps.find(s=>group==='after-mint'?!!afterMint(row,s):(group==='new'?s.kind==='directory':s.kind===group)||s.kind==='configuration'&&s.detail?.split(',').includes(group));
   return step?[{...row,at:step.at,steps:[step,...row.steps.filter(s=>s!==step)]}]:[];
  }).sort((a,b)=>b.at-a.at);
 }

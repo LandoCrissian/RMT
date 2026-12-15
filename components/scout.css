@@ -47,7 +47,11 @@
 .scout .sc-tools label{background:#171d20;border-radius:12px;border:1px solid #ffffff29;min-height:46px;flex:1;padding:0 13px}
 .scout .sc-tools input,.scout .sc-tools select{padding:0;flex:1;min-height:44px;width:100%;background:none;border:none;color:#f7f9fc;appearance:none;font:inherit}
 .scout .sc-tools .sc-select{flex:0 0 148px;position:relative;padding:0}
-.scout .sc-select select{padding:0 32px 0 12px}
+.scout .sc-select select{position:absolute;inset:0;opacity:0;cursor:pointer;z-index:1}
+.scout .sc-select:focus-within{outline:2px solid var(--green);outline-offset:2px}
+.scout .sc-select>span{padding-left:12px;font-size:.91rem}
+.ex .sc-heading{display:flex;align-items:center;justify-content:space-between;gap:5px}
+.ex .sc-heading button{display:none}
 .scout .sc-select svg{position:absolute;right:10px;pointer-events:none}
 .scout .sc-tools option{background:#181d22}
 .ex .scout .sc-stats,.scout .sc-steps li{justify-content:space-between;gap:14px}
@@ -109,6 +113,11 @@
 
 .ex .scout h3{font-weight:650}
 @media(max-width:690px){
+ .ex .scout .sc-replay[data-open=false]{display:none}
+ .ex .sc-heading button{display:inline-flex;min-height:44px;color:var(--green);gap:3px;flex-shrink:0;font-size:.88rem}
+ .ex .sc-heading button[aria-expanded=true] svg{transform:rotate(180deg)}
+ .ex .scout .sc-heading h2{font-size:clamp(1.4rem,6.2vw,1.7rem)}
+ .ex .scout.sc-full .sc-top{margin-bottom:2px}
  .ex .scout .sc-controls{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));overflow:visible;gap:5px;margin:9px 0}
  .ex .scout .sc-controls button{grid-column:span 2;padding:0 3px;font-size:.89rem;min-height:44px}
  .ex .scout .sc-controls button:nth-child(n+4){grid-column:span 3}
@@ -136,4 +145,27 @@
  .ex .sc-topics button{padding:0 8px;font-size:.86rem}
  .ex .sc-steps li:has(.sc-proof a+a){display:block}
  .ex .scout .sc-steps li .sc-proof:has(a+a){display:flex;flex-wrap:wrap;gap:14px}
+}
+
+.ex .sc-shortcuts,.ex .sc-sequence>div{display:flex;align-items:center;flex-wrap:wrap;gap:2px 12px}
+.ex .sc-shortcuts{margin:6px 0 -9px}
+.ex .sc-shortcuts button{border-radius:11px;border:1px solid #b9ff761f;background:#d5ffc207;padding:0 10px;gap:7px;text-align:left;white-space:normal;min-height:44px;line-height:1.2;font-weight:530;font-size:.9rem}
+.ex .sc-shortcuts b{color:var(--green);font-size:1.05rem;font-variant-numeric:tabular-nums}
+.ex .sc-shortcuts button+button{background:#c6a8ff0b;border-color:#e3cfff24}
+.ex .sc-shortcuts button:hover{background:#ffffff14}
+.ex .sc-shortcuts button+button b{color:#ddc2ff}
+.ex .sc-sequence{padding:14px 16px;border-radius:16px;margin:18px 0 10px;background:linear-gradient(120deg,#2c243e,#19272d);border:1px solid #514962}
+.ex .sc-sequence>b,.ex .sc-sequence>span,.ex .sc-context{display:block;line-height:1.4;margin-bottom:5px}
+.ex .sc-sequence>b{color:#e2ceff;letter-spacing:-.02em}
+.ex .sc-sequence>div{gap:2px 10px}
+.ex .sc-sequence a{min-height:44px;display:inline-flex;align-items:center;color:var(--green);font-size:.9rem;overflow-wrap:anywhere}
+.ex .sc-context{margin:0 0 12px;color:#d6cae9}
+@media(max-width:540px){
+ .ex .sc-shortcuts{display:grid;grid-template-columns:auto 1fr;gap:0 6px;margin:7px 0 -5px}
+ .ex .sc-shortcuts button{padding:0 7px;max-width:100%;font-size:.82rem;justify-content:flex-start}
+ .ex .sc-shortcuts button:first-child:not(:only-of-type){max-width:29vw}
+ .ex .sc-shortcuts button:only-of-type,.ex .sc-shortcuts small{grid-column:1/-1}
+ .ex .sc-shortcuts small{padding:3px 0 5px}
+ .ex .sc-sequence>div{display:grid;gap:0}
+ .ex .sc-sequence>div>span{display:none}
 }
