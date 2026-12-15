@@ -1,7 +1,7 @@
 'use client';
 
 import type {ReactNode} from 'react';
-import {validFloorQuote} from '@/lib/directory-floor-label';
+import {validFloorQuote,validFloorPoint,lastKnownFloorAge} from '@/lib/directory-floor-label';
 import {validOffer} from '@/lib/directory-offer';
 import {marketPrice} from '@/lib/market-display';
 import {useMarketCurrency} from './MarketCurrency';
@@ -30,7 +30,11 @@ export default function DiscoveryQuote({id, floors, es, now, fallback = null}: P
     const price = marketPrice(bid.wei, usd?.stale ? undefined : usd?.centsPerEth, currency, locale, 'WETH');
     rows.push({label: es ? 'Oferta' : 'Bid', price, at: bid.observedAt});
   }
-  if (!rows.length) return fallback;
+  // Keep old asks separate from the current book. Only use the original
+  // USD observation when one accompanied the point, never the current rate.
+  const past=floor?.stale&&validFloorPoint(floor,now)&&floor.expiresAt<=now&&now-floor.observedAt<lastKnownFloorAge
+    ? {price:marketPrice(floor.wei,floor.usdCentsPerEth,currency,locale),at:floor.observedAt}:null;
+  if (!rows.length&&!past) return fallback;
 
   const times = [...new Set(rows.map(row => row.at).sort((a,b) => a-b)
     .map(at => new Date(at).toISOString().slice(11,16)))];
@@ -41,6 +45,10 @@ export default function DiscoveryQuote({id, floors, es, now, fallback = null}: P
         {label} <b>{price.text}</b>
       </span>;
     })}
-    <span style={{fontSize:'.75rem'}}>OpenSea · {times.join('–')} UTC</span>
+    {!!times.length&&<span style={{fontSize:'.75rem'}}>OpenSea · {times.join('–')} UTC</span>}
+    {past&&<span className="last-ask">
+      {es?'Último mínimo':'Last floor'} <b>{past.price.text}</b>
+      <time dateTime={new Date(past.at).toISOString()}>OpenSea · {new Date(past.at).toISOString().slice(5,16).replace('T',' ')} UTC</time>
+    </span>}
   </small>;
 }

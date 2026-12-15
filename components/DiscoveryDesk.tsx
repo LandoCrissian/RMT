@@ -36,7 +36,7 @@ export function useLab(enabled:boolean,saved:string[]=[]){
  return {counts,measure:()=>record(counts?null:{views:{},days:[],before:[...saved]}),ids,failed,save,variant,start,stop,visit,current,results,clear:()=>finish({})};
 }
 type Lab=ReturnType<typeof useLab>;
-type Metrics={through:number|null;ranked:number|null;at:number|null;candidates:number|null;prices:number|null};
+type Metrics={through:number|null;ranked:number|null;at:number|null;candidates:number|null;prices:number|null;bids:number|null;limited:boolean};
 export function ProjectCheck({projects,es,open,edit=false}:{projects:Project[];es:boolean;open:(p:Project)=>void;edit?:boolean}){
  const [q,search]=useState(''),[group,choose]=useState('all');
  const t=(a:string,b:string)=>es?b:a;
@@ -87,7 +87,8 @@ export function DiscoveryDesk({es,projects,lab,metrics,busy,reload,open,exit,liv
  {view==='health'&&<>
  <div className="dd-tools"><b>{t('Public data','Datos públicos')}</b><button className="ex-link" disabled={busy} onClick={reload}><RefreshCw size={15}/>{t('Check activity','Ver actividad')}</button></div>
  <div className="ex-metrics">{[[projects.length,t('Listings','Fichas')],[metrics.ranked,t('Active NFTs','NFT activos')],[metrics.candidates,t('Radar picks','En Radar')],[metrics.prices,t('Current floors','Precios vigentes')]].map(([n,label])=><div key={label}><b>{n??'—'}</b><small>{label}</small></div>)}</div>
- <p>{metrics.through&&metrics.at?t('4,096 finalized blocks through ','4096 bloques finalizados hasta ')+metrics.through+' · '+new Date(metrics.at).toISOString().slice(0,16).replace('T',' ')+' UTC':t('No fresh activity window.','Sin muestra reciente.')}</p>
+ <p>{t('Collections with a current bid','Colecciones con oferta vigente')} · {metrics.bids??'—'}</p>
+ <p>{metrics.limited?t('Activity checks paused after a provider rate limit.','Consultas pausadas por límite del proveedor.'):metrics.through&&metrics.at?t('4,096 finalized blocks through ','4096 bloques finalizados hasta ')+metrics.through+' · '+new Date(metrics.at).toISOString().slice(0,16).replace('T',' ')+' UTC':t('No fresh activity window.','Sin muestra reciente.')}</p>
  <FeedHealth es={es} live={live} radarAt={radarAt} review={review}/>
  <small>{t('Active counts reviewed collections with transfer activity. Radar picks await review. Floors count visible quotes.','Actividad en colecciones revisadas. Los candidatos de Radar están pendientes. Los precios corresponden a cotizaciones visibles.')}</small></>}
  {view==='test'&&<>

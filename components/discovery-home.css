@@ -172,3 +172,6 @@
 .rmt-v6 .rmt-more .xf-panel .xf-face{max-height:240px}
 .rmt-v6 .compare-grid dt{overflow-wrap:anywhere}
 .rmt-v6 .ex .market-unit-switch button:focus-visible{outline:2px solid var(--green)}
+.rmt-v6 .ex .discovery-quote .last-ask{display:block;font-size:.83rem;color:#f3cc95;font-weight:500;margin-top:3px}
+.rmt-v6 .ex .discovery-quote .last-ask b{color:inherit}
+.rmt-v6 .ex .last-ask time{display:block;font-size:.75rem;color:#c9cfd6}

@@ -1,3 +1,4 @@
+import {ActivityRateLimit} from './activity-cache';
 import {rpcProvider,rpcFailure} from './chain-market';
 import {publicMintBatchRpc} from './lammb-rpc';
 import {forwardAnchor} from './forward-anchor';
@@ -56,6 +57,11 @@ export function verifiedActivity(a:string[],b:string[]){
 // rejects redirects explicitly, including on Workers without redirect:error.
 class ActivityFailure extends Error {}
 export function activityUnavailable(error:unknown){
+ if(error instanceof ActivityRateLimit){
+  const seconds=Math.max(1,Math.ceil((error.until-Date.now())/1000));
+  return Response.json({status:'unavailable',reason:'rate-limited',retryAt:error.until},
+    {status:503,headers:{'Cache-Control':'no-store','Retry-After':String(seconds)}});
+ }
  const reason=error instanceof ActivityFailure?error.message:error instanceof Error&&error.message==='Backing off'?'cooldown':'unverified';
  return Response.json({status:'unavailable',reason},{status:503,headers:{'Cache-Control':'no-store'}});
 }

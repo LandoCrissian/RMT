@@ -42,7 +42,10 @@ function Art({src,alt=''}:{src?:string;alt?:string}){
 }
 async function read<T,>(path:string,signal:AbortSignal):Promise<T>{
  const r=await fetch('/api/'+path,{signal,cache:'no-store'});
- if(!r.ok)throw Error();
+ if(!r.ok){
+  if(r.status===503&&(await r.json<{reason?:string}>().catch(()=>null))?.reason==='rate-limited')throw Error('limited');
+  throw Error();
+ }
  return await r.json() as T;
 }
 export default function ExploreRmt({events=[],recent=[],onViewed,floors,live,es,projects,saved,toggle,canSave,admin=false,initial,checks={},tools}:Props){
@@ -60,6 +63,7 @@ export default function ExploreRmt({events=[],recent=[],onViewed,floors,live,es,
  const [destination,showDestination]=useState('');
  const [guide,resume]=useState(false);
  const [now,tick]=useState(0),[w,windowData]=useState<WindowData|null>(initial?.window??null),[intel,radar]=useState<RadarData|null>(initial?.radar??null);
+ const [limited,setLimited]=useState(false);
  const [busy,loading]=useState(true),[reload,refresh]=useState(0),[old,delayed]=useState(!!initial),[notice,report]=useState('');
  const [filter,mode]=useState('all'),[newest,sort]=useState(false);
  const {floorFor,offerFor,quotes}=floors;
@@ -74,7 +78,10 @@ export default function ExploreRmt({events=[],recent=[],onViewed,floors,live,es,
    const timeout=setTimeout(()=>c.abort(),22000);
    // A slow Radar response must not hold back the activity ranking or vice versa.
    const [a,b]=await Promise.all([
-    read<WindowData>('discovery/nft-window',c.signal).catch(()=>null).then(value=>{
+    read<WindowData>('discovery/nft-window',c.signal).then(data=>{
+     if(controller===c)setLimited(false);
+     return data;
+    }).catch(error=>{if(controller===c)setLimited(error instanceof Error&&error.message==='limited');return null}).then(value=>{
      const valid=validWindow(value,Date.now());
      if(controller===c){windowData(valid?value:null);tick(Date.now())}
      return valid;
@@ -203,13 +210,14 @@ export default function ExploreRmt({events=[],recent=[],onViewed,floors,live,es,
  const games=playable.filter(({p,l})=>(!q||p.name.toLowerCase().includes(q)||l.label.toLowerCase().includes(q))&&(filter==='all'||(filter==='access'?/wallet|holders/i.test(l.type??''):!/wallet|holders/i.test(l.type??''))));
  const heroes=lineup(all,admin?lab.ids:[]);
  const slice=(nodes:ReactNode[],style:'grid'|'wide'|'tiles'='grid')=>nodes.length===0?<p>{t('No results','Sin resultados')}</p>:<Pages value={pageIndex} change={turn} es={es} kind={style} className={style==='tiles'?'ex-dests':style==='wide'?'ex-grid ex-wide':'ex-grid'}>{nodes}</Pages>;
- const note=<details className="ex-window"><summary><Activity size={16}/>{fresh?t('4,096 finalized blocks','4096 bloques finalizados')+' · '+stamp(w.at).slice(11):busy?t('Checking activity…','Consultando actividad…'):t('Activity unavailable','Actividad no disponible')}</summary>
+ const note=<details className="ex-window"><summary><Activity size={16}/>{fresh?t('4,096 finalized blocks','4096 bloques finalizados')+' · '+stamp(w.at).slice(11):busy?t('Checking activity…','Consultando actividad…'):limited?t('Activity rate limited','Límite de consultas'):t('Activity unavailable','Actividad no disponible')}</summary>
  <p>{fresh?stamp(w.start)+' – '+stamp(w.at)+' · '+w.from+'–'+w.through+'. ':''}{t('Activity counts distinct transactions with ERC-721 transfer events. Reviewed collections and Radar candidates have separate lists. Ties use recipient count, then latest block. Mints count, burns and self-transfers do not. This measures activity, not sales or unique people. Robinhood and Pinax must agree.','Transacciones distintas con eventos ERC-721. Listas separadas de colecciones revisadas y candidatos. Desempate por destinatarios y bloque. Incluye acuñaciones y excluye quemas y autoenvíos. No mide ventas ni personas. Robinhood y Pinax deben coincidir.')}</p>
- <p>{t('Only unexpired OpenSea prices appear. Missing prices are unknown.','Solo mostramos precios vigentes de OpenSea. Los precios ausentes se desconocen.')}</p></details>;
+ <p>{t('Last floor shows a past OpenSea price from the last 24 hours. Bids and current floors expire separately.','Último mínimo muestra un precio anterior de OpenSea de las últimas 24 horas. Las ofertas y los mínimos vigentes caducan por separado.')}</p></details>;
  const row=selected?active.find(v=>v.p.id===selected.id)?.r:current?.recent;
  const pin=selected?pinned.get(selected.id):null;
  const address=pin?.contract??current?.contract;
  const features=selected?destinations(selected).sort((a,b)=>Number(b.url===destination)-Number(a.url===destination)):[];
+ const limitNote=t('Network rate limit. Activity checks resume automatically.','Límite de la red. Las consultas se reanudan automáticamente.');
  const backBtn=<button className="ex-back" onClick={back}><ChevronLeft size={17}/>{t('Back','Volver')}</button>;
  const radarNote=<p>{t('Detected by RMT in the past seven days and matched to OpenSea by contract. Detection time can trail launch. Candidates await review. Recent transactions come first, followed by observed mints and detection date.','Detectados por RMT en siete días y vinculados a OpenSea por contrato. La detección puede ser posterior al lanzamiento. Pendientes de revisión. Orden por transacciones recientes, acuñaciones y fecha de detección.')}</p>;
  const external=(href:string,label:string)=><a className="ex-link" href={href} target="_blank" rel="noopener noreferrer">{label}<ExternalLink size={15}/></a>;
@@ -220,12 +228,12 @@ export default function ExploreRmt({events=[],recent=[],onViewed,floors,live,es,
  <div className="ex-body">
  {admin&&lab.variant&&page!=='control'&&<div className="ex-trial">{lab.variant==='plain'?t('Testing free browse','Prueba libre'):t('Testing tour','Prueba con guía')}<button onClick={()=>jump('control')}>{t('View test','Ver prueba')}</button></div>}
  {storageError&&<p role="alert">{t('Check browser storage to follow collections.','Revisa el almacenamiento del navegador para seguir colecciones.')}</p>}
- {old&&!busy&&(['nft','radar','saved'].includes(page)||page==='compare'&&!fresh||!!id&&part==='proof')&&<div role="status" className="ex-status">{t('Some feeds are delayed. Check observation times.','Hay datos con retraso. Revisa las horas.')}<button onClick={()=>refresh(reload+1)}><RefreshCw size={15}/>{t('Retry','Reintentar')}</button></div>}
+ {old&&!busy&&(['nft','radar','saved'].includes(page)||page==='compare'&&!fresh||!!id&&part==='proof')&&<div role="status" className="ex-status">{limited?limitNote:t('Some feeds are delayed. Check observation times.','Hay datos con retraso. Revisa las horas.')}<button onClick={()=>refresh(reload+1)}><RefreshCw size={15}/>{t('Retry','Reintentar')}</button></div>}
  {page==='alerts'?<Alerts key={part} tracker={tracker} picks={picks} es={es} saved={[...saved,...watch]} initial={part.startsWith('track-')?part.slice(6):''} open={target=>jump('saved',target)} back={()=>history.state?.rmt?history.back():jump('home')} refresh={()=>{live.refresh();refresh(v=>v+1)}} busy={busy||live.busy}/>:page==='pulse'&&!id?<Pulse picks={picks} live={live} state={pulse} es={es} pick={r=>{pulse.personalize(r);setFeed(roleShelf(r))}} open={id=>jump('pulse',id)} matches={[...saved,...watch]} refresh={()=>{live.refresh();refresh(v=>v+1)}} back={()=>history.state?.rmt?history.back():jump('home')} shortcut={()=>{
    const r=pulse.role;
    jump(r==='player'?'games':r==='collector'?'nft':r==='builder'?'build':'apps');
    if(r==='defi'||r==='tokens')history.replaceState({...history.state,chainView:{query:'',category:r==='defi'?'defi':'launch',details:'',tab:false,page:0}},'');
- }}/>:admin&&page==='control'?<DiscoveryDesk live={live} radarAt={radarOk?intel?.collector?.at:undefined} review={()=>jump('radar')} es={es} projects={all} lab={lab} saved={saved} reload={()=>{live.refresh();refresh(reload+1)}} busy={busy||live.busy} metrics={{ranked:fresh?active.length:null,through:fresh?w.through:null,at:fresh?w.at:null,candidates:radarOk?picks.length:null,prices:all.filter(p=>floorFor(p.id)?.stale===false||offerFor(p.id).observation?.kind==='offer').length||null}} open={(p)=>jump('home',p.id)} exit={()=>jump('home')}/>:id?<>{backBtn}{selected||current?<div className="ex-detail" key={id}>
+ }}/>:admin&&page==='control'?<DiscoveryDesk live={live} radarAt={radarOk?intel?.collector?.at:undefined} review={()=>jump('radar')} es={es} projects={all} lab={lab} saved={saved} reload={()=>{live.refresh();refresh(reload+1)}} busy={busy||live.busy} metrics={{ranked:fresh?active.length:null,through:fresh?w.through:null,at:fresh?w.at:null,candidates:radarOk?picks.length:null,prices:all.filter(p=>floorFor(p.id)?.stale===false).length||null,bids:all.filter(p=>offerFor(p.id).observation?.kind==='offer').length||null,limited}} open={(p)=>jump('home',p.id)} exit={()=>jump('home')}/>:id?<>{backBtn}{selected||current?<div className="ex-detail" key={id}>
  <div className="ex-cover"><Art src={selected?imageFor(selected,destination):current?.image}/></div>
  <div className="ex-heading"><h2>{selected?.name??current?.name}</h2><button className="al-start" aria-label={t('Track project','Seguir proyecto')} onClick={()=>jump('alerts','','','track-'+id)}>{tracker.rules.some(r=>r.id===id)?<><BellRing size={16}/>{t('Tracking','Siguiendo')}</>:<><Bell size={16}/>{t('Track','Seguir')}</>}</button>{selected&&save(selected)}{current&&follow(current.contract,current.name)}</div>
  {selected&&<div className="ex-switch ex-part">{[['about',t('Overview','Resumen')],...(pin?[['stats',t('Stats','Datos')]]:[]),['use',t('Links','Enlaces')],...(address?[['proof',t('Contract','Contrato')]]:[]),['more',t('Related','Afines')]].map(([k,n])=><button key={k} aria-pressed={part===k} onClick={()=>{focus(k);history.replaceState({...history.state,section:k},'')}}>{n}</button>)}</div>}
@@ -273,7 +281,7 @@ export default function ExploreRmt({events=[],recent=[],onViewed,floors,live,es,
  <div className="rmt-more">
  <QuickFind projects={all} es={es} open={r=>jump('home',r.p.id,r.link.url)}/>
  {(!admin||lab.variant!=='plain')&&<Tour projects={all} es={es} initialOpen={guide} open={id=>{resume(true);jump('home',id,'',id==='lammbs'&&pinned.has(id)?'proof':'use')}} finish={()=>jump('saved')} full={()=>jump('build')}/>}</div>
- {old&&!busy&&<div role="status" className="ex-status">{t('NFT activity or Radar is delayed.','Retraso en la actividad NFT o Radar.')}<button onClick={()=>refresh(reload+1)}><RefreshCw size={15}/>{t('Retry','Reintentar')}</button></div>}
+ {old&&!busy&&<div role="status" className="ex-status">{limited?limitNote:t('NFT activity or Radar is delayed.','Retraso en la actividad NFT o Radar.')}<button onClick={()=>refresh(reload+1)}><RefreshCw size={15}/>{t('Retry','Reintentar')}</button></div>}
  </>}
  {page==='compare'&&<>{backBtn}<CompareCollections es={es} now={Math.max(now,Date.now())} saved={saved} ranked={list.map(v=>v.p)}
    window={w} choices={comparison} change={choosePair} open={p=>jump('compare',p.id)} save={save} floors={floors} note={note}/></>}

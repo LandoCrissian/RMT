@@ -30,3 +30,22 @@ test('only fresh confirmed windows of the right width can be cached',async()=>{
   await assert.rejects(cache(bucket(),'launches',async()=>({...row,...patch}),now),/Expired/);
  }
 });
+test('a public node rate limit pauses both scans while preserving valid results',async()=>{
+ const b=bucket(),now=Date.now(),from=135000000;
+ const row={checked:now,at:now-60000,from,through:from+4095};
+ const launches={...row,through:from+8191};
+ const fail=async()=>{throw Error('robinhood-http-429')};
+ let calls=0;
+ const read=async()=>{calls++;return row};
+ await cache(b,'launches',async()=>launches,now);
+ await assert.rejects(cache(b,'nfts',fail,now),/rate limit/);
+ assert.deepEqual(await cache(b,'launches',fail,now+1),launches);
+ await assert.rejects(cache(b,'nfts',read,now+61000),/rate limit/);
+ assert.equal(calls,0);
+ const other=bucket();
+ await assert.rejects(cache(other,'nfts',fail,now),/rate limit/);
+ await assert.rejects(cache(other,'launches',read,now+61000),/rate limit/);
+ assert.equal(calls,0);
+ assert.deepEqual(await cache(other,'nfts',read,now+301000),row);
+ assert.equal(calls,1);
+});

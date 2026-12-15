@@ -55,3 +55,13 @@ test('expired bids, malformed values and empty books never produce prices', () =
   }
   assert.equal(render(), '');
 });
+test('last floor has its own time, currency and 24 hour limit, separate from a live bid',()=>{
+ const ask={...floor,stale:true,observedAt:now-7200000,expiresAt:now-3600000};
+ const html=render({ask,offer:bid});
+ assert.match(html,/Last floor <b>0.002 ETH/);
+ assert.match(html,/12-15 16:30 UTC/);
+ assert.match(html,/Bid <b>0.001 WETH/);
+ assert.match(render({ask:{...ask,usdCentsPerEth:100000},es:true}),/Último mínimo <b>≈\$2.00/);
+ assert.equal(render({ask:{...ask,observedAt:now-86400000,expiresAt:now-86000000}}),'');
+ assert.equal(render({ask:{...ask,observedAt:now+500}}),'');
+});
