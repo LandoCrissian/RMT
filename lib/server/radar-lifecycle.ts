@@ -1,3 +1,4 @@
+import {retainHistory,type RecordLog} from '../scout-log';
 import type {Drop} from '../lammb-mint-radar';
 import type {RadarIntelEvent} from '../radar-intelligence';
 
@@ -6,7 +7,7 @@ const blockLink=(block:number)=>'https://robinhoodchain.blockscout.com/block/'+b
 const validBlock=(block:unknown):block is number=>Number.isSafeInteger(block)&&Number(block)>0;
 type PublicRow={drop:Drop;projectId:string};
 type Config={block:number;contract:string;price:string;time:string;cap:number;fee?:number};
-type State={all:RadarIntelEvent[];config?:Record<string,Config>};
+type State={history?:RecordLog;all:RadarIntelEvent[];config?:Record<string,Config>};
 export function configurationChanges(before:Config,after:Config){
  return (['price','time','cap','fee'] as const).filter(key=>before[key]!==undefined&&after[key]!==undefined&&before[key]!==after[key]);
 }
@@ -42,7 +43,7 @@ export function observedLifecycle(rows:PublicRow[],at:number,market:Drop[]=[]){
     items.push({id:projectId+':mint-exhausted:'+contract,projectId,name,at:matched.at,kind:'mint-exhausted',href:'https://opensea.io/collection/'+matched.slug});
   }
   if(mintActivity&&validBlock(mintActivity.from)&&validBlock(mintActivity.through)&&mintActivity.through>=mintActivity.from&&mintActivity.count>0){
-   items.push({id:projectId+':mint-observed:'+contract,projectId,name,at,kind:'mint-observed',href:blockLink(mintActivity.through)});
+   items.push({id:projectId+':mint-observed:'+contract,projectId,name,at,kind:'mint-observed',href:blockLink(mintActivity.through),...(mintActivity.sampleTx?{mintTx:mintActivity.sampleTx}:{})});
   }
  }
  return items;
@@ -64,9 +65,15 @@ export async function recordRadarLifecycle(bucket:R2Bucket,rows:PublicRow[],at:n
   const changes=observedConfiguration(rows,old?.config??{},at);
   const all=mergeLifecycle(old?.all??[],[...events,...changes.events]);
   if(old&&all.length===old.all.length&&all.every((e,i)=>e.id===old.all[i].id)&&JSON.stringify(changes.config)===JSON.stringify(old.config??{}))return true;
-  if(await bucket.put(key,JSON.stringify({all,config:changes.config}),{onlyIf:prior?{etagMatches:prior.etag}:{etagDoesNotMatch:'*'}}))return true;
+  // Persist the longer record atomically with the same successful checkpoint.
+  const history=retainHistory(old?.history,[...(old?.all??[]),...events,...changes.events],at);
+  if(await bucket.put(key,JSON.stringify({all,config:changes.config,history}),{onlyIf:prior?{etagMatches:prior.etag}:{etagDoesNotMatch:'*'}}))return true;
  }
  return false;
+}
+export async function readScoutLog(bucket:R2Bucket|undefined,now:number){
+ const state=await (await bucket?.get(key))?.json<State>();
+ return state?.history??retainHistory(undefined,state?.all??[],now);
 }
 export async function readRadarLifecycle(bucket:R2Bucket|undefined){
  const state=await (await bucket?.get(key))?.json<State>();

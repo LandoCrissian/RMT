@@ -1,3 +1,4 @@
+import {decodeMoment,type OwnerCheck,type Sighting} from './scout-log';
 import type {Project} from './catalog';
 import type {RadarData} from './nft-discovery';
 import {discoveries,visible,pinned} from './nft-discovery';
@@ -16,10 +17,10 @@ export type SourceName='crius'|'hood';
 type Sample={at:number;liquidity:number;holders?:number;traders?:number};
 export type SourceItem={key:string;kind:'external'|'revised'|'token';at:number;name:string;href:string;contract?:string;category?:string;sample?:Sample;first?:Sample};
 export type SourceReport={reason?:string;checked:number;items:SourceItem[];status:'ok'|'unavailable'|'delayed'};
-export type ScoutReport=Record<SourceName,SourceReport>&{sightings?:{id:string;name:string;at:number}[]};
-export type Milestone={address?:string;previousHref?:string;before?:MintTerms;after?:MintTerms;at:number;kind:SourceItem['kind']|'directory'|'post'|'discovered'|'schedule'|'mint-observed'|'configuration'|'marketplace'|'launch';href:string;detail?:string};
+export type ScoutReport=Record<SourceName,SourceReport>&{sightings?:Sighting[];owners?:'starting'|'partial'|'delayed'};
+export type Milestone={mintTx?:string;address?:string;previousHref?:string;before?:MintTerms;after?:MintTerms;at:number;kind:SourceItem['kind']|'directory'|'post'|'discovered'|'schedule'|'mint-observed'|'configuration'|'marketplace'|'launch';href:string;detail?:string};
 export type Metric={kind:'holders'|'minted'|'traders'|'liquidity';at:number;value:number;href:string};
-export type RecordItem={key:string;name:string;group:'apps'|'nfts'|'tokens'|'directory';steps:Milestone[];at:number;
+export type RecordItem={owner?:OwnerCheck;key:string;name:string;group:'apps'|'nfts'|'tokens'|'directory';steps:Milestone[];at:number;
  project?:Project;art?:string;contract?:string;category?:string;metrics:Metric[];first?:Sample};
 export type Watch={key:string;since:number;baseline:Metric[]};
 export type WatchState={watches:Watch[];seen:number};
@@ -54,7 +55,13 @@ export function scoutFeed(projects:Project[],intel:RadarData|null,live:Sources,r
  function add(input:Omit<RecordItem,'steps'|'at'|'metrics'>&{metrics?:Metric[]},step:Milestone){
   if(!Number.isSafeInteger(step.at)||step.at>now||step.at<=now-30*day)return;
   const item=map.get(input.key)??{...input,metrics:input.metrics??[],steps:[] as Milestone[],at:0};
-  if(!item.steps.some(s=>s.kind===step.kind&&s.href===step.href&&s.at===step.at)){
+  const duplicate=item.steps.find(s=>s.kind===step.kind&&s.href===step.href&&(s.at===step.at||step.address));
+  if(duplicate){
+   duplicate.before??=step.before;duplicate.after??=step.after;duplicate.mintTx??=step.mintTx;
+   if(step.address&&step.at<duplicate.at){
+    duplicate.at=step.at;item.at=Math.max(...item.steps.map(s=>s.at));
+   }
+  }else{
    item.steps.push(step);item.at=Math.max(item.at,step.at);
   }
   map.set(item.key,item);
@@ -72,11 +79,25 @@ export function scoutFeed(projects:Project[],intel:RadarData|null,live:Sources,r
    add({key:'token-'+post.contract,name:post.name,group:'tokens',contract:post.contract,category:'Pons'},{at:post.at,kind:'launch',href:post.url});
   }
  }
- const sightings=Array.isArray(report?.sightings)?report.sightings.slice(0,3100).flatMap(r=>
-  typeof r?.id==='string'&&/^chain-4663-[a-f0-9]{40}$/.test(r.id)&&scoutName(r.name)?
-  [{name:r.name,at:r.at,projectId:r.id,kind:'discovered',href:scan+'address/0x'+r.id.slice(11)}]:[]):[];
+ const owners=new Map<string,OwnerCheck>();
+ const sightings:RadarIntelEvent[]=[];
+ if(Array.isArray(report?.sightings))for(const row of report.sightings.slice(0,3100)){
+  const name=scoutName(row?.name),id=row?.id;
+  if(!name||typeof id!=='string'||!/^chain-4663-[a-f0-9]{40}$/.test(id)||
+     !Number.isSafeInteger(row.at)||row.at<=now-30*day||row.at>now)continue;
+  sightings.push({name,id,at:row.at,projectId:id,kind:'discovered',href:scan+'address/0x'+id.slice(11)});
+  const o=row.owner;
+  if(o&&Number.isSafeInteger(o.at)&&o.at<=now&&now-o.at<day&&Number.isSafeInteger(o.block)&&o.block>0){
+   owners.set(id,{at:o.at,block:o.block,address:scoutAddress(o.address)});
+  }
+  if(Array.isArray(row.history))for(const moment of row.history.slice(0,36)){
+   if(Array.isArray(moment)&&['mint-observed','configuration','schedule'].includes(moment[0])&&
+      typeof moment[3]!=='object'&&(moment[3]===undefined||typeof moment[3]==='string')&&Number.isSafeInteger(moment[2]))
+    sightings.push(decodeMoment(id,name,moment));
+  }
+ }
  const recent=intel?.status==='ok'&&Array.isArray(intel.timeline)?intel.timeline:[];
- const timeline=[...recent,...sightings];
+ const timeline=[...sightings,...recent];
  const matches=discoveries(intel,now);
  const byAddress=new Map([...pinned.values()].map(p=>[p.contract,p.projectId]));
  const byId=new Map(directory.map(p=>[p.id,p]));
@@ -104,10 +125,11 @@ export function scoutFeed(projects:Project[],intel:RadarData|null,live:Sources,r
   const previousHref=kind==='configuration'&&typeof prev==='string'&&/^https:\/\/robinhoodchain\.blockscout\.com\/block\/[1-9]\d{0,14}$/.test(prev)&&Number(prev.split('/').pop())<Number(event.href.split('/').pop())?prev:undefined;
   const before=previousHref?checkTerms(config.before,contract,previousHref):undefined;
   const after=['schedule','configuration'].includes(kind)?checkTerms(config.after,contract,event.href):undefined;
-  add({key,group:'nfts',name:project?.name||name,contract,project,art:match?.image},{address:contract,at:event.at,kind,href:event.href,detail,previousHref,before,after});
+  const mintTx=kind==='mint-observed'&&typeof config.mintTx==='string'&&/^0x[a-f0-9]{64}$/.test(config.mintTx)?config.mintTx:undefined;
+  add({key,group:'nfts',owner:owners.get(id),name:project?.name||name,contract,project,art:match?.image},{address:contract,mintTx,at:event.at,kind,href:event.href,detail,previousHref,before,after});
   const item=map.get(key);
   if(!item||ids.has(key))continue;
-  ids.add(key);item.contract=contract;item.group='nfts';
+  ids.add(key);item.contract=contract;item.group='nfts';item.owner=owners.get(id);
   const row=Array.isArray(metrics)?metrics.find(r=>r?.projectId===id)?.metrics:undefined;
   for(const k of ['holders','minted'] as const){
    const m=row?.[k],value=radarCount(m?.value);
@@ -179,4 +201,42 @@ export function scoutFocus(rows:RecordItem[],group:string){
   const step=row.steps.find(s=>group==='after-mint'?!!afterMint(row,s):(group==='new'?s.kind==='directory':s.kind===group)||s.kind==='configuration'&&s.detail?.split(',').includes(group));
   return step?[{...row,at:step.at,steps:[step,...row.steps.filter(s=>s!==step)]}]:[];
  }).sort((a,b)=>b.at-a.at);
+}
+
+export type AddressWatch={address:string;since:number;known:string[]};
+export function addressWatches(raw:string|null,now:number):AddressWatch[]{
+ if(!raw||raw.length>500000)return [];
+ try{
+  const rows=JSON.parse(raw);
+  const keys=new Set<string>();
+  return !Array.isArray(rows)?[]:rows.slice(0,40).flatMap((item):AddressWatch[]=>{
+   const address=scoutAddress(item?.address);
+   if(!address||keys.has(address)||!Number.isSafeInteger(item.since)||item.since>now||item.since<1||
+      !Array.isArray(item.known)||item.known.length>3100)return [];
+   keys.add(address);
+   return [{address,since:item.since,known:item.known.flatMap((raw:unknown)=>scoutAddress(raw)??[])}];
+  });
+ }catch{return []}
+}
+
+export function relatedCollections(rows:RecordItem[],watches:AddressWatch[]){
+ const groups=new Map<string,RecordItem[]>();
+ const seen=new Set<string>();
+ for(const row of rows){
+  const address=scoutAddress(row.owner?.address);
+  if(!address||!row.contract||seen.has(row.contract)||row.group!=='nfts')continue;
+  seen.add(row.contract);
+  const members=groups.get(address)??[];
+  members.push(row);
+  groups.set(address,members);
+ }
+ for(const watch of watches)if(!groups.has(watch.address))groups.set(watch.address,[]);
+ return [...groups].map(([address,members])=>{
+  const watch=watches.find(w=>w.address===address);
+  const known=new Set(watch?.known);
+  const fresh=watch?members.filter(m=>!known.has(m.contract!)&&m.owner!.at>watch.since):[];
+  const mints=members.filter(m=>m.steps.some(s=>s.kind==='mint-observed')).length;
+  const revisions=members.filter(m=>m.steps.some(s=>afterMint(m,s))).length;
+  return {address,members,watch,fresh,mints,revisions};
+ }).sort((a,b)=>b.fresh.length-a.fresh.length||(b.members[0]?.at??0)-(a.members[0]?.at??0));
 }

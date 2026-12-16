@@ -42,10 +42,12 @@ export default function ProjectIntelligence({project,floor,offer,onUpdates,conne
  const label=profile==='gaming'?'Game brief':profile==='nft'||(!profile&&project.collections?.length)?'Collection brief':profile==='defi'||profile==='infrastructure'?'Protocol brief':'Project brief';
  const stats=d?.metrics,collection=marketCollectionName(project.id);
  const news=d?.activity.filter(item=>item.updateId).slice(0,4)??[];
- if(!connections.length&&!current&&!offer&&!stats&&momentum===null&&!news.length&&!d?.events.length&&!hasHistory)return null;
+ const scout=/^chain-4663-[a-f0-9]{40}$/.test(project.id)&&project.listedAt&&Date.parse(project.listedAt)>now-30*86400_000;
+ if(!scout&&!connections.length&&!current&&!offer&&!stats&&momentum===null&&!news.length&&!d?.events.length&&!hasHistory)return null;
  return <section className="pi" aria-label={t('Project intelligence')}>
   <header className="pi-head"><h2><Compass size={16} aria-hidden="true"/>{t(label)}</h2>{(current||offer||hasHistory)&&<MarketCurrencyControl/>}</header>
   {collection&&(current||offer||hasHistory)&&<p className="pi-market-collection">{collection} · OpenSea</p>}
+  {scout&&<a className="pi-scout-link" href={(language==='es'?'/es':'/')+'#explore/scout/'+project.id}><Radio size={18}/>{language==='es'?'Historial en Scout':'View Scout history'}</a>}
   {(current||offer||stats||momentum!==null)&&<div className="pi-signals">
    {current&&<div className="pi-signal"><span>{t(current.stale||display?.approximate&&usd?.stale?'Last known floor':'OpenSea floor')}</span><strong>{display?.text}</strong><small className="premium-observation" data-stale={current.stale||display?.approximate&&usd?.stale||false}>{t(current.stale||display?.approximate&&usd?.stale?'Last known observation':'Current observation')} · OpenSea</small>
     {eth&&usd&&<small>{eth} · {t(usd.stale?'Last known USD estimate':'USD estimate')}{usd.stale&&usd.asOf!==current.observedAt&&<> · <time dateTime={new Date(usd.asOf).toISOString()}>{date(usd.asOf)}</time></>}</small>}<small><time dateTime={new Date(current.observedAt).toISOString()}>{date(current.observedAt)}</time></small></div>}

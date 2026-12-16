@@ -1,6 +1,8 @@
 'use client';
 import {useEffect,useMemo,useState} from 'react';
-import {Radar,Layers,Boxes,Bookmark,BookmarkCheck,ChevronDown,Copy,Search,Check,RefreshCw,Link as LinkIcon,Compass,Orbit,History} from 'lucide-react';
+import ScoutConnections,{AddressArt,OwnerReading} from './ScoutConnections';
+import {addressWatches,relatedCollections,type AddressWatch} from '@/lib/scout-feed';
+import {Network,Radar,Layers,Boxes,Bookmark,BookmarkCheck,ChevronDown,Copy,Search,Check,RefreshCw,Link as LinkIcon,Compass,Orbit,History} from 'lucide-react';
 import {day,delta,afterMint,scoutFocus,exactEth,changedSince,localScout,scoutFeed,sampleFeed,type ScoutReport,type RecordItem,type Milestone,type WatchState} from '@/lib/scout-feed';
 import type {Project} from '@/lib/catalog';
 import type {RadarData} from '@/lib/nft-discovery';
@@ -9,6 +11,7 @@ import {projectCopy} from '@/lib/spanish-project-copy';
 import {tileArt} from '@/lib/discovery-highlights';
 import './scout.css';
 
+const savedAddresses='rmt.scout.addresses.1';
 const storage='rmt.scout.4663.v1';
 type Props={projects:Project[];es:boolean;intel:RadarData|null;live:Sources;now:number;refresh:number;retry:()=>void;
  full:boolean;selected:string;show:(key?:string)=>void;home:()=>void;loading:boolean};
@@ -24,15 +27,17 @@ const icons={apps:Orbit,tokens:Boxes,nfts:Layers,directory:Compass};
 function Thumb({item}:{item:RecordItem}){
  const src=item.project?tileArt(item.project):item.art;
  const Icon=icons[item.group];
- return <span className="sc-art"><Icon size={23}/>{src&&<img src={src} alt="" loading="lazy" referrerPolicy="no-referrer" onError={e=>e.currentTarget.hidden=true}/>}</span>;
+ return <span className="sc-art">{item.contract?<AddressArt value={item.contract}/>:<Icon size={23}/>}{src&&<img src={src} alt="" loading="lazy" referrerPolicy="no-referrer" onError={e=>e.currentTarget.hidden=true}/>}</span>;
 }
 const allKey='all';
 export default function Scout({es,projects,intel,live,now,full,show,home,selected,refresh,retry,loading}:Props){
  const lang=es?1:0,t=(a:string,b:string)=>es?b:a;
  const [report,setReport]=useState<ScoutReport|null>(null),[checking,check]=useState(true);
+ const [follows,setFollows]=useState<AddressWatch[]>([]);
  const [session,setSession]=useState<WatchState>({watches:[],seen:0}),[storageIssue,warn]=useState(false);
  const [range,setRange]=useState('week'),[group,setGroup]=useState(allKey),[q,type]=useState(''),[max,limit]=useState(12);
  const [notice,say]=useState('');
+ const [expanded,expand]=useState(false);
  const [calendar,setCalendar]=useState(false);
  // Only the view is shared. Searches, check times and watches stay local.
  useEffect(()=>{
@@ -53,11 +58,12 @@ export default function Scout({es,projects,intel,live,now,full,show,home,selecte
  }
  const clock=useMemo(()=>Math.max(now,Date.now()),[now,intel,report,projects]);
  useEffect(()=>{
-  function sync(){try{setSession(localScout(localStorage.getItem(storage),Date.now()));warn(false)}catch{warn(true)}}
+  function sync(){try{setFollows(addressWatches(localStorage.getItem(savedAddresses),Date.now()));setSession(localScout(localStorage.getItem(storage),Date.now()));warn(false)}catch{warn(true)}}
   sync();window.addEventListener('storage',sync);return()=>window.removeEventListener('storage',sync);
  },[]);
  useEffect(()=>{
   let current:AbortController|undefined;
+  let startup:ReturnType<typeof setTimeout>|undefined;
   async function run(){
    if(document.hidden)return;
    current?.abort();const ctrl=current=new AbortController();
@@ -67,16 +73,31 @@ export default function Scout({es,projects,intel,live,now,full,show,home,selecte
     const response=await fetch('/api/discovery/scout',{signal:ctrl.signal});
     if(!response.ok)throw Error();
     const data=await response.json<ScoutReport>();
-    if(ctrl===current&&data?.hood&&data?.crius)setReport(data);
+    if(ctrl===current&&data?.hood&&data?.crius){
+     setReport(data);
+     if(!startup&&data.owners==='starting'&&data.sightings?.length)startup=setTimeout(run,16000);
+    }
    }catch{if(ctrl===current)setReport(null)}
    finally{clearTimeout(timer);if(current===ctrl)check(false)}
   }
   void run();const timer=setInterval(run,600000);
   document.addEventListener('visibilitychange',run);
-  return()=>{clearInterval(timer);current?.abort();current=undefined;document.removeEventListener('visibilitychange',run)};
+  return()=>{clearInterval(timer);clearTimeout(startup);current?.abort();current=undefined;document.removeEventListener('visibilitychange',run)};
  },[refresh]);
  useEffect(()=>{say('')},[selected]);
  const rows=useMemo(()=>scoutFeed(projects,intel,live,report,clock),[projects,intel,live,report,clock]);
+ const groups=useMemo(()=>relatedCollections(rows,follows),[rows,follows]);
+ const shared=groups.filter(g=>g.members.length>1).length;
+ const newLinks=groups.reduce((n,g)=>n+g.fresh.length,0);
+ const ownerAddress=/^owner-0x[a-f0-9]{40}$/.test(selected)?selected.slice(6):undefined;
+ const owners=selected==='owners'||!!ownerAddress;
+ function saveAddresses(list:AddressWatch[]){
+  try{
+   const raw=JSON.stringify(list);
+   if(raw.length>500000)return false;
+   localStorage.setItem(savedAddresses,raw);setFollows(list);warn(false);return true;
+  }catch{warn(true);return false}
+ }
  const {watches,seen}=session;
  const byKey=new Map(watches.map(w=>[w.key,w]));
  const changed=rows.filter(r=>{const w=byKey.get(r.key);return w&&changedSince(r,w)});
@@ -100,6 +121,7 @@ export default function Scout({es,projects,intel,live,now,full,show,home,selecte
   return n<1?t('now','ahora'):n<60?n+' min':n<1440?Math.floor(n/60)+' h':Math.floor(n/1440)+' d';
  };
  const timeHeading=seen?t('Since your last check','Desde tu revisión'):t('Past 7 days','Últimos 7 días');
+ const terms:Record<string,string>={price:t('Mint price','Precio'),time:t('Schedule','Horario'),cap:t('Wallet limit','Límite por cartera'),fee:t('Fee','Comisión')};
  const caption=(r:RecordItem)=>{
   if(r.project)return projectCopy(r.project,'tagline',es?'es':'en');
   const addr=r.contract?r.contract.slice(0,6)+'…'+r.contract.slice(-4):'';
@@ -135,8 +157,9 @@ export default function Scout({es,projects,intel,live,now,full,show,home,selecte
  const items=monthView.filter(included);
  const normalized=q.trim().toLowerCase();
  const results=items.filter(r=>!normalized||r.name.toLowerCase().includes(normalized)||r.contract?.includes(normalized)||r.category?.toLowerCase().includes(normalized)||caption(r).toLowerCase().includes(normalized));
- const focused=selected?rows.find(x=>x.key===selected):null;
- function reset(){setCalendar(false);filter(allKey);setRange('week');type('');limit(12)}
+ const focused=selected?rows.find(x=>x.key===selected||x.group==='nfts'&&x.contract&&'chain-4663-'+x.contract.slice(2)===selected):null;
+ const connectionLink=<button className="sr-entry" onClick={()=>show('owners')}><Network size={17}/>{t('Owner matches','Coincidencias')}{!!shared&&<b>{shared}</b>}{!!newLinks&&<span>+{newLinks}</span>}</button>;
+ function reset(){setCalendar(false);expand(false);filter(allKey);setRange('week');type('');limit(12)}
  function open(){reset();if(unread.length)setRange('missed');show()}
  function shortcut(key:string){reset();show();filter(key)}
  const added=scoutFocus(rows,'new').filter(r=>clock-r.at<7*day).length;
@@ -163,12 +186,13 @@ export default function Scout({es,projects,intel,live,now,full,show,home,selecte
    {revised>0&&<button onClick={()=>shortcut('after-mint')}><b>{revised}</b>{t('Terms changed after mints','Cambios tras acuñar')}</button>}
    {seen>0&&<small>{t('Past 7 days','Últimos 7 días')}</small>}
   </div>}
+  {(shared>0||follows.length>0)&&<div className="sr-home">{connectionLink}{!!newLinks&&<small>{t('New for your followed addresses','Novedades de direcciones seguidas')}</small>}</div>}
   {missed>0&&<button className="sc-missed" onClick={()=>{reset();setRange('watch');show()}}>{missed} {t('watched with changes','seguidos con cambios')}</button>}
  </section>;
  const groupNames={all:t('All','Todo'),directory:t('On RMT','En RMT'),nfts:'NFTs',tokens:'Tokens',apps:t('HoodL2','HoodL2')};
  const spans=[['day','24 h'],['week','7 '+t('days','días')],['month','30 '+t('days','días')],['missed',t('Since last check','Desde la revisión')],['watch',t('Watching','Siguiendo')+' '+watches.length]];
  const metrics={liquidity:t('Liquidity (USD)','Liquidez (USD)'),traders:t('Traders · 1 h','Operadores · 1 h'),holders:t('Holders','Titulares'),minted:t('Minted','Acuñados')};
- const terms:Record<string,string>={price:t('Mint price','Precio'),time:t('Schedule','Horario'),cap:t('Wallet limit','Límite por cartera'),fee:t('Fee','Comisión')};
+
  function reading(v:NonNullable<Milestone['after']>,field:string){
   if(field==='price')return exactEth(v);
   if(field==='cap')return String(v.cap);
@@ -211,6 +235,7 @@ export default function Scout({es,projects,intel,live,now,full,show,home,selecte
        {d!==undefined&&<small>{d>0?'+':''}{d.toLocaleString()} · {w?t('since watch','desde el seguimiento'):t('since first reading','desde la primera lectura')}</small>}
        <a href={m.href} target="_blank" rel="noopener noreferrer">{m.href.includes('crius')?'Crius':m.href.includes('opensea')?'OpenSea':'Blockscout'} · {stamp(m.at)}</a>
       </div>})}</div></>}
+   <OwnerReading row={item} match={groups.find(g=>g.address===item.owner?.address)} es={es} show={show}/>
    {revision&&mint&&<div className="sc-sequence">
     <b>{t('Terms changed after mint activity','Cambios tras detectar acuñaciones')}</b>
     <span>{revision.detail?.split(',').map(k=>terms[k]).join(' · ')}</span>
@@ -224,18 +249,21 @@ export default function Scout({es,projects,intel,live,now,full,show,home,selecte
     <span><b>{summary(s)}</b>{describe(s)}
      <small>{when(s.at,s.kind)}{s.kind==='token'?' · Crius':''}</small></span>
     <span className="sc-proof">
+    {s.mintTx&&<a href={'https://robinhoodchain.blockscout.com/tx/'+s.mintTx} target="_blank" rel="noopener noreferrer">{t('Mint transaction','Transacción')}</a>}
     {s.previousHref&&<a href={s.previousHref} target="_blank" rel="noopener noreferrer">{t('Earlier block','Bloque anterior')}</a>}
     <a href={s.href.startsWith('/')?(es?'/es':'')+s.href:s.href} target="_blank" rel="noopener noreferrer">{s.href.startsWith('/')?'RMT':new URL(s.href).hostname.split('.')[0]==='hoodl2'?'HoodL2':s.href.includes('opensea.io')?'OpenSea':s.previousHref?t('Later block','Bloque posterior'):'Blockscout'}</a></span>
    </li>)}</ol>
    {item.contract&&<div className="sc-buttons"><a href={'https://robinhoodchain.blockscout.com/address/'+item.contract} target="_blank" rel="noopener noreferrer">{t('Inspect address','Ver dirección')}</a>
+    {!item.project&&item.group==='nfts'&&report?.sightings?.some(v=>v.id===item.key)&&<a href={(es?'/es':'')+'/projects/'+item.key}>{t('RMT project profile','Perfil en RMT')}</a>}
     {item.group==='tokens'&&projects.some(p=>p.id==='dexproof')&&<a href={(es?'/es':'')+'/projects/dexproof'}>{t('How to check a token','Cómo revisar un token')}</a>}</div>}
   </article>
  }
  return <section className="scout sc-full" aria-label="RMT Scout">
-  <div className="sc-top"><button onClick={()=>{if(selected){show();filter(group)}else home()}}><History size={16}/>{selected?t('All discoveries','Descubrimientos'):t('Discover','Inicio')}</button><b className="sc-brand"><Radar size={24}/>RMT Scout</b>
+  <div className="sc-top"><button onClick={()=>{if(selected){show();filter(group)}else home()}}><History size={16}/>{selected?t('All discoveries','Ver todo'):t('Discover','Inicio')}</button><b className="sc-brand"><Radar size={24}/>RMT Scout</b>
   <button className="sc-reload" disabled={pending} onClick={retry} aria-label={t('Refresh Scout','Actualizar Scout')}><RefreshCw size={18}/></button></div>
   {storageIssue&&<p role="alert">{t('Browser storage is unavailable. Watches could not be saved.','No se pudo guardar el seguimiento en este navegador.')}</p>}
-  {selected?focused?detail(focused):<p>{pending?t('Checking records…','Consultando registros…'):t('This record is outside the available feed.','Este registro ya no está disponible.')}</p>:<>
+  {owners?<ScoutConnections key={selected} groups={groups} rows={rows} watches={follows} save={saveAddresses}
+    address={ownerAddress} es={es} busy={pending} show={show} delayed={!report||report.owners==='delayed'} retry={retry}/>:selected?focused?detail(focused):<p>{pending?t('Checking records…','Consultando registros…'):t('This record is outside the available feed.','Este registro ya no está disponible.')}</p>:<>
    <div className="sc-heading"><h2>{t('What changed?','¿Qué cambió?')}</h2>
     <button aria-expanded={calendar} onClick={()=>setCalendar(!calendar)}>{range.startsWith('utc')?new Intl.DateTimeFormat(es?'es':'en',{month:'short',day:'numeric',timeZone:'UTC'}).format(Number(range.slice(3))):t('Dates','Fechas')}<ChevronDown size={15}/></button></div>
    <div className="sc-replay" data-open={calendar}>
@@ -248,11 +276,13 @@ export default function Scout({es,projects,intel,live,now,full,show,home,selecte
     })}</div>
    </div>
    <div className="sc-controls">{spans.map(([k,v])=><button key={k} aria-pressed={range===k} onClick={()=>{setRange(k);limit(12)}}>{v}</button>)}</div>
-   <div className="sc-topics">{topics.map(([k,v])=>{
+   <div className="sc-topics" data-expanded={expanded}>{connectionLink}{topics.map(([k,v])=>{
     const entries=scoutFocus(rows,k);
     const amount=entries.filter(included).length;
-    return amount||group===k?<button key={k} aria-pressed={group===k} onClick={()=>{filter(group===k?allKey:k);limit(12);type('')}}>{v} <b>{amount}</b></button>:null;
-   })}</div>
+    return amount||group===k?<button data-extra={!['after-mint','new'].includes(k)} key={k} aria-pressed={group===k} onClick={()=>{filter(group===k?allKey:k);limit(12);type('')}}>{v} <b>{amount}</b></button>:null;
+   })}
+   <button className="sr-more" aria-expanded={expanded} onClick={()=>expand(!expanded)}>{expanded?t('Fewer filters','Menos filtros'):t('More filters','Más filtros')}<ChevronDown size={15}/></button>
+   </div>
    <div className="sc-tools"><label><Search size={17}/><input type="search" placeholder={t('Name or contract','Nombre o contrato')} aria-label={t('Search Scout','Buscar en Scout')} value={q} onChange={e=>{type(e.target.value);limit(12)}}/></label>
    <label className="sc-select"><span aria-hidden="true">{groupNames[group as keyof typeof groupNames]??t('Filter','Filtro')}</span><select aria-label={t('Source or type','Fuente o tipo')} value={group} onChange={e=>{filter(e.target.value);limit(12)}}>{[...Object.entries(groupNames),...topics].map(([k,v])=><option key={k} value={k}>{v}</option>)}</select><ChevronDown size={15}/></label></div>
    <div className="sc-stats"><small>{results.length} {results.length===1?t('match','resultado'):t('matches','resultados')}{seen?' · '+t('Last check ','Revisión ')+stamp(seen):''}</small>
@@ -270,7 +300,8 @@ export default function Scout({es,projects,intel,live,now,full,show,home,selecte
   </>}
   <details className="sc-sources"><summary>{t('Coverage and timestamps','Cobertura y fechas')}</summary>
    <p>{t('Scout shows dated observations. A listing date can be later than launch. Mint activity can include free mints. External results are unreviewed.','Scout muestra observaciones con fecha. El lanzamiento puede ser anterior. Puede haber acuñaciones gratuitas. Los resultados externos no se han revisado.')}</p>
-   <p>{t('First seen uses up to 30 days of public RMT detections. Other mint filters use the latest 600 Radar events. Counts are distinct records with matching evidence, not a complete network history.','Nuevos cubre hasta 30 días de detecciones públicas. Los filtros de acuñación usan los últimos 600 eventos de Radar. Los conteos agrupan registros con datos disponibles y pueden ser parciales.')}</p>
+   <p>{t('RMT keeps up to 30 days of public detections and mint history. The archive holds up to 36 events per contract and 6,000 overall. Earlier history can be incomplete. A mint scan links to the end of the range. A transaction is one sample.','Historial de hasta 30 días, 36 eventos por contrato y 6000 en total. Los registros anteriores pueden estar incompletos. La detección enlaza al final del intervalo. La transacción es una muestra.')}</p>
+   <p>{t('Address checks rotate through public contracts. Readings expire after 24 hours. Colored tiles are generated from addresses.','Las consultas rotan entre contratos públicos y caducan a las 24 horas. Los iconos se generan a partir de direcciones.')}</p>
    <small>Mint Radar · {intel?.collector?.at?stamp(intel.collector.at):t('No recent check','Sin consulta reciente')}</small>
    {(['hood','crius'] as const).map(k=><small key={k}>{k==='hood'?'HoodL2':'Crius'} · {report?.[k]?.checked?stamp(report[k].checked)+(report[k].status==='delayed'?t(' · delayed',' · con retraso'):''):checking?t('Checking','Consultando'):t('Unavailable','No disponible')}</small>)}
    <p>{t('HoodL2 covers directory changes. Crius samples recently created tokens with at least $1,000 reported liquidity at capture. The list is partial. Readings expire and never establish safety.','HoodL2 registra cambios de fichas. Crius cubre una muestra de tokens recientes con al menos 1000 USD de liquidez al observarlos. Las lecturas caducan y no garantizan seguridad.')}</p>

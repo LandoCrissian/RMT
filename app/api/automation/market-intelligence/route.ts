@@ -1,3 +1,4 @@
+import {advancePublicOwners} from '@/lib/server/scout-owners';
 import {advanceRadarEnrichment,readRadarEnrichmentHealth,tickRadarExplorer} from '@/lib/server/radar-intelligence';
 import {waitUntil} from 'cloudflare:workers';
 import {publishAutonomousMintRadar} from '@/lib/server/autonomous-mint-radar';
@@ -73,6 +74,7 @@ export function POST(request:Request){return handle(async()=>{
           Math.min(result.lanes.phases.through,result.lanes.mints.through),
           env.RMT_OPENSEA_READ_TOKEN,env.RMT_OPENSEA_ROTATION_KEY,result.lanes.phases.through,result.lanes.mints.through);
         waitUntil(recordRadarObservation(env.BUCKET,at,source,result,publicRadar).catch(()=>false));
+        waitUntil(advancePublicOwners(env.BUCKET,env.DB,Date.now()).catch(()=>{}));
         return json({...result,publicRadar});
       }
       waitUntil(refreshPublicMintIntake(env.BUCKET,at).catch(()=>null));

@@ -180,8 +180,12 @@ export async function publishAutonomousMintRadar(bucket: R2Bucket, db: D1Databas
  const enrichmentCursor = candidate && enrichment && !['cooldown','missing-credential','rate-limited'].includes(enrichment.status)
   ? candidate.evidence.contract : previous?.enrichmentCursor;
  const observed=new Map<string,number>();
+ const samples=new Map<string,string>();
  for(const event of activity?.rows??[]){
-  if(event.kind==='mint')observed.set(event.contract,(observed.get(event.contract)??0)+1);
+  if(event.kind==='mint'){
+   observed.set(event.contract,(observed.get(event.contract)??0)+1);
+   if(/^0x[a-f0-9]{64}$/.test(event.tx))samples.set(event.contract,event.tx);
+  }
  }
  const scheduled=candidates.filter(x=>x.evidence.kind==='schedule');
  const eligibleMints=candidates.filter(x=>x.evidence.kind==='mint'&&x.evidence.block<=mintThrough);
@@ -201,7 +205,7 @@ export async function publishAutonomousMintRadar(bucket: R2Bucket, db: D1Databas
   // Marketplace metadata is optional and never substitutes for schedule evidence.
   const count=observed.get(contract);
   const mintActivity=count&&activity?.from!==null&&activity?.through!==null&&activity?.from!==undefined&&activity?.through!==undefined
-    ?{count,from:activity.from,through:activity.through}:undefined;
+    ?{count,from:activity.from,through:activity.through,sampleTx:samples.get(contract)}:undefined;
   return [{...drop,marketplaceSlug:marketSlug,mintActivity}];
  });
  const outcome = enrichment?.status === 'read'
