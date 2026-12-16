@@ -1,5 +1,6 @@
 'use client';
 import {useEffect,useMemo,useState} from 'react';
+import ScoutForecasts from './ScoutForecasts';
 import ScoutConnections,{AddressArt,OwnerReading} from './ScoutConnections';
 import {addressWatches,relatedCollections,type AddressWatch} from '@/lib/scout-feed';
 import {Network,Radar,Layers,Boxes,Bookmark,BookmarkCheck,ChevronDown,Copy,Search,Check,RefreshCw,Link as LinkIcon,Compass,Orbit,History} from 'lucide-react';
@@ -45,7 +46,7 @@ export default function Scout({es,projects,intel,live,now,full,show,home,selecte
   const restore=()=>{
    if(!/^#explore\/scout(?:\?|$)/.test(location.hash))return;
    const view=new URLSearchParams(location.hash.split('?')[1]).get('view');
-   setGroup(view&&['new','after-mint','directory','nfts','tokens','apps','discovered','mint-observed','price','cap','time','fee'].includes(view)?view:allKey);
+   setGroup(view&&['early','new','after-mint','directory','nfts','tokens','apps','discovered','mint-observed','price','cap','time','fee'].includes(view)?view:allKey);
   };
   restore();window.addEventListener('popstate',restore);
   return()=>window.removeEventListener('popstate',restore);
@@ -146,7 +147,7 @@ export default function Scout({es,projects,intel,live,now,full,show,home,selecte
  };
  const pending=loading||checking;
  const monthView=scoutFocus(rows,group);
- const topics=[['after-mint',t('Changes after mints','Cambios tras acuñar')],['new',t('Added to RMT','Nuevo en RMT')],['discovered',t('First seen','Nuevos')],['mint-observed',t('Mints','Acuñaciones')],['price',t('Price','Precio')],['cap',t('Wallet cap','Límite')],['time',t('Schedule','Horario')],['fee',t('Fee','Comisión')]];
+ const topics=[['early',t('No mints seen','Sin acuñación vista')],['after-mint',t('Changes after mints','Cambios tras acuñar')],['new',t('Added to RMT','Nuevo en RMT')],['discovered',t('First seen','Nuevos')],['mint-observed',t('Mints','Acuñaciones')],['price',t('Price','Precio')],['cap',t('Wallet cap','Límite')],['time',t('Schedule','Horario')],['fee',t('Fee','Comisión')]];
  const utcDay=Math.floor(clock/day)*day;
  const days=Array.from({length:7},(_,i)=>{
   const start=utcDay-(6-i)*day;
@@ -158,6 +159,7 @@ export default function Scout({es,projects,intel,live,now,full,show,home,selecte
  const normalized=q.trim().toLowerCase();
  const results=items.filter(r=>!normalized||r.name.toLowerCase().includes(normalized)||r.contract?.includes(normalized)||r.category?.toLowerCase().includes(normalized)||caption(r).toLowerCase().includes(normalized));
  const focused=selected?rows.find(x=>x.key===selected||x.group==='nfts'&&x.contract&&'chain-4663-'+x.contract.slice(2)===selected):null;
+ const intelligenceLink=<button className="sr-entry" onClick={()=>show('intelligence')}><Radar size={17}/>{t('Intelligence','Inteligencia')}</button>;
  const connectionLink=<button className="sr-entry" onClick={()=>show('owners')}><Network size={17}/>{t('Owner matches','Coincidencias')}{!!shared&&<b>{shared}</b>}{!!newLinks&&<span>+{newLinks}</span>}</button>;
  function reset(){setCalendar(false);expand(false);filter(allKey);setRange('week');type('');limit(12)}
  function open(){reset();if(unread.length)setRange('missed');show()}
@@ -186,7 +188,7 @@ export default function Scout({es,projects,intel,live,now,full,show,home,selecte
    {revised>0&&<button onClick={()=>shortcut('after-mint')}><b>{revised}</b>{t('Terms changed after mints','Cambios tras acuñar')}</button>}
    {seen>0&&<small>{t('Past 7 days','Últimos 7 días')}</small>}
   </div>}
-  {(shared>0||follows.length>0)&&<div className="sr-home">{connectionLink}{!!newLinks&&<small>{t('New for your followed addresses','Novedades de direcciones seguidas')}</small>}</div>}
+  <div className="sr-home">{intelligenceLink}{connectionLink}{!!newLinks&&<small>{t('New for your followed addresses','Novedades de direcciones seguidas')}</small>}</div>
   {missed>0&&<button className="sc-missed" onClick={()=>{reset();setRange('watch');show()}}>{missed} {t('watched with changes','seguidos con cambios')}</button>}
  </section>;
  const groupNames={all:t('All','Todo'),directory:t('On RMT','En RMT'),nfts:'NFTs',tokens:'Tokens',apps:t('HoodL2','HoodL2')};
@@ -262,7 +264,7 @@ export default function Scout({es,projects,intel,live,now,full,show,home,selecte
   <div className="sc-top"><button onClick={()=>{if(selected){show();filter(group)}else home()}}><History size={16}/>{selected?t('All discoveries','Ver todo'):t('Discover','Inicio')}</button><b className="sc-brand"><Radar size={24}/>RMT Scout</b>
   <button className="sc-reload" disabled={pending} onClick={retry} aria-label={t('Refresh Scout','Actualizar Scout')}><RefreshCw size={18}/></button></div>
   {storageIssue&&<p role="alert">{t('Browser storage is unavailable. Watches could not be saved.','No se pudo guardar el seguimiento en este navegador.')}</p>}
-  {owners?<ScoutConnections key={selected} groups={groups} rows={rows} watches={follows} save={saveAddresses}
+  {selected==='intelligence'?<ScoutForecasts data={report?.intelligence} deployers={report?.deployers} rows={rows} es={es} busy={pending} show={show}/>:owners?<ScoutConnections key={selected} groups={groups} rows={rows} watches={follows} save={saveAddresses}
     address={ownerAddress} es={es} busy={pending} show={show} delayed={!report||report.owners==='delayed'} retry={retry}/>:selected?focused?detail(focused):<p>{pending?t('Checking records…','Consultando registros…'):t('This record is outside the available feed.','Este registro ya no está disponible.')}</p>:<>
    <div className="sc-heading"><h2>{t('What changed?','¿Qué cambió?')}</h2>
     <button aria-expanded={calendar} onClick={()=>setCalendar(!calendar)}>{range.startsWith('utc')?new Intl.DateTimeFormat(es?'es':'en',{month:'short',day:'numeric',timeZone:'UTC'}).format(Number(range.slice(3))):t('Dates','Fechas')}<ChevronDown size={15}/></button></div>
@@ -276,10 +278,10 @@ export default function Scout({es,projects,intel,live,now,full,show,home,selecte
     })}</div>
    </div>
    <div className="sc-controls">{spans.map(([k,v])=><button key={k} aria-pressed={range===k} onClick={()=>{setRange(k);limit(12)}}>{v}</button>)}</div>
-   <div className="sc-topics" data-expanded={expanded}>{connectionLink}{topics.map(([k,v])=>{
+   <div className="sc-topics" data-expanded={expanded}>{intelligenceLink}{connectionLink}{topics.map(([k,v])=>{
     const entries=scoutFocus(rows,k);
     const amount=entries.filter(included).length;
-    return amount||group===k?<button data-extra={!['after-mint','new'].includes(k)} key={k} aria-pressed={group===k} onClick={()=>{filter(group===k?allKey:k);limit(12);type('')}}>{v} <b>{amount}</b></button>:null;
+    return amount||group===k?<button data-extra={!['early','after-mint','new'].includes(k)} key={k} aria-pressed={group===k} onClick={()=>{filter(group===k?allKey:k);limit(12);type('')}}>{v} <b>{amount}</b></button>:null;
    })}
    <button className="sr-more" aria-expanded={expanded} onClick={()=>expand(!expanded)}>{expanded?t('Fewer filters','Menos filtros'):t('More filters','Más filtros')}<ChevronDown size={15}/></button>
    </div>
@@ -288,6 +290,7 @@ export default function Scout({es,projects,intel,live,now,full,show,home,selecte
    <div className="sc-stats"><small>{results.length} {results.length===1?t('match','resultado'):t('matches','resultados')}{seen?' · '+t('Last check ','Revisión ')+stamp(seen):''}</small>
     <button disabled={pending||!rows.length} onClick={()=>{if(persist({...session,seen:Date.now()})){say(t('Check saved on this device.','Revisión guardada en este dispositivo.'));if(range==='missed')setRange('week')}}}><Check size={17}/>{t('Mark all seen','Marcar todo')}</button></div>
    <small role="status">{notice}</small>
+   {group==='early'&&<small className="sc-context">{t('Newly detected NFT contracts with no mint evidence in available history. Mints may already have happened outside coverage.','NFT recientes sin acuñaciones en el historial disponible. Pueden existir acuñaciones fuera de cobertura.')}</small>}
    {group==='after-mint'&&<small className="sc-context">{t('RMT saw mints on these contracts before their terms changed. Open one to compare the blocks.','RMT detectó acuñaciones antes del cambio de condiciones. Abre un contrato para comparar los bloques.')}</small>}
    {range==='watch'&&<small>{t('Saved on this device. Readings can age out of the feed.','Guardado en este dispositivo. Las lecturas pueden caducar.')}</small>}
    {range==='missed'&&!seen&&<p>{t('Mark all seen to start tracking changes from this moment.','Marca todo como visto para registrar cambios desde ahora.')}</p>}

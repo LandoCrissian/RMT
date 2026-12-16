@@ -17,7 +17,7 @@ export type SourceName='crius'|'hood';
 type Sample={at:number;liquidity:number;holders?:number;traders?:number};
 export type SourceItem={key:string;kind:'external'|'revised'|'token';at:number;name:string;href:string;contract?:string;category?:string;sample?:Sample;first?:Sample};
 export type SourceReport={reason?:string;checked:number;items:SourceItem[];status:'ok'|'unavailable'|'delayed'};
-export type ScoutReport=Record<SourceName,SourceReport>&{sightings?:Sighting[];owners?:'starting'|'partial'|'delayed'};
+export type ScoutReport=Record<SourceName,SourceReport>&{sightings?:Sighting[];owners?:'starting'|'partial'|'delayed';intelligence?:import('../components/ScoutForecasts').Intelligence|null;deployers?:Record<string,import('./server/scout-deployers').Deployer>};
 export type Milestone={mintTx?:string;address?:string;previousHref?:string;before?:MintTerms;after?:MintTerms;at:number;kind:SourceItem['kind']|'directory'|'post'|'discovered'|'schedule'|'mint-observed'|'configuration'|'marketplace'|'launch';href:string;detail?:string};
 export type Metric={kind:'holders'|'minted'|'traders'|'liquidity';at:number;value:number;href:string};
 export type RecordItem={owner?:OwnerCheck;key:string;name:string;group:'apps'|'nfts'|'tokens'|'directory';steps:Milestone[];at:number;
@@ -196,6 +196,7 @@ export function afterMint(item:RecordItem,step:Milestone){
 }
 export function scoutFocus(rows:RecordItem[],group:string){
  if(group==='all')return rows;
+ if(group==='early')return rows.filter(r=>r.group==='nfts'&&r.steps.some(s=>s.kind==='discovered')&&!r.steps.some(s=>s.kind==='mint-observed')).map(r=>{const first=r.steps.find(s=>s.kind==='discovered')!;return {...r,at:first.at,steps:[first,...r.steps.filter(s=>s!==first)]}}).sort((a,b)=>b.at-a.at);
  if(['apps','directory','nfts','tokens'].includes(group))return rows.filter(r=>r.group===group);
  return rows.flatMap(row=>{
   const step=row.steps.find(s=>group==='after-mint'?!!afterMint(row,s):(group==='new'?s.kind==='directory':s.kind===group)||s.kind==='configuration'&&s.detail?.split(',').includes(group));

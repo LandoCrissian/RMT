@@ -1,3 +1,5 @@
+import {advanceDeployers} from '@/lib/server/scout-deployers';
+import {runForecasts} from '@/lib/server/scout-predict';
 import {advancePublicOwners} from '@/lib/server/scout-owners';
 import {advanceRadarEnrichment,readRadarEnrichmentHealth,tickRadarExplorer} from '@/lib/server/radar-intelligence';
 import {waitUntil} from 'cloudflare:workers';
@@ -75,6 +77,8 @@ export function POST(request:Request){return handle(async()=>{
           env.RMT_OPENSEA_READ_TOKEN,env.RMT_OPENSEA_ROTATION_KEY,result.lanes.phases.through,result.lanes.mints.through);
         waitUntil(recordRadarObservation(env.BUCKET,at,source,result,publicRadar).catch(()=>false));
         waitUntil(advancePublicOwners(env.BUCKET,env.DB,Date.now()).catch(()=>{}));
+        waitUntil(runForecasts(env.BUCKET,Date.now()).catch(()=>{}));
+        waitUntil(advanceDeployers(env.BUCKET,env.DB,Date.now()).catch(()=>{}));
         return json({...result,publicRadar});
       }
       waitUntil(refreshPublicMintIntake(env.BUCKET,at).catch(()=>null));

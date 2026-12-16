@@ -71,3 +71,8 @@ async function readNewEvidence(bucket:R2Bucket,lane:'phases'|'deployments'|'mint
  if(previous && page.next && page.next.through>previous)throw Error('intake checkpoint gap in '+lane);
  return {through,evidence};
 }
+
+export async function cachedDeploymentEvidence(bucket:R2Bucket){
+ const state=await (await bucket.get(key))?.json<Intake>();
+ return (state?.candidates??[]).map(c=>c.evidence).filter(e=>e.kind==='deployment'&&valid(e));
+}
